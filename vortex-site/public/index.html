@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VORTEX AGENT — le bot Discord tout-en-un</title>
+<meta name="description" content="VORTEX AGENT : 46 commandes à préfixe pour la modération, la sécurité, les tickets et l'automatisation de ton serveur Discord. Components V2, zéro emoji." />
+<meta name="theme-color" content="#08060d" />
+<meta property="og:title" content="VORTEX AGENT — le bot Discord tout-en-un" />
+<meta property="og:description" content="46 commandes à préfixe. Modération, sécurité, tickets, automatisation. Components V2, zéro emoji." />
+<meta property="og:type" content="website" />
+<link rel="stylesheet" href="styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0714'/%3E%3Cpath d='M9 10l7 13 7-13' fill='none' stroke='%238b5cf6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+<a class="skip" href="#commandes">Aller aux commandes</a>
+
+<div class="glow glow-a" aria-hidden="true"></div>
+<div class="glow glow-b" aria-hidden="true"></div>
+
+<header class="nav" id="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="VORTEX AGENT, retour en haut">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M7 9l9 15 9-15" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-text">VORTEX<span class="brand-dim">AGENT</span></span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#modules">Modules</a>
+      <a href="#commandes">Commandes</a>
+      <a href="#demarrage">Démarrage</a>
+    </nav>
+    <a class="btn btn-primary btn-sm" href="https://discord.com/oauth2/authorize?client_id=1578731346598035516&amp;permissions=8&amp;scope=bot%20applications.commands" target="_blank" rel="noopener">Inviter le bot</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <p class="eyebrow">Bot Discord <span class="dot" aria-hidden="true"></span> Components V2</p>
+      <h1>Ton serveur, tenu.<br /><span class="grad">Sans effort.</span></h1>
+      <p class="lead">VORTEX AGENT réunit modération, sécurité, tickets et automatisation dans
+        <strong>46 commandes à préfixe</strong>, rendues en Components V2 — sans un seul emoji.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#commandes">Explorer les 46 commandes</a>
+        <a class="btn btn-ghost" href="#demarrage">Démarrage en 3 étapes</a>
+      </div>
+      <dl class="hero-facts">
+        <div><dt>Préfixe</dt><dd class="mono">+</dd></div>
+        <div><dt>Serveurs</dt><dd>Illimités</dd></div>
+        <div><dt>Vanity</dt><dd class="mono">discord.gg/rKXyCzt9zQ</dd></div>
+      </dl>
+    </div>
+
+    <div class="terminal" aria-label="Aperçu de commandes">
+      <div class="terminal-bar">
+        <span class="t-dot" aria-hidden="true"></span>
+        <span class="t-dot" aria-hidden="true"></span>
+        <span class="t-dot" aria-hidden="true"></span>
+        <span class="terminal-title mono">vortex — console</span>
+      </div>
+      <div class="terminal-body mono">
+        <p class="line"><span class="prompt">+setup</span></p>
+        <p class="out">Salons de logs, tickets et rôles créés</p>
+        <p class="line"><span class="prompt">+warn @membre spam</span></p>
+        <p class="out">Cas #1042 ouvert · DM envoyé</p>
+        <p class="line"><span class="prompt">+help securite</span></p>
+        <p class="out">8 commandes · filtres et pagination</p>
+        <p class="line caret"><span class="prompt">+</span><span class="cursor" aria-hidden="true"></span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="strip wrap" aria-label="Chiffres clés">
+    <div class="strip-item"><span class="strip-num" data-count="46">46</span><span class="strip-label">commandes</span></div>
+    <div class="strip-item"><span class="strip-num" data-count="6">6</span><span class="strip-label">modules</span></div>
+    <div class="strip-item"><span class="strip-num">100%</span><span class="strip-label">préfixe <span class="mono">+</span></span></div>
+    <div class="strip-item"><span class="strip-num">0</span><span class="strip-label">emoji</span></div>
+  </section>
+
+  <section class="section wrap" id="modules">
+    <div class="section-head">
+      <p class="kicker">Architecture</p>
+      <h2>Six modules, un seul préfixe.</h2>
+      <p class="section-sub">Chaque module partage la même base de données par serveur, les mêmes gardes de permissions et le même rendu de panneaux violets.</p>
+    </div>
+    <div class="module-grid" id="module-grid"></div>
+  </section>
+
+  <section class="section wrap" id="commandes">
+    <div class="section-head">
+      <p class="kicker">Référence</p>
+      <h2>Les 46 commandes.</h2>
+      <p class="section-sub">Cherche par nom, par mot-clé ou filtre par module. Clique sur une commande pour copier son modèle d'utilisation.</p>
+    </div>
+
+    <div class="explorer">
+      <div class="explorer-bar">
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input type="search" id="q" placeholder="Rechercher une commande…" autocomplete="off" spellcheck="false" aria-label="Rechercher une commande" />
+          <kbd>/</kbd>
+        </label>
+        <p class="count" id="count" aria-live="polite">46 commandes</p>
+      </div>
+
+      <div class="chips" id="chips" role="group" aria-label="Filtrer par module"></div>
+
+      <div class="command-grid" id="command-grid"></div>
+      <p class="empty" id="empty" hidden>Aucune commande ne correspond. Essaie « ticket », « ban » ou « welcome ».</p>
+    </div>
+  </section>
+
+  <section class="section wrap" id="demarrage">
+    <div class="section-head">
+      <p class="kicker">Mise en route</p>
+      <h2>Trois commandes et c'est réglé.</h2>
+    </div>
+    <ol class="steps">
+      <li>
+        <span class="step-num mono">01</span>
+        <div>
+          <h3>Invite le bot</h3>
+          <p>Les permissions administrateur sont recommandées : VORTEX crée ses salons de journal, son panneau de tickets et ses rôles de sanction.</p>
+          <a class="btn btn-primary btn-sm" href="https://discord.com/oauth2/authorize?client_id=1578731346598035516&amp;permissions=8&amp;scope=bot%20applications.commands" target="_blank" rel="noopener">Ajouter à un serveur</a>
+        </div>
+      </li>
+      <li>
+        <span class="step-num mono">02</span>
+        <div>
+          <h3>Lance la configuration</h3>
+          <p>Un seul passage crée la structure du serveur, active les journaux et pose les valeurs par défaut de la sécurité.</p>
+          <pre class="code mono"><code>+setup</code></pre>
+        </div>
+      </li>
+      <li>
+        <span class="step-num mono">03</span>
+        <div>
+          <h3>Prends la main</h3>
+          <p>Aide filtrable, fiche détaillée et exemples d'arguments pour chaque commande, sans quitter Discord.</p>
+          <pre class="code mono"><code>+help
++help moderation
++help ban</code></pre>
+        </div>
+      </li>
+    </ol>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <div>
+      <p class="footer-brand">VORTEX <span class="brand-dim">AGENT</span></p>
+      <p class="footer-note">Components V2 · Node.js · aucune commande slash, aucun emoji.</p>
+    </div>
+    <div class="footer-links">
+      <a href="https://discord.gg/rKXyCzt9zQ" target="_blank" rel="noopener" class="mono">discord.gg/rKXyCzt9zQ</a>
+      <a href="#commandes">Commandes</a>
+      <a href="#demarrage">Démarrage</a>
+    </div>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="commands.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
