@@ -2,6 +2,10 @@ name: VORTEX AGENT (prefixe +)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/start-bot"
   schedule:
     # Toutes les 6 h, minute 17 pour eviter les pics de GitHub.
     - cron: "17 */6 * * *"
