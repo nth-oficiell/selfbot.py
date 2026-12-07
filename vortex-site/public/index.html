@@ -9,11 +9,14 @@
 <meta property="og:title" content="VORTEX AGENT — le bot Discord tout-en-un" />
 <meta property="og:description" content="46 commandes à préfixe. Modération, sécurité, tickets, automatisation. Components V2, zéro emoji." />
 <meta property="og:type" content="website" />
+<meta property="og:site_name" content="VORTEX AGENT" />
+<meta property="og:url" content="https://vortex-agent-0gcuw7.freebuff.site/" />
+<meta name="twitter:card" content="summary" />
 <link rel="stylesheet" href="styles.css" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0714'/%3E%3Cpath d='M9 10l7 13 7-13' fill='none' stroke='%238b5cf6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
 </head>
 <body>
-<a class="skip" href="#commandes">Aller aux commandes</a>
+<a class="skip" href="#top">Aller au contenu</a>
 
 <div class="glow glow-a" aria-hidden="true"></div>
 <div class="glow glow-b" aria-hidden="true"></div>
@@ -53,7 +56,7 @@
       </dl>
     </div>
 
-    <div class="terminal" aria-label="Aperçu de commandes">
+    <div class="terminal" role="img" aria-label="Aperçu de commandes : setup crée les salons, warn ouvre un cas, help liste les commandes">
       <div class="terminal-bar">
         <span class="t-dot" aria-hidden="true"></span>
         <span class="t-dot" aria-hidden="true"></span>
@@ -62,11 +65,11 @@
       </div>
       <div class="terminal-body mono">
         <p class="line"><span class="prompt">+setup</span></p>
-        <p class="out">Salons de logs, tickets et rôles créés</p>
+        <p class="out">Salon de journal, catégorie et salon de tickets créés</p>
         <p class="line"><span class="prompt">+warn @membre spam</span></p>
-        <p class="out">Cas #1042 ouvert · DM envoyé</p>
+        <p class="out">Cas #1042 ouvert · avertissement enregistré</p>
         <p class="line"><span class="prompt">+help securite</span></p>
-        <p class="out">8 commandes · filtres et pagination</p>
+        <p class="out">8 commandes · recherche et fiches</p>
         <p class="line caret"><span class="prompt">+</span><span class="cursor" aria-hidden="true"></span></p>
       </div>
     </div>
@@ -122,7 +125,7 @@
         <span class="step-num mono">01</span>
         <div>
           <h3>Invite le bot</h3>
-          <p>Les permissions administrateur sont recommandées : VORTEX crée ses salons de journal, son panneau de tickets et ses rôles de sanction.</p>
+          <p>Les permissions administrateur sont recommandées : VORTEX crée son salon de journal, la catégorie et le salon de tickets, puis publie le panneau de support. L'invitation relie le bot au serveur ; il doit tourner sur son hébergement pour répondre.</p>
           <a class="btn btn-primary btn-sm" href="https://discord.com/oauth2/authorize?client_id=1578731346598035516&amp;permissions=8&amp;scope=bot%20applications.commands" target="_blank" rel="noopener">Ajouter à un serveur</a>
         </div>
       </li>

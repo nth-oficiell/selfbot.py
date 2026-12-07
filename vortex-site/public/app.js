@@ -6,7 +6,7 @@
 
   const DETAILS = {
     moderation: {
-      blurb: 'Sanctions graduées, historique paginé, verrous de salon et purge ciblée.',
+      blurb: 'Sanctions, historique paginé, verrous de salon et purge ciblée.',
       icon: '<path d="M3 21h10"/><path d="M8.5 17.5L15 11"/><path d="M13 4.5l6.5 6.5"/><path d="M15.5 3l5.5 5.5-2.5 2.5L13 5.5z"/>',
     },
     security: {
@@ -99,6 +99,11 @@
     chips.innerHTML = all + rest.join('');
   }
 
+  function copyValue(command) {
+    const usage = String(command.usage || '').trim();
+    return usage.startsWith('+') ? usage : `+${usage}`;
+  }
+
   function matches(command) {
     if (activeCategory !== 'all' && command.category !== activeCategory) return false;
     if (!query) return true;
@@ -106,7 +111,6 @@
       command.name,
       command.description,
       command.usage,
-      (command.aliases || []).join(' '),
       CATEGORY_LABELS[command.category] || '',
     ].join(' '));
     return query.split(/\s+/).every((token) => haystack.includes(token));
@@ -116,7 +120,7 @@
     if (!commandGrid) return;
     const list = COMMANDS.filter(matches);
     commandGrid.innerHTML = list.map((c) => `
-      <button class="cmd" type="button" data-copy="+${escapeHtml(c.usage || c.name)}" title="Copier l'usage">
+      <button class="cmd" type="button" data-copy="${escapeHtml(copyValue(c))}" aria-label="Copier ${escapeHtml(copyValue(c))}" title="Copier l'usage">
         <span class="cmd-head">
           <span class="cmd-name"><span class="p">+</span>${escapeHtml(c.name)}</span>
           <span class="cmd-cat">${escapeHtml(CATEGORY_LABELS[c.category] || c.category)}</span>
