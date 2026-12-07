@@ -4,33 +4,6 @@
   const COMMANDS = Array.isArray(window.COMMANDS) ? window.COMMANDS : [];
   const MODULES = Array.isArray(window.MODULES) ? window.MODULES : [];
 
-  const DETAILS = {
-    moderation: {
-      blurb: 'Sanctions, historique paginé, verrous de salon et purge ciblée.',
-      icon: '<path d="M3 21h10"/><path d="M8.5 17.5L15 11"/><path d="M13 4.5l6.5 6.5"/><path d="M15.5 3l5.5 5.5-2.5 2.5L13 5.5z"/>',
-    },
-    security: {
-      blurb: 'Anti-raid, anti-spam, anti-invite, raidmode et contrôles vérifiables.',
-      icon: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>',
-    },
-    tickets: {
-      blurb: 'Panneau, claim, transcription HTML et statistiques de support.',
-      icon: '<path d="M4 9V7h16v2a3 3 0 000 6v2H4v-2a3 3 0 000-6z"/><path d="M12 7.5v1.5M12 11v2M12 15v1.5"/>',
-    },
-    administration: {
-      blurb: 'Setup guidé, configuration clé par clé, sauvegardes et giveaways.',
-      icon: '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/>',
-    },
-    automation: {
-      blurb: 'Bienvenue, rôles par boutons, réponses automatiques et planifications.',
-      icon: '<path d="M13 2L4 13h6l-1 9 9-11h-6z"/>',
-    },
-    utilities: {
-      blurb: "Aide filtrable, fiches détaillées et diagnostic de latence.",
-      icon: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 113.5 2.3c-.7.4-1 .9-1 1.7"/><circle cx="12" cy="17" r="0.7" fill="currentColor" stroke="none"/>',
-    },
-  };
-
   const grid = document.getElementById('module-grid');
   const commandGrid = document.getElementById('command-grid');
   const chips = document.getElementById('chips');
@@ -58,11 +31,18 @@
     return COMMANDS.filter((c) => c.category === id).length;
   }
 
+  function paintStats() {
+    const totals = { commands: COMMANDS.length, modules: MODULES.length };
+    document.querySelectorAll('[data-total]').forEach((el) => {
+      const value = totals[el.dataset.total];
+      if (typeof value === 'number') el.textContent = String(value);
+    });
+  }
+
   /* ---------- Modules ---------- */
 
   if (grid) {
     grid.innerHTML = MODULES.map((mod) => {
-      const details = DETAILS[mod.id] || { blurb: '', icon: '' };
       const names = COMMANDS.filter((c) => c.category === mod.id).slice(0, 4);
       const tags = names.map((c) => `<span class="tag">+${escapeHtml(c.name)}</span>`);
       if (countOf(mod.id) > names.length) {
@@ -71,11 +51,11 @@
       return `
         <article class="module rise">
           <div class="module-top">
-            <span class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${details.icon}</svg></span>
+            <span class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${mod.icon}</svg></span>
             <span class="module-count">${countOf(mod.id)} cmds</span>
           </div>
           <h3>${escapeHtml(mod.label)}</h3>
-          <p>${escapeHtml(details.blurb)}</p>
+          <p>${escapeHtml(mod.blurb)}</p>
           <div class="module-tags">${tags.join('')}</div>
         </article>`;
     }).join('');
@@ -120,7 +100,7 @@
     if (!commandGrid) return;
     const list = COMMANDS.filter(matches);
     commandGrid.innerHTML = list.map((c) => `
-      <button class="cmd" type="button" data-copy="${escapeHtml(copyValue(c))}" aria-label="Copier ${escapeHtml(copyValue(c))}" title="Copier l'usage">
+      <button class="cmd" type="button" data-copy="${escapeHtml(copyValue(c))}" aria-label="Copier ${escapeHtml(copyValue(c))}">
         <span class="cmd-head">
           <span class="cmd-name"><span class="p">+</span>${escapeHtml(c.name)}</span>
           <span class="cmd-cat">${escapeHtml(CATEGORY_LABELS[c.category] || c.category)}</span>
@@ -232,6 +212,7 @@
     targets.forEach((el) => observer.observe(el));
   }
 
+  paintStats();
   renderChips();
   renderCommands();
 })();

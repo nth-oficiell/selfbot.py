@@ -39,12 +39,15 @@
 </header>
 
 <main id="top">
+  <noscript>
+    <div class="wrap"><p class="noscript">Les listes interactives (modules et commandes) necessitent JavaScript. Le reste de la page reste lisible.</p></div>
+  </noscript>
   <section class="hero wrap">
     <div class="hero-copy">
       <p class="eyebrow">Bot Discord <span class="dot" aria-hidden="true"></span> Components V2</p>
       <h1>Ton serveur, tenu.<br /><span class="grad">Sans effort.</span></h1>
       <p class="lead">VORTEX AGENT réunit modération, sécurité, tickets et automatisation dans
-        <strong>46 commandes à préfixe</strong>, rendues en Components V2 — sans un seul emoji.</p>
+        <strong><span data-total="commands">46</span> commandes à préfixe</strong>, rendues en Components V2 — sans un seul emoji.</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#commandes">Explorer les 46 commandes</a>
         <a class="btn btn-ghost" href="#demarrage">Démarrage en 3 étapes</a>
@@ -76,8 +79,8 @@
   </section>
 
   <section class="strip wrap" aria-label="Chiffres clés">
-    <div class="strip-item"><span class="strip-num" data-count="46">46</span><span class="strip-label">commandes</span></div>
-    <div class="strip-item"><span class="strip-num" data-count="6">6</span><span class="strip-label">modules</span></div>
+    <div class="strip-item"><span class="strip-num" data-total="commands">46</span><span class="strip-label">commandes</span></div>
+    <div class="strip-item"><span class="strip-num" data-total="modules">6</span><span class="strip-label">modules</span></div>
     <div class="strip-item"><span class="strip-num">100%</span><span class="strip-label">préfixe <span class="mono">+</span></span></div>
     <div class="strip-item"><span class="strip-num">0</span><span class="strip-label">emoji</span></div>
   </section>
@@ -94,7 +97,7 @@
   <section class="section wrap" id="commandes">
     <div class="section-head">
       <p class="kicker">Référence</p>
-      <h2>Les 46 commandes.</h2>
+      <h2>Les <span data-total="commands">46</span> commandes.</h2>
       <p class="section-sub">Cherche par nom, par mot-clé ou filtre par module. Clique sur une commande pour copier son modèle d'utilisation.</p>
     </div>
 
@@ -159,6 +162,7 @@
     </div>
     <div class="footer-links">
       <a href="https://discord.gg/rKXyCzt9zQ" target="_blank" rel="noopener" class="mono">discord.gg/rKXyCzt9zQ</a>
+      <a href="#modules">Modules</a>
       <a href="#commandes">Commandes</a>
       <a href="#demarrage">Démarrage</a>
     </div>
