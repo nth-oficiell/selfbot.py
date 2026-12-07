@@ -32,7 +32,7 @@
   }
 
   function paintStats() {
-    const totals = { commands: COMMANDS.length, modules: MODULES.length };
+    const totals = window.SITE_STATS || { commands: COMMANDS.length, modules: MODULES.length };
     document.querySelectorAll('[data-total]').forEach((el) => {
       const value = totals[el.dataset.total];
       if (typeof value === 'number') el.textContent = String(value);
