@@ -1,0 +1,23 @@
+# Configuration Fly.io : une Machine 256 Mo allumée en continu, sans port HTTP.
+# Le token n'est jamais dans ce fichier : `fly secrets set DISCORD_TOKEN=...`.
+# Renomme `app` si le nom est déjà pris (fly launch le fera pour toi).
+app = "vortex-agent-nth"
+primary_region = "cdg"
+
+[build]
+
+[env]
+  NODE_ENV = "production"
+
+# Volume persistant pour data/database.json (configs, cases, tickets, giveaways).
+[mounts]
+  source = "vortex_data"
+  destination = "/app/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+
+# Redémarrage automatique du processus s'il plante.
+[[restart]]
+  policy = "always"
