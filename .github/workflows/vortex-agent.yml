@@ -22,7 +22,9 @@ jobs:
       run:
         working-directory: vortex-agent
     env:
-      HAS_TOKEN: ${{ secrets.DISCORD_TOKEN != '' }}
+      # Accepte aussi une variable (onglet Variables) pour eviter les confusions.
+      DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
+      HAS_TOKEN: ${{ (secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN) != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,8 +45,6 @@ jobs:
 
       - name: Lancer le bot (5 h 30)
         if: env.HAS_TOKEN == 'true'
-        env:
-          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
         # Arret propre avant la limite de 6 h, pour que la sauvegarde s'execute.
         run: timeout --signal=SIGTERM --kill-after=60 19800 node src/index.js || true
 
