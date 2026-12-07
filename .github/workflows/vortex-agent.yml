@@ -43,6 +43,12 @@ jobs:
           key: vortex-data-${{ github.run_id }}
           restore-keys: vortex-data-
 
+      - name: Token absent
+        if: env.HAS_TOKEN != 'true'
+        run: |
+          echo "::error::Aucun secret ni variable DISCORD_TOKEN visible par Actions dans ce depot."
+          echo "Settings > Secrets and variables > onglet Actions > New repository secret, nom exact : DISCORD_TOKEN"
+
       - name: Lancer le bot (5 h 30)
         if: env.HAS_TOKEN == 'true'
         # Arret propre avant la limite de 6 h, pour que la sauvegarde s'execute.
