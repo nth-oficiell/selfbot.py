@@ -21,10 +21,6 @@ jobs:
     defaults:
       run:
         working-directory: vortex-agent
-    env:
-      # Accepte aussi une variable (onglet Variables) pour eviter les confusions.
-      DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
-      HAS_TOKEN: ${{ (secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN) != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,19 +39,29 @@ jobs:
           key: vortex-data-${{ github.run_id }}
           restore-keys: vortex-data-
 
-      - name: Token absent
-        if: env.HAS_TOKEN != 'true'
-        run: |
-          echo "::error::Aucun secret ni variable DISCORD_TOKEN visible par Actions dans ce depot."
-          echo "Settings > Secrets and variables > onglet Actions > New repository secret, nom exact : DISCORD_TOKEN"
+      # Ne contient jamais le token : juste sa longueur, pour diagnostiquer.
+      - name: Diagnostic token
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
+        run: echo "::notice::longueur du token recu = ${#DISCORD_TOKEN}"
 
       - name: Lancer le bot (5 h 30)
-        if: env.HAS_TOKEN == 'true'
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
         # Arret propre avant la limite de 6 h, pour que la sauvegarde s'execute.
-        run: timeout --signal=SIGTERM --kill-after=60 19800 node src/index.js || true
+        run: |
+          set +e
+          timeout --signal=SIGTERM --kill-after=60 19800 node src/index.js
+          code=$?
+          if [ "$code" = "124" ] || [ "$code" = "143" ]; then
+            echo "::notice::arret programme du cycle"
+            exit 0
+          fi
+          echo "::error::Le bot s'est arrete avec le code $code (voir le log du run)."
+          exit "$code"
 
       - name: Sauver la base
-        if: always() && env.HAS_TOKEN == 'true'
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: vortex-agent/data
