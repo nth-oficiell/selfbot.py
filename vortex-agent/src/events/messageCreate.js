@@ -1,0 +1,122 @@
+'use strict';
+
+const comp = require('../core/components');
+const db = require('../core/database');
+const { PREFIX } = require('../core/constants');
+const { missingPermissions } = require('../core/guards');
+const filters = require('../security/filters');
+
+function createContext({ client, message, command, args, config }) {
+  const reply = (container, options) => message.reply(comp.payload(container, options));
+
+  return {
+    client,
+    message,
+    command,
+    args,
+    raw: message.content,
+    prefix: PREFIX,
+    guild: message.guild,
+    channel: message.channel,
+    member: message.member,
+    author: message.author,
+    cfg: config,
+    reply,
+    ok: (title, body, fields) => reply(comp.success(title, body, fields)),
+    fail: (title, body, fields) => reply(comp.failure(title, body, fields)),
+    warn: (title, body, fields) => reply(comp.warning(title, body, fields)),
+    info: (title, body, fields) => reply(comp.info(title, body, fields)),
+    secure: (title, body, fields) => reply(comp.secure(title, body, fields)),
+  };
+}
+
+async function runAutoresponders(message, config) {
+  if (!config.autoresponders.length) return;
+
+  const content = message.content.toLowerCase();
+  const match = config.autoresponders.find((entry) => content.includes(entry.trigger.toLowerCase()));
+  if (!match) return;
+
+  await message
+    .reply(
+      comp.payload(
+        comp.panel({
+          body: match.response,
+          footer: 'Réponse automatique',
+          color: 0x5865f2,
+        }),
+      ),
+    )
+    .catch(() => null);
+}
+
+module.exports = {
+  name: 'messageCreate',
+  async execute(client, message) {
+    if (!message.guild || message.author.bot) return;
+
+    const member = message.member ?? (await message.guild.members.fetch(message.author.id).catch(() => null));
+    if (!member) return;
+
+    const config = db.getGuild(message.guild.id);
+
+    const filtered = await filters.handleMessage({ message, member, config }).catch(() => false);
+    if (filtered) return;
+
+    if (!message.content.startsWith(PREFIX)) {
+      await runAutoresponders(message, config);
+      return;
+    }
+
+    const withoutPrefix = message.content.slice(PREFIX.length).trim();
+    if (!withoutPrefix) return;
+
+    const [name, ...args] = withoutPrefix.split(/\s+/);
+    const command = client.commands.get(name.toLowerCase());
+    if (!command) return;
+
+    const userMissing = missingPermissions(member, command.userPerms ?? []);
+    if (userMissing.length) {
+      await message.reply(
+        comp.payload(
+          comp.failure(
+            'Permission refusée',
+            `Il te manque : ${userMissing.join(', ')}.`,
+          ),
+        ),
+      ).catch(() => null);
+      return;
+    }
+
+    const botMissing = missingPermissions(message.guild.members.me, command.botPerms ?? []);
+    if (botMissing.length) {
+      await message.reply(
+        comp.payload(
+          comp.failure(
+            'Permissions du bot insuffisantes',
+            `Il me manque : ${botMissing.join(', ')}.`,
+          ),
+        ),
+      ).catch(() => null);
+      return;
+    }
+
+    const context = createContext({ client, message, command, args, config });
+
+    try {
+      await command.execute(context);
+    } catch (error) {
+      console.error(`[COMMANDE] ${command.name} :`, error);
+      await message
+        .reply(
+          comp.payload(
+            comp.failure(
+              'Erreur interne',
+              `La commande a échoué.\n\`\`\`${String(error.message ?? error).slice(0, 300)}\`\`\``,
+            ),
+          ),
+        )
+        .catch(() => null);
+    }
+  },
+};

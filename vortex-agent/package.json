@@ -1,0 +1,18 @@
+{
+  "name": "vortex-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VORTEX AGENT - bot Discord en JavaScript avec composants V2",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "dotenv": "^18.0.10"
+  }
+}
