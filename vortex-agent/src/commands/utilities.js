@@ -1,80 +1,172 @@
 'use strict';
 
+const { version } = require('discord.js');
 const comp = require('../core/components');
-const { buildHelp } = require('../core/help');
-const { CATEGORIES } = require('../core/constants');
-const { formatDuration } = require('../core/duration');
+const { buildHelp, buildAll } = require('../core/help');
+const { CATEGORIES, COLORS } = require('../core/constants');
+const { formatDuration, formatTimestamp } = require('../core/duration');
+const { PERMISSION_LABELS } = require('../core/guards');
+const { cut } = require('../core/helpers');
+
+const MAX_RESULTS = 12;
+
+function normalize(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const EXAMPLE_TOKENS = {
+  membre: '@membre',
+  'membre|id': '@membre',
+  id: '123456789012345678',
+  '#salon': '#salon',
+  '#salon|ici': '#salon',
+  '#salon|off': '#salon',
+  '@role': '@role',
+  'role|nom': '@role',
+  durée: '1h',
+  'durée|daily hh:mm': '2h',
+  nombre: '10',
+  gagnants: '1',
+  prix: 'Nitro',
+  'seuil': '10',
+  secondes: '20',
+  texte: 'Votre message',
+  message: 'Votre message',
+  code: 'rKXyCzt9zQ',
+  'on|off': 'on',
+  'delete|timeout': 'delete',
+  'on|off|kick on|off': 'on',
+  'start <durée> <gagnants> <prix>|end <id>|reroll <id>|list': 'start 1h 1 Nitro',
+};
+
+function exampleFor(command) {
+  // Certaines commandes listent plusieurs formes séparées par " | ".
+  let output = (command.usage || `+${command.name}`).split(/\s+\|\s+/)[0];
+
+  // Remplace les groupes imbriqués (<a <b>>) du plus profond au plus externe.
+  for (let pass = 0; pass < 5; pass += 1) {
+    const next = output.replace(/<([^<>]+)>/g, (match, inner) => {
+      const key = inner.trim();
+      return EXAMPLE_TOKENS[key] ?? EXAMPLE_TOKENS[key.split('|')[0]] ?? key.split('|')[0];
+    });
+    if (next === output) break;
+    output = next;
+  }
+
+  return output.replace(/\s*\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function commandCard(command, prefix) {
+  const category = CATEGORIES.find((entry) => entry.id === command.category);
+  const userPerms = (command.userPerms ?? []).map((name) => PERMISSION_LABELS[name] ?? name);
+  const botPerms = (command.botPerms ?? []).map((name) => PERMISSION_LABELS[name] ?? name);
+
+  return comp.panel({
+    title: `${prefix}${command.name}`,
+    body: command.description,
+    fields: [
+      { name: 'Catégorie', value: category ? `${category.label} - ${category.description}` : command.category },
+      { name: 'Utilisation', value: command.usage ? `\`${command.usage}\`` : `\`${prefix}${command.name}\`` },
+      { name: 'Exemple', value: `\`${exampleFor(command)}\`` },
+      { name: 'Permissions utilisateur', value: userPerms.length ? userPerms.join(', ') : 'Aucune' },
+      { name: 'Permissions du bot', value: botPerms.length ? botPerms.join(', ') : 'Aucune' },
+    ],
+    footer: `VORTEX AGENT - Aide - ${prefix}help all pour toutes les commandes`,
+    color: COLORS.primary,
+  });
+}
+
+function searchResults(client, query, prefix) {
+  const term = normalize(query);
+
+  return [...client.commands.values()]
+    .filter((command) => normalize(command.name).includes(term) || normalize(command.description).includes(term))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, MAX_RESULTS);
+}
 
 const utilities = [
   {
     name: 'help',
     category: 'utilities',
     description: 'Afficher les commandes du bot',
-    usage: '+help [catégorie|commande]',
+    usage: '+help [catégorie|commande|all]',
     async execute(ctx) {
-      const input = (ctx.args[0] || '').toLowerCase();
+      const input = (ctx.args[0] || '').trim();
 
-      if (input) {
-        const command = ctx.client.commands.get(input);
-        if (command) {
-          return ctx.reply(
-            comp.panel({
-              title: `${ctx.prefix}${command.name}`,
-              body: command.description,
-              fields: [
-                { name: 'Utilisation', value: command.usage ? `\`${command.usage}\`` : `\`${ctx.prefix}${command.name}\`` },
-                { name: 'Catégorie', value: CATEGORIES.find((entry) => entry.id === command.category)?.label ?? command.category },
-                { name: 'Permissions', value: command.userPerms?.length ? command.userPerms.join(', ') : 'Aucune' },
-              ],
-              footer: 'VORTEX AGENT - Aide',
-              color: 0x5865f2,
-            }),
-          );
-        }
+      if (!input) return ctx.reply(buildHelp(ctx.client, null, ctx.prefix));
 
-        const category = CATEGORIES.find(
-          (entry) => entry.id === input || entry.label.toLowerCase() === input,
-        );
-        if (category) {
-          return ctx.reply(buildHelp(ctx.client, category.id, ctx.prefix));
-        }
+      const normalized = normalize(input);
 
-        return ctx.fail('Introuvable', `Aucune catégorie ni commande nommée \`${input}\`.`);
+      if (['all', 'tout', 'toutes'].includes(normalized)) {
+        return ctx.reply(buildAll(ctx.client, ctx.prefix));
       }
 
-      return ctx.reply(buildHelp(ctx.client, null, ctx.prefix));
+      const command = ctx.client.commands.get(normalized) ?? ctx.client.commands.get(input.toLowerCase());
+      if (command) return ctx.reply(commandCard(command, ctx.prefix));
+
+      const category = CATEGORIES.find(
+        (entry) => normalize(entry.id) === normalized || normalize(entry.label) === normalized,
+      );
+      if (category) return ctx.reply(buildHelp(ctx.client, category.id, ctx.prefix));
+
+      const matches = searchResults(ctx.client, input, ctx.prefix);
+      if (matches.length) {
+        const body = matches
+          .map((entry) => `**${ctx.prefix}${entry.name}** - ${entry.description}\n\`${entry.usage ?? `+${entry.name}`}\``)
+          .join('\n\n');
+
+        return ctx.info('Recherche dans les commandes', body.slice(0, 3900), [
+          { name: 'Terme recherché', value: `\`${cut(input, 60)}\`` },
+          { name: 'Résultats', value: `${matches.length}` },
+        ]);
+      }
+
+      return ctx.fail(
+        'Introuvable',
+        `Aucune catégorie ni commande ne correspond à \`${cut(input, 60)}\`.\nUtilise \`${ctx.prefix}help\` pour les catégories ou \`${ctx.prefix}help all\` pour la liste complète.`,
+      );
     },
   },
   {
     name: 'ping',
     category: 'utilities',
-    description: 'Afficher la latence du bot',
+    description: 'Afficher la latence et l’état du bot',
     usage: '+ping',
     async execute(ctx) {
+      const startedAt = Date.now();
       const message = await ctx.reply(
         comp.panel({
           title: 'Latence',
           body: 'Mesure en cours.',
+          color: COLORS.primary,
           footer: 'VORTEX AGENT',
-          color: 0x5865f2,
         }),
       );
 
-      const roundtrip = Math.max(0, Date.now() - message.createdTimestamp);
+      const roundtrip = Math.max(0, Date.now() - startedAt);
+      const memory = process.memoryUsage();
 
       await message.edit({
         components: [
           comp.panel({
-            title: 'Latence',
+            title: 'Latence et état',
             fields: [
               { name: 'WebSocket', value: `${Math.round(ctx.client.ws.ping)} ms` },
               { name: 'Aller-retour', value: `${roundtrip} ms` },
               { name: 'En ligne depuis', value: formatDuration(ctx.client.uptime) },
+              { name: 'Mémoire (tas)', value: `${Math.round(memory.heapUsed / 1024 / 1024)} Mo sur ${Math.round(memory.heapTotal / 1024 / 1024)} Mo` },
               { name: 'Serveurs', value: `${ctx.client.guilds.cache.size}` },
               { name: 'Commandes', value: `${ctx.client.commands.size}` },
+              { name: 'discord.js', value: version },
+              { name: 'État', value: ctx.client.isReady() ? 'Opérationnel' : 'Démarrage en cours' },
             ],
-            footer: 'VORTEX AGENT',
-            color: 0x5865f2,
+            footer: `Mesure du ${formatTimestamp(Date.now())}`,
+            color: COLORS.primary,
           }),
         ],
       });

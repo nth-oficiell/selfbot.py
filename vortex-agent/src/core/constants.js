@@ -2,14 +2,16 @@
 
 const PREFIX = process.env.PREFIX || '+';
 
+// Palette entièrement violette : les niveaux de luminosité distinguent
+// les panneaux de succès, d'erreur, d'avertissement et de sécurité.
 const COLORS = {
-  base: 0x2b2d31,
-  primary: 0x5865f2,
-  success: 0x57f287,
-  error: 0xed4245,
-  warning: 0xfee75c,
-  security: 0x9b59b6,
-  ticket: 0x2ecc71,
+  base: 0x5b21b6,
+  primary: 0x8b5cf6,
+  success: 0xa78bfa,
+  error: 0x6d28d9,
+  warning: 0xc4b5fd,
+  security: 0x7c3aed,
+  ticket: 0x9333ea,
 };
 
 const CATEGORIES = [

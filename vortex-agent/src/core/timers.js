@@ -27,7 +27,7 @@ async function runSchedules(client) {
       const channel = await resolveChannel(client, guild.id, item.channelId);
       if (channel?.isSendable?.()) {
         await channel
-          .send(comp.payload(comp.panel({ body: item.content, footer: `Message programmé - ${item.id}`, color: 0x5865f2 })))
+          .send(comp.payload(comp.panel({ body: item.content, footer: `Message programmé - ${item.id}`, color: 0x8b5cf6 })))
           .catch(() => null);
       }
 

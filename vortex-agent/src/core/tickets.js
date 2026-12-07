@@ -22,7 +22,7 @@ function buildPanel(title = 'Support') {
     ],
     rows: [comp.row(comp.button('ticket:open', 'Ouvrir un ticket', 1))],
     footer: 'VORTEX AGENT - Système de tickets',
-    color: 0x2ecc71,
+    color: 0xa78bfa,
   });
 }
 
@@ -39,7 +39,7 @@ function buildTicketWelcome(ticket) {
       ),
     ],
     footer: 'VORTEX AGENT - Ticket',
-    color: 0x2ecc71,
+    color: 0xa78bfa,
   });
 }
 
@@ -142,7 +142,7 @@ async function sendTranscript(channel, config, { title = 'Transcription du ticke
               body: `Salon : #${transcript.channelName}\nMessages : ${transcript.count}`,
               files: [comp.file(`attachment://${transcript.fileName}`)],
               footer: 'VORTEX AGENT - Transcriptions',
-              color: 0x2b2d31,
+              color: 0x5b21b6,
             }),
           ),
           files: [{ attachment: Buffer.from(transcript.html), name: transcript.fileName }],
@@ -177,7 +177,7 @@ async function closeTicket({ channel, ticket, config, closedBy, reason }) {
                 { name: 'Fermé par', value: closedBy ? `<@${closedBy.id}>` : 'Automatique' },
                 { name: 'Raison', value: reason || 'Aucune raison fournie' },
               ],
-              color: 0xed4245,
+              color: 0x6d28d9,
             }),
           ),
         )

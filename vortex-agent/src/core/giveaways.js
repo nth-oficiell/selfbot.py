@@ -31,7 +31,7 @@ function buildPanel(giveaway, { disabled = false } = {}) {
       ),
     ],
     footer: `Concours ${giveaway.id} - organisé par ${giveaway.hostTag ?? 'un membre'}`,
-    color: 0xeb459e,
+    color: 0xc084fc,
   });
 }
 
@@ -73,7 +73,7 @@ async function endGiveaway(client, guildId, giveawayId, { reroll = false } = {})
             ? `**Prix**\n${giveaway.prize}\n\n**Gagnant(s)**\n${winners.map((id) => `<@${id}>`).join(', ')}`
             : `**Prix**\n${giveaway.prize}\n\nAucun participant n’a été enregistré.`,
           footer: `Concours ${giveaway.id}`,
-          color: winners.length ? 0x57f287 : 0xed4245,
+          color: winners.length ? 0xa78bfa : 0x6d28d9,
         }),
       ),
     )

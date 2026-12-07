@@ -65,7 +65,7 @@ async function logCase(guild, entry) {
     body: `${labelFor(entry.type)} - ${formatTimestamp(entry.createdAt)}`,
     fields,
     footer: 'VORTEX AGENT - Journal des sanctions',
-    color: 0x2b2d31,
+    color: 0x5b21b6,
   });
 
   await channel.send(comp.payload(container)).catch(() => null);

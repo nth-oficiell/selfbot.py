@@ -3,8 +3,33 @@
 const comp = require('../core/components');
 const db = require('../core/database');
 const suggestions = require('../core/suggestions');
-const { resolveChannel, resolveRole, replacePlaceholders, randomId } = require('../core/helpers');
-const { parseDuration, formatTimestamp, formatDuration, parseTimeOfDay, nextDailyRun } = require('../core/duration');
+const { isStaff } = require('../security/filters');
+const {
+  resolveChannel,
+  resolveRole,
+  replacePlaceholders,
+  randomId,
+  cut,
+  stripId,
+  chunk,
+} = require('../core/helpers');
+const {
+  parseDuration,
+  formatTimestamp,
+  parseTimeOfDay,
+  nextDailyRun,
+} = require('../core/duration');
+const { COLORS } = require('../core/constants');
+
+const DEFAULT_WELCOME = 'Bienvenue {user} sur {server}. Nous sommes maintenant {membercount} membres.';
+const DEFAULT_GOODBYE = '{user} a quitté {server}. Nous sommes maintenant {membercount} membres.';
+const VARIABLES = '`{user}`, `{username}`, `{server}`, `{membercount}`';
+const MAX_LIST = 20;
+const MAX_CONTENT = 1500;
+
+function state(enabled) {
+  return enabled ? 'ACTIF' : 'INACTIF';
+}
 
 function toggleValue(input) {
   const value = String(input || '').toLowerCase();
@@ -19,10 +44,66 @@ function messagePayload(member, content) {
       title: member.guild.name,
       body: content,
       footer: 'VORTEX AGENT',
-      color: 0x57f287,
+      color: COLORS.primary,
     }),
     { mentions: { users: [member.id] } },
   );
+}
+
+function hierarchyOk(ctx, role) {
+  const me = ctx.guild.members.me;
+  if (!me) return false;
+  return role.position < me.roles.highest.position;
+}
+
+async function fetchChannel(guild, channelId) {
+  if (!channelId) return null;
+  const cached = guild.channels.cache.get(channelId);
+  if (cached) return cached;
+  return guild.channels.fetch(channelId).catch(() => null);
+}
+
+async function fetchMessage(guild, channelId, messageId) {
+  const channel = await fetchChannel(guild, channelId);
+  if (!channel?.messages) return null;
+  return channel.messages.fetch(messageId).catch(() => null);
+}
+
+function collectRoles(ctx, tokens) {
+  const found = new Map();
+  for (const role of ctx.message.mentions.roles.values()) found.set(role.id, role);
+
+  for (const token of tokens) {
+    const id = stripId(token);
+    if (!/^\d{17,20}$/.test(id)) continue;
+    const role = ctx.guild.roles.cache.get(id);
+    if (role) found.set(role.id, role);
+  }
+
+  return [...found.values()];
+}
+
+function rolePanel(entries, title, guild) {
+  const buttons = entries.map((entry) => {
+    const label = entry.roleName || guild?.roles?.cache?.get(entry.roleId)?.name || 'Rôle';
+    return comp.button(`rr:${entry.id}`, label, 1);
+  });
+  const rows = chunk(buttons, 5).map((group) => comp.row(group));
+
+  return comp.panel({
+    title,
+    body: 'Clique sur un bouton pour obtenir ou retirer le rôle correspondant.',
+    rows,
+    footer: `VORTEX AGENT - ${entries.length} rôle(s) disponible(s)`,
+    color: COLORS.primary,
+  });
+}
+
+function reactionRoleErrors(ctx, role, entries) {
+  if (role.managed) return 'Ce rôle est géré par une intégration.';
+  if (!hierarchyOk(ctx, role)) return 'Ce rôle est au-dessus de mon rôle le plus haut.';
+  if (entries.some((entry) => entry.roleId === role.id)) return 'Ce rôle est déjà proposé sur ce panneau.';
+  return null;
 }
 
 const automation = [
@@ -30,7 +111,7 @@ const automation = [
     name: 'welcome',
     category: 'automation',
     description: 'Configurer les messages de bienvenue',
-    usage: '+welcome <on|off|channel <#salon>|message <texte>|test>',
+    usage: '+welcome <on|off|channel <#salon>|message <texte>|reset|test|preview>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg.welcome;
@@ -38,50 +119,78 @@ const automation = [
 
       if (sub === 'channel') {
         const channel = resolveChannel(ctx.message, ctx.args[1]);
-        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne un salon textuel.');
+        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne un salon textuel où je peux écrire.\n`+welcome channel #accueil`');
         config.channelId = channel.id;
         db.save();
-        return ctx.ok('Salon de bienvenue configuré', `<#${channel.id}>`);
-      }
-
-      if (sub === 'message') {
-        const text = ctx.args.slice(1).join(' ').trim();
-        if (!text) return ctx.fail('Message manquant', 'Utilise `+welcome message Bienvenue {user} sur {server} !`');
-        config.message = text;
-        db.save();
-        return ctx.ok('Message de bienvenue enregistré', text, [
-          { name: 'Variables', value: '`{user}`, `{username}`, `{server}`, `{membercount}`' },
+        return ctx.ok('Salon de bienvenue configuré', `<#${channel.id}>`, [
+          { name: 'État', value: state(config.enabled) },
+          { name: 'Conseil', value: '`+welcome on` pour activer les annonces' },
         ]);
       }
 
+      if (sub === 'message') {
+        if ((ctx.args[1] || '').toLowerCase() === 'reset' && ctx.args.length === 2) {
+          config.message = DEFAULT_WELCOME;
+          db.save();
+          return ctx.ok('Message réinitialisé', DEFAULT_WELCOME);
+        }
+
+        const text = ctx.args.slice(1).join(' ').trim();
+        if (!text) return ctx.fail('Message manquant', `Utilise \`+welcome message Bienvenue {user} sur {server} !\`\nVariables : ${VARIABLES}`);
+        if (text.length > MAX_CONTENT) return ctx.fail('Message trop long', `La limite est de ${MAX_CONTENT} caractères.`);
+
+        config.message = text;
+        db.save();
+        return ctx.ok('Message de bienvenue enregistré', text, [
+          { name: 'Variables', value: VARIABLES },
+          { name: 'Aperçu', value: '`+welcome preview` pour vérifier le rendu' },
+        ]);
+      }
+
+      if (sub === 'preview') {
+        return ctx.reply(comp.panel({
+          title: 'Aperçu - Bienvenue',
+          body: cut(replacePlaceholders(config.message, ctx.member), 1000),
+          fields: [
+            { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
+            { name: 'État', value: state(config.enabled) },
+          ],
+          footer: 'Aperçu uniquement - aucun message publié',
+          color: COLORS.primary,
+        }));
+      }
+
       if (sub === 'test') {
-        const channel = ctx.guild.channels.cache.get(config.channelId) ?? ctx.channel;
+        const channel = (await fetchChannel(ctx.guild, config.channelId)) ?? ctx.channel;
         if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Configure un salon avec `+welcome channel #salon`.');
-        await channel.send(messagePayload(ctx.member, replacePlaceholders(config.message, ctx.member)));
+        await channel.send(messagePayload(ctx.member, replacePlaceholders(config.message, ctx.member))).catch(() => null);
         return ctx.ok('Message de test envoyé', `<#${channel.id}>`);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.info('Messages de bienvenue', `État : ${config.enabled ? 'ACTIF' : 'INACTIF'}`, [
-          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
-          { name: 'Message', value: config.message },
-          { name: 'Commandes', value: '`+welcome on|off|channel|message|test`' },
+        return ctx.info('Messages de bienvenue', `État : ${state(config.enabled)}`, [
+          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré - le salon courant sera utilisé' },
+          { name: 'Message', value: cut(config.message, 500) },
+          { name: 'Variables', value: VARIABLES },
+          { name: 'Commandes', value: '`on`, `off`, `channel`, `message`, `message reset`, `preview`, `test`' },
         ]);
       }
 
+      if (value && !config.channelId) config.channelId = ctx.channel.id;
       config.enabled = value;
-      if (!config.channelId) config.channelId = ctx.channel.id;
       db.save();
 
-      return ctx.ok(`Bienvenue ${value ? 'activée' : 'désactivée'}`, value ? `Les nouveaux membres seront accueillis dans <#${config.channelId}>.` : null);
+      return ctx.ok(`Bienvenue ${value ? 'activée' : 'désactivée'}`, value ? `Les nouveaux membres seront accueillis dans <#${config.channelId}>.` : 'Les annonces d’arrivée sont arrêtées.', [
+        { name: 'Aperçu', value: '`+welcome preview`' },
+      ]);
     },
   },
   {
     name: 'goodbye',
     category: 'automation',
     description: 'Configurer les messages de départ',
-    usage: '+goodbye <on|off|channel <#salon>|message <texte>|test>',
+    usage: '+goodbye <on|off|channel <#salon>|message <texte>|reset|test|preview>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg.goodbye;
@@ -89,177 +198,321 @@ const automation = [
 
       if (sub === 'channel') {
         const channel = resolveChannel(ctx.message, ctx.args[1]);
-        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne un salon textuel.');
+        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne un salon textuel où je peux écrire.\n`+goodbye channel #departs`');
         config.channelId = channel.id;
         db.save();
-        return ctx.ok('Salon de départ configuré', `<#${channel.id}>`);
-      }
-
-      if (sub === 'message') {
-        const text = ctx.args.slice(1).join(' ').trim();
-        if (!text) return ctx.fail('Message manquant', 'Utilise `+goodbye message {username} a quitté {server}.`');
-        config.message = text;
-        db.save();
-        return ctx.ok('Message de départ enregistré', text, [
-          { name: 'Variables', value: '`{user}`, `{username}`, `{server}`, `{membercount}`' },
+        return ctx.ok('Salon de départ configuré', `<#${channel.id}>`, [
+          { name: 'État', value: state(config.enabled) },
+          { name: 'Conseil', value: '`+goodbye on` pour activer les annonces' },
         ]);
       }
 
+      if (sub === 'message') {
+        if ((ctx.args[1] || '').toLowerCase() === 'reset' && ctx.args.length === 2) {
+          config.message = DEFAULT_GOODBYE;
+          db.save();
+          return ctx.ok('Message réinitialisé', DEFAULT_GOODBYE);
+        }
+
+        const text = ctx.args.slice(1).join(' ').trim();
+        if (!text) return ctx.fail('Message manquant', `Utilise \`+goodbye message {username} a quitté {server}.\`\nVariables : ${VARIABLES}`);
+        if (text.length > MAX_CONTENT) return ctx.fail('Message trop long', `La limite est de ${MAX_CONTENT} caractères.`);
+
+        config.message = text;
+        db.save();
+        return ctx.ok('Message de départ enregistré', text, [
+          { name: 'Variables', value: VARIABLES },
+          { name: 'Aperçu', value: '`+goodbye preview` pour vérifier le rendu' },
+        ]);
+      }
+
+      if (sub === 'preview') {
+        return ctx.reply(comp.panel({
+          title: 'Aperçu - Départ',
+          body: cut(replacePlaceholders(config.message, ctx.member), 1000),
+          fields: [
+            { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
+            { name: 'État', value: state(config.enabled) },
+          ],
+          footer: 'Aperçu uniquement - aucun message publié',
+          color: COLORS.primary,
+        }));
+      }
+
       if (sub === 'test') {
-        const channel = ctx.guild.channels.cache.get(config.channelId) ?? ctx.channel;
+        const channel = (await fetchChannel(ctx.guild, config.channelId)) ?? ctx.channel;
         if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Configure un salon avec `+goodbye channel #salon`.');
-        await channel.send(messagePayload(ctx.member, replacePlaceholders(config.message, ctx.member)));
+        await channel.send(messagePayload(ctx.member, replacePlaceholders(config.message, ctx.member))).catch(() => null);
         return ctx.ok('Message de test envoyé', `<#${channel.id}>`);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.info('Messages de départ', `État : ${config.enabled ? 'ACTIF' : 'INACTIF'}`, [
-          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
-          { name: 'Message', value: config.message },
-          { name: 'Commandes', value: '`+goodbye on|off|channel|message|test`' },
+        return ctx.info('Messages de départ', `État : ${state(config.enabled)}`, [
+          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré - le salon courant sera utilisé' },
+          { name: 'Message', value: cut(config.message, 500) },
+          { name: 'Variables', value: VARIABLES },
+          { name: 'Commandes', value: '`on`, `off`, `channel`, `message`, `message reset`, `preview`, `test`' },
         ]);
       }
 
+      if (value && !config.channelId) config.channelId = ctx.channel.id;
       config.enabled = value;
-      if (!config.channelId) config.channelId = ctx.channel.id;
       db.save();
 
-      return ctx.ok(`Messages de départ ${value ? 'activés' : 'désactivés'}`, value ? `Les départs seront annoncés dans <#${config.channelId}>.` : null);
+      return ctx.ok(`Messages de départ ${value ? 'activés' : 'désactivés'}`, value ? `Les départs seront annoncés dans <#${config.channelId}>.` : 'Les annonces de départ sont arrêtées.', [
+        { name: 'Aperçu', value: '`+goodbye preview`' },
+      ]);
     },
   },
   {
     name: 'autorole',
     category: 'automation',
     description: 'Attribution automatique des rôles',
-    usage: '+autorole <on|off|add <@role>|remove <@role>|list>',
+    usage: '+autorole <on|off|add <@role...>|remove <@role...>|list|clear>',
     userPerms: ['ManageGuild'],
     botPerms: ['ManageRoles'],
     async execute(ctx) {
       const config = ctx.cfg.autorole;
+      const me = ctx.guild.members.me;
       const sub = (ctx.args[0] || '').toLowerCase();
 
-      if (sub === 'add') {
-        const { role } = resolveRole(ctx.message, ctx.args.slice(1));
-        if (!role) return ctx.fail('Rôle introuvable', 'Mentionne un rôle valide.');
-        if (role.managed) return ctx.fail('Rôle géré', 'Ce rôle est géré par une intégration.');
-        if (role.position >= ctx.guild.members.me.roles.highest.position) {
-          return ctx.fail('Hiérarchie insuffisante', 'Ce rôle est au-dessus de mon rôle le plus haut.');
-        }
-        if (!config.roles.includes(role.id)) config.roles.push(role.id);
-        db.save();
-        return ctx.ok('Rôle automatique ajouté', `<@&${role.id}>`, [{ name: 'Rôles', value: config.roles.map((id) => `<@&${id}>`).join(', ') }]);
+      if (!me?.permissions.has('ManageRoles')) {
+        return ctx.fail('Permission manquante', 'Je dois avoir la permission Gérer les rôles pour appliquer un autorole.');
       }
 
-      if (sub === 'remove') {
-        const { role } = resolveRole(ctx.message, ctx.args.slice(1));
-        if (!role) return ctx.fail('Rôle introuvable', 'Mentionne un rôle valide.');
-        config.roles = config.roles.filter((id) => id !== role.id);
+      if (sub === 'add' || sub === 'remove') {
+        const tokens = ctx.args.slice(1);
+        const roles = collectRoles(ctx, tokens);
+        if (!roles.length) {
+          return ctx.fail('Rôle introuvable', 'Mentionne au moins un rôle.\n`+autorole add @Membre @Vérifié`');
+        }
+
+        const changed = [];
+        const skipped = [];
+
+        for (const role of roles) {
+          if (role.managed) {
+            skipped.push(`${role.name} (géré par une intégration)`);
+            continue;
+          }
+          if (!hierarchyOk(ctx, role)) {
+            skipped.push(`${role.name} (au-dessus de mon rôle)`);
+            continue;
+          }
+
+          if (sub === 'add') {
+            if (!config.roles.includes(role.id)) {
+              config.roles.push(role.id);
+              changed.push(role.name);
+            }
+          } else if (config.roles.includes(role.id)) {
+            config.roles = config.roles.filter((id) => id !== role.id);
+            changed.push(role.name);
+          }
+        }
+
         db.save();
-        return ctx.ok('Rôle automatique retiré', `<@&${role.id}>`);
+
+        const fields = [
+          { name: 'Rôles configurés', value: config.roles.length ? config.roles.map((id) => `<@&${id}>`).join(', ') : 'Aucun' },
+        ];
+        if (skipped.length) fields.push({ name: 'Ignorés', value: skipped.join('\n') });
+
+        if (!changed.length) {
+          return ctx.warn('Aucun changement', sub === 'add' ? 'Ces rôles étaient déjà configurés ou ne peuvent pas être attribués.' : 'Ces rôles ne sont pas configurés.', fields);
+        }
+
+        return ctx.ok(sub === 'add' ? 'Rôles automatiques ajoutés' : 'Rôles automatiques retirés', changed.join(', '), fields);
+      }
+
+      if (sub === 'clear') {
+        const total = config.roles.length;
+        config.roles = [];
+        db.save();
+        return ctx.ok('Autorole vidé', total ? `${total} rôle(s) retiré(s).` : 'Aucun rôle à retirer.');
       }
 
       if (sub === 'list') {
-        return ctx.info('Rôles automatiques', config.roles.length ? config.roles.map((id) => `<@&${id}>`).join('\n') : 'Aucun rôle configuré.');
+        if (!config.roles.length) return ctx.info('Aucun rôle automatique', 'Utilise `+autorole add @role`.');
+        const body = config.roles
+          .slice(0, MAX_LIST)
+          .map((id) => {
+            const role = ctx.guild.roles.cache.get(id);
+            return role ? `- <@&${id}> (${role.name})` : `- Rôle supprimé : ${id}`;
+          })
+          .join('\n');
+        const extra = config.roles.length > MAX_LIST ? `\n\n... et ${config.roles.length - MAX_LIST} autre(s) rôle(s).` : '';
+        return ctx.info('Rôles automatiques', body + extra, [
+          { name: 'Total', value: `${config.roles.length}` },
+          { name: 'État', value: state(config.enabled) },
+        ]);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.info('Autorole', `État : ${config.enabled ? 'ACTIF' : 'INACTIF'}`, [
-          { name: 'Rôles', value: config.roles.map((id) => `<@&${id}>`).join(', ') || 'Aucun' },
-          { name: 'Commandes', value: '`+autorole on|off|add|remove|list`' },
+        const roles = config.roles.map((id) => `<@&${id}>`).join(', ') || 'Aucun';
+        return ctx.info('Autorole', `État : ${state(config.enabled)}`, [
+          { name: 'Rôles', value: cut(roles, 500) },
+          { name: 'Commandes', value: '`on`, `off`, `add`, `remove`, `list`, `clear`' },
         ]);
+      }
+
+      if (value && !config.roles.length) {
+        return ctx.fail('Aucun rôle configuré', 'Ajoute d’abord un rôle avec `+autorole add @role`.');
       }
 
       config.enabled = value;
       db.save();
-      return ctx.ok(`Autorole ${value ? 'activé' : 'désactivé'}`, value ? 'Les nouveaux membres recevront les rôles configurés.' : null);
+      return ctx.ok(`Autorole ${value ? 'activé' : 'désactivé'}`, value ? 'Les nouveaux membres recevront les rôles configurés.' : 'Aucun rôle ne sera attribué automatiquement.', [
+        { name: 'Rôles', value: config.roles.map((id) => `<@&${id}>`).join(', ') },
+      ]);
     },
   },
   {
     name: 'reactionrole',
     category: 'automation',
     description: 'Créer des rôles par bouton',
-    usage: '+reactionrole <create <#salon> <@role> [titre]|remove <id>|list>',
+    usage: '+reactionrole <create <#salon> <@role...> [titre]|add <panneau> <@role>|remove <panneau> <@role>|list|delete <panneau>>',
     userPerms: ['ManageRoles'],
-    botPerms: ['ManageRoles'],
+    botPerms: ['ManageRoles', 'ManageMessages'],
     async execute(ctx) {
       const config = ctx.cfg;
+      const me = ctx.guild.members.me;
       const sub = (ctx.args[0] || '').toLowerCase();
+
+      if (!me?.permissions.has('ManageRoles')) {
+        return ctx.fail('Permission manquante', 'Je dois avoir la permission Gérer les rôles.');
+      }
 
       if (sub === 'create') {
         const channel = resolveChannel(ctx.message, ctx.args[1]);
-        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne un salon textuel.');
+        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne un salon textuel où je peux écrire.\n`+reactionrole create #roles @Membre @Notif`');
 
-        const { role } = resolveRole(ctx.message, ctx.args.slice(2));
-        if (!role) return ctx.fail('Rôle introuvable', 'Mentionne le rôle à attribuer.');
-        if (role.position >= ctx.guild.members.me.roles.highest.position) {
-          return ctx.fail('Hiérarchie insuffisante', 'Ce rôle est au-dessus de mon rôle le plus haut.');
-        }
+        const roles = collectRoles(ctx, ctx.args.slice(2));
+        if (!roles.length) return ctx.fail('Rôle introuvable', 'Mentionne au moins un rôle à proposer.');
 
-        const title = ctx.args.slice(3).join(' ').trim() || `Rôle ${role.name}`;
-        const id = `rr${randomId()}`;
+        const valid = roles.filter((role) => !role.managed && hierarchyOk(ctx, role)).slice(0, MAX_LIST);
+        if (!valid.length) return ctx.fail('Aucun rôle valide', 'Les rôles proposés sont gérés par une intégration ou au-dessus de mon rôle.');
 
-        const message = await channel.send(
-          comp.payload(
-            comp.panel({
-              title,
-              body: `Clique sur le bouton pour obtenir le rôle <@&${role.id}>.`,
-              rows: [comp.row(comp.button(`rr:${id}`, role.name, 1))],
-              footer: 'VORTEX AGENT - Rôles par bouton',
-              color: 0x5865f2,
-            }),
-          ),
-        );
+        const title = ctx.args
+          .slice(2)
+          .filter((token) => !/^<@&\d+>$/.test(token) && !/^<#\d+>$/.test(token))
+          .join(' ')
+          .trim() || `Rôles de ${ctx.guild.name}`;
 
-        config.reactionRoles.push({
-          id,
+        const entries = valid.map((role) => ({
+          id: `rr${randomId()}`,
           channelId: channel.id,
-          messageId: message.id,
+          messageId: null,
           roleId: role.id,
+          roleName: role.name,
           title,
-        });
+        }));
+
+        const message = await channel.send(comp.payload(rolePanel(entries, title, ctx.guild))).catch(() => null);
+        if (!message) return ctx.fail('Publication impossible', 'Discord a refusé l’envoi du panneau.');
+
+        for (const entry of entries) entry.messageId = message.id;
+        config.reactionRoles.push(...entries);
         db.save();
 
-        return ctx.ok('Panneau de rôle créé', null, [
-          { name: 'Identifiant', value: id },
+        return ctx.ok('Panneau de rôles créé', null, [
+          { name: 'Identifiant', value: entries[0].id },
           { name: 'Salon', value: `<#${channel.id}>` },
-          { name: 'Rôle', value: `<@&${role.id}>` },
+          { name: 'Rôles', value: valid.map((role) => role.name).join(', ') },
+          { name: 'Titre', value: title },
+          { name: 'Ajouter un rôle', value: `\`+reactionrole add ${entries[0].id} @role\`` },
         ]);
       }
 
-      if (sub === 'remove') {
-        const id = (ctx.args[1] || '').trim();
-        const panel = config.reactionRoles.find((entry) => entry.id === id);
-        if (!panel) return ctx.fail('Panneau introuvable', 'Vérifie l’identifiant avec `+reactionrole list`.');
+      if (sub === 'add' || sub === 'remove' || sub === 'delete') {
+        const panelId = (ctx.args[1] || '').trim();
+        const base = config.reactionRoles.find((entry) => entry.id === panelId);
+        if (!base) return ctx.fail('Panneau introuvable', 'Vérifie l’identifiant avec `+reactionrole list`.');
 
-        const channel = ctx.guild.channels.cache.get(panel.channelId);
-        if (channel) {
-          const message = await channel.messages.fetch(panel.messageId).catch(() => null);
+        const entries = config.reactionRoles.filter((entry) => entry.messageId === base.messageId);
+        const title = entries[0]?.title ?? base.title;
+        const message = await fetchMessage(ctx.guild, base.channelId, base.messageId);
+
+        if (sub === 'delete') {
           if (message) await message.delete().catch(() => null);
+          config.reactionRoles = config.reactionRoles.filter((entry) => entry.messageId !== base.messageId);
+          db.save();
+          return ctx.ok('Panneau supprimé', null, [
+            { name: 'Titre', value: title },
+            { name: 'Rôles retirés', value: `${entries.length}` },
+          ]);
         }
 
-        config.reactionRoles = config.reactionRoles.filter((entry) => entry.id !== id);
+        const { role } = resolveRole(ctx.message, ctx.args.slice(2));
+        if (!role) return ctx.fail('Rôle introuvable', `Mentionne le rôle à ${sub === 'add' ? 'ajouter' : 'retirer'}.\n\`+reactionrole ${sub} ${panelId} @role\``);
+
+        if (sub === 'add') {
+          const problem = reactionRoleErrors(ctx, role, entries);
+          if (problem) return ctx.fail('Ajout impossible', problem);
+          if (entries.length >= 25) return ctx.fail('Panneau complet', 'Un panneau ne peut pas proposer plus de 25 rôles.');
+          config.reactionRoles.push({
+            id: `rr${randomId()}`,
+            channelId: base.channelId,
+            messageId: base.messageId,
+            roleId: role.id,
+            roleName: role.name,
+            title,
+          });
+        } else {
+          const target = entries.find((entry) => entry.roleId === role.id);
+          if (!target) return ctx.fail('Rôle absent', 'Ce rôle n’est pas proposé sur ce panneau.');
+          config.reactionRoles = config.reactionRoles.filter((entry) => entry.id !== target.id);
+        }
+
         db.save();
-        return ctx.ok('Panneau supprimé', id);
+
+        const updated = config.reactionRoles.filter((entry) => entry.messageId === base.messageId);
+        if (!updated.length) {
+          if (message) await message.delete().catch(() => null);
+          return ctx.ok('Panneau retiré', 'Plus aucun rôle sur ce panneau, le message a été supprimé.');
+        }
+
+        if (message) await message.edit({ components: [rolePanel(updated, title, ctx.guild)] }).catch(() => null);
+
+        return ctx.ok(sub === 'add' ? 'Rôle ajouté au panneau' : 'Rôle retiré du panneau', `<@&${role.id}>`, [
+          { name: 'Panneau', value: title },
+          { name: 'Rôles', value: updated.map((entry) => entry.roleName).join(', ') },
+        ]);
       }
 
       if (sub === 'list' || !sub) {
         if (!config.reactionRoles.length) return ctx.info('Aucun panneau', 'Utilise `+reactionrole create #salon @role Titre`.');
-        const body = config.reactionRoles
-          .map((entry) => `**${entry.id}** - ${entry.title}\n<@&${entry.roleId}> dans <#${entry.channelId}>`)
-          .join('\n\n');
-        return ctx.info('Panneaux de rôles', body);
+
+        const groups = new Map();
+        for (const entry of config.reactionRoles) {
+          const key = `${entry.channelId}:${entry.messageId}`;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(entry);
+        }
+
+        const lines = [...groups.values()].slice(0, 15).map((entries) => {
+          const roles = entries.map((entry) => `<@&${entry.roleId}>`).join(', ');
+          return `**${entries[0].title}** (${entries[0].id})\n<#${entries[0].channelId}> - ${roles}`;
+        });
+
+        const extra = groups.size > 15 ? `\n\n... et ${groups.size - 15} autre(s) panneau(x).` : '';
+
+        return ctx.info('Panneaux de rôles', lines.join('\n\n') + extra, [
+          { name: 'Panneaux', value: `${groups.size}` },
+          { name: 'Rôles proposés', value: `${config.reactionRoles.length}` },
+        ]);
       }
 
-      return ctx.fail('Sous-commande inconnue', 'Utilise `create`, `remove` ou `list`.');
+      return ctx.fail('Sous-commande inconnue', 'Utilise `create`, `add`, `remove`, `delete` ou `list`.');
     },
   },
   {
     name: 'autoresponder',
     category: 'automation',
     description: 'Configurer les réponses automatiques',
-    usage: '+autoresponder <add <déclencheur> | <réponse>|remove <id>|list>',
+    usage: '+autoresponder <add <déclencheur> | <réponse>|edit <id> | <réponse>|remove <id>|list|test <texte>>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg;
@@ -268,13 +521,16 @@ const automation = [
       if (sub === 'add') {
         const raw = ctx.args.slice(1).join(' ');
         const separator = raw.indexOf('|');
-        if (separator === -1) {
-          return ctx.fail('Format invalide', 'Utilise `+autoresponder add mot-clé | Réponse automatique`.');
-        }
+        if (separator === -1) return ctx.fail('Format invalide', 'Utilise `+autoresponder add mot-clé | Réponse automatique`.');
 
         const trigger = raw.slice(0, separator).trim();
         const response = raw.slice(separator + 1).trim();
         if (!trigger || !response) return ctx.fail('Format invalide', 'Le déclencheur et la réponse sont obligatoires.');
+        if (trigger.length > 100) return ctx.fail('Déclencheur trop long', 'La limite est de 100 caractères.');
+        if (response.length > MAX_CONTENT) return ctx.fail('Réponse trop longue', `La limite est de ${MAX_CONTENT} caractères.`);
+        if (config.autoresponders.some((entry) => entry.trigger.toLowerCase() === trigger.toLowerCase())) {
+          return ctx.fail('Déclencheur déjà utilisé', 'Supprime ou modifie la réponse existante avec `+autoresponder list`.');
+        }
 
         const id = `ar${randomId()}`;
         config.autoresponders.push({ id, trigger, response });
@@ -283,8 +539,27 @@ const automation = [
         return ctx.ok('Réponse automatique créée', null, [
           { name: 'Identifiant', value: id },
           { name: 'Déclencheur', value: trigger },
-          { name: 'Réponse', value: response },
+          { name: 'Réponse', value: cut(response, 300) },
           { name: 'Déclenchement', value: 'Le message contient le déclencheur, sans distinction de casse' },
+        ]);
+      }
+
+      if (sub === 'edit') {
+        const id = (ctx.args[1] || '').trim();
+        const entry = config.autoresponders.find((item) => item.id === id);
+        if (!entry) return ctx.fail('Réponse introuvable', 'Vérifie l’identifiant avec `+autoresponder list`.');
+
+        const raw = ctx.args.slice(2).join(' ');
+        const separator = raw.indexOf('|');
+        const response = separator === -1 ? raw.trim() : raw.slice(separator + 1).trim();
+        if (!response) return ctx.fail('Réponse manquante', `Utilise \`+autoresponder edit ${id} | Nouvelle réponse\`.`);
+        if (response.length > MAX_CONTENT) return ctx.fail('Réponse trop longue', `La limite est de ${MAX_CONTENT} caractères.`);
+
+        entry.response = response;
+        db.save();
+        return ctx.ok('Réponse mise à jour', cut(response, 300), [
+          { name: 'Identifiant', value: id },
+          { name: 'Déclencheur', value: entry.trigger },
         ]);
       }
 
@@ -298,22 +573,40 @@ const automation = [
         return ctx.ok('Réponse automatique supprimée', id);
       }
 
-      if (sub === 'list' || !sub) {
-        if (!config.autoresponders.length) return ctx.info('Aucune réponse automatique', 'Utilise `+autoresponder add mot-clé | Réponse`.');
-        const body = config.autoresponders
-          .map((entry) => `**${entry.id}** - ${entry.trigger}\n> ${entry.response}`)
-          .join('\n\n');
-        return ctx.info('Réponses automatiques', body);
+      if (sub === 'test') {
+        const text = ctx.args.slice(1).join(' ').trim();
+        if (!text) return ctx.fail('Texte manquant', 'Utilise `+autoresponder test bonjour`.');
+        const match = config.autoresponders.find((entry) => text.toLowerCase().includes(entry.trigger.toLowerCase()));
+        if (!match) return ctx.info('Aucune correspondance', `Aucun déclencheur ne correspond à « ${cut(text, 200)} ».`);
+        return ctx.ok('Réponse déclenchée', cut(match.response, 500), [
+          { name: 'Identifiant', value: match.id },
+          { name: 'Déclencheur', value: match.trigger },
+        ]);
       }
 
-      return ctx.fail('Sous-commande inconnue', 'Utilise `add`, `remove` ou `list`.');
+      if (sub === 'list' || !sub) {
+        if (!config.autoresponders.length) return ctx.info('Aucune réponse automatique', 'Utilise `+autoresponder add mot-clé | Réponse`.');
+
+        const body = config.autoresponders
+          .slice(0, MAX_LIST)
+          .map((entry) => `**${entry.id}** - ${cut(entry.trigger, 60)}\n> ${cut(entry.response, 120)}`)
+          .join('\n\n');
+        const extra = config.autoresponders.length > MAX_LIST ? `\n\n... et ${config.autoresponders.length - MAX_LIST} autre(s).` : '';
+
+        return ctx.info('Réponses automatiques', body + extra, [
+          { name: 'Total', value: `${config.autoresponders.length}` },
+          { name: 'Commandes', value: '`add`, `edit`, `remove`, `list`, `test`' },
+        ]);
+      }
+
+      return ctx.fail('Sous-commande inconnue', 'Utilise `add`, `edit`, `remove`, `list` ou `test`.');
     },
   },
   {
     name: 'schedule',
     category: 'automation',
     description: 'Programmer des messages',
-    usage: '+schedule <add <#salon> <durée|daily HH:MM> <message>|remove <id>|list>',
+    usage: '+schedule <add <#salon> <durée|daily HH:MM> <message>|list|info <id>|run <id>|remove <id>>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg;
@@ -321,47 +614,79 @@ const automation = [
 
       if (sub === 'add') {
         const channel = resolveChannel(ctx.message, ctx.args[1]);
-        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne un salon textuel.');
+        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne un salon textuel.\n`+schedule add #annonces 2h Votre message`');
 
-        let mode = 'once';
+        const mode = (ctx.args[2] || '').toLowerCase() === 'daily' ? 'daily' : 'once';
+        let time = null;
         let nextRun = null;
         let content = '';
 
-        if ((ctx.args[2] || '').toLowerCase() === 'daily') {
-          const time = parseTimeOfDay(ctx.args[3]);
-          if (!time) return ctx.fail('Heure invalide', 'Utilise `+schedule add #salon daily 18:30 Message`.');
-          mode = 'daily';
+        if (mode === 'daily') {
+          time = parseTimeOfDay(ctx.args[3]);
+          if (!time) return ctx.fail('Heure invalide', 'Utilise `+schedule add #salon daily 18:30 Votre message`.');
           nextRun = nextDailyRun(time);
           content = ctx.args.slice(4).join(' ').trim();
-          const id = `sch${randomId()}`;
-          if (!content) return ctx.fail('Message manquant', 'Ajoute le texte à publier après l’heure.');
-
-          config.schedules.push({ id, channelId: channel.id, content, mode, time, nextRun, createdAt: Date.now() });
-          db.save();
-
-          return ctx.ok('Message quotidien programmé', null, [
-            { name: 'Identifiant', value: id },
-            { name: 'Salon', value: `<#${channel.id}>` },
-            { name: 'Heure', value: `${ctx.args[3]} (heure du serveur)` },
-            { name: 'Prochaine diffusion', value: formatTimestamp(nextRun) },
-          ]);
+        } else {
+          const duration = parseDuration(ctx.args[2]);
+          if (!duration) return ctx.fail('Durée invalide', 'Utilise `+schedule add #salon 2h Votre message` ou `daily 18:00`.');
+          nextRun = Date.now() + duration;
+          content = ctx.args.slice(3).join(' ').trim();
         }
 
-        const duration = parseDuration(ctx.args[2]);
-        if (!duration) return ctx.fail('Durée invalide', 'Utilise `+schedule add #salon 2h Message` ou `daily 18:00 Message`.');
-        content = ctx.args.slice(3).join(' ').trim();
-        if (!content) return ctx.fail('Message manquant', 'Ajoute le texte à publier après la durée.');
-        nextRun = Date.now() + duration;
+        if (!content) return ctx.fail('Message manquant', 'Ajoute le texte à publier.');
+        if (content.length > MAX_CONTENT) return ctx.fail('Message trop long', `La limite est de ${MAX_CONTENT} caractères.`);
 
         const id = `sch${randomId()}`;
-        config.schedules.push({ id, channelId: channel.id, content, mode, time: null, nextRun, createdAt: Date.now() });
+        config.schedules.push({
+          id,
+          channelId: channel.id,
+          content,
+          mode,
+          time,
+          nextRun,
+          createdAt: Date.now(),
+        });
         db.save();
 
-        return ctx.ok('Message programmé', null, [
+        return ctx.ok(mode === 'daily' ? 'Message quotidien programmé' : 'Message programmé', null, [
           { name: 'Identifiant', value: id },
           { name: 'Salon', value: `<#${channel.id}>` },
-          { name: 'Dans', value: formatDuration(duration) },
-          { name: 'Diffusion', value: formatTimestamp(nextRun, 'R') },
+          { name: 'Heure', value: mode === 'daily' ? `${time.hours}:${String(time.minutes).padStart(2, '0')} (heure du serveur)` : 'Diffusion unique' },
+          { name: 'Prochaine diffusion', value: `${formatTimestamp(nextRun, 'R')} (${formatTimestamp(nextRun)})` },
+        ]);
+      }
+
+      if (sub === 'info') {
+        const id = (ctx.args[1] || '').trim();
+        const entry = config.schedules.find((item) => item.id === id);
+        if (!entry) return ctx.fail('Programmation introuvable', 'Vérifie l’identifiant avec `+schedule list`.');
+
+        return ctx.info('Programmation', null, [
+          { name: 'Identifiant', value: entry.id },
+          { name: 'Mode', value: entry.mode === 'daily' ? 'Quotidien' : 'Unique' },
+          { name: 'Salon', value: `<#${entry.channelId}>` },
+          { name: 'Prochaine diffusion', value: `${formatTimestamp(entry.nextRun, 'R')} (${formatTimestamp(entry.nextRun)})` },
+          { name: 'Message', value: cut(entry.content, 800) },
+        ]);
+      }
+
+      if (sub === 'run') {
+        const id = (ctx.args[1] || '').trim();
+        const entry = config.schedules.find((item) => item.id === id);
+        if (!entry) return ctx.fail('Programmation introuvable', 'Vérifie l’identifiant avec `+schedule list`.');
+
+        const channel = await fetchChannel(ctx.guild, entry.channelId);
+        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Le salon configuré n’existe plus ou je ne peux pas y écrire.');
+
+        await channel.send(comp.payload(comp.panel({
+          body: entry.content,
+          footer: 'Message programmé - diffusion manuelle',
+          color: COLORS.primary,
+        }))).catch(() => null);
+
+        return ctx.ok('Message publié', `<#${channel.id}>`, [
+          { name: 'Programmation', value: entry.id },
+          { name: 'Suite', value: entry.mode === 'daily' ? 'La programmation quotidienne reste active.' : 'La programmation reste planifiée.' },
         ]);
       }
 
@@ -377,20 +702,28 @@ const automation = [
 
       if (sub === 'list' || !sub) {
         if (!config.schedules.length) return ctx.info('Aucune programmation', 'Utilise `+schedule add #salon 2h Votre message`.');
-        const body = config.schedules
-          .map((entry) => `**${entry.id}** - ${entry.mode === 'daily' ? 'quotidien' : 'unique'}\n<#${entry.channelId}> - ${formatTimestamp(entry.nextRun, 'R')}\n> ${entry.content.slice(0, 120)}`)
+
+        const sorted = [...config.schedules].sort((a, b) => a.nextRun - b.nextRun);
+        const body = sorted
+          .slice(0, MAX_LIST)
+          .map((entry) => `**${entry.id}** - ${entry.mode === 'daily' ? 'quotidien' : 'unique'}\n<#${entry.channelId}> - ${formatTimestamp(entry.nextRun, 'R')}\n> ${cut(entry.content, 100)}`)
           .join('\n\n');
-        return ctx.info('Messages programmés', body);
+        const extra = sorted.length > MAX_LIST ? `\n\n... et ${sorted.length - MAX_LIST} autre(s).` : '';
+
+        return ctx.info('Messages programmés', body + extra, [
+          { name: 'Total', value: `${config.schedules.length}` },
+          { name: 'Commandes', value: '`add`, `info`, `run`, `remove`, `list`' },
+        ]);
       }
 
-      return ctx.fail('Sous-commande inconnue', 'Utilise `add`, `remove` ou `list`.');
+      return ctx.fail('Sous-commande inconnue', 'Utilise `add`, `info`, `run`, `remove` ou `list`.');
     },
   },
   {
     name: 'statusrole',
     category: 'automation',
     description: 'Configurer les rôles selon le statut',
-    usage: '+statusrole <add <@role> <texte>|remove <id>|list|on|off>',
+    usage: '+statusrole <add <@role> <texte>|remove <id>|list|clear|on|off>',
     userPerms: ['ManageRoles'],
     botPerms: ['ManageRoles'],
     async execute(ctx) {
@@ -401,10 +734,13 @@ const automation = [
         const { role, rest } = resolveRole(ctx.message, ctx.args.slice(1));
         const text = rest.join(' ').trim();
 
-        if (!role) return ctx.fail('Rôle introuvable', 'Mentionne le rôle à attribuer.');
-        if (!text) return ctx.fail('Texte manquant', 'Indique le texte à détecter dans le statut personnalisé.\n`+statusrole add @role youtube`');
-        if (role.position >= ctx.guild.members.me.roles.highest.position) {
-          return ctx.fail('Hiérarchie insuffisante', 'Ce rôle est au-dessus de mon rôle le plus haut.');
+        if (!role) return ctx.fail('Rôle introuvable', 'Mentionne le rôle à attribuer.\n`+statusrole add @YouTube youtube`');
+        if (!text) return ctx.fail('Texte manquant', 'Indique le texte à détecter dans le statut personnalisé.');
+        if (text.length > 100) return ctx.fail('Texte trop long', 'La limite est de 100 caractères.');
+        if (role.managed) return ctx.fail('Rôle géré', 'Ce rôle est géré par une intégration.');
+        if (!hierarchyOk(ctx, role)) return ctx.fail('Hiérarchie insuffisante', 'Ce rôle est au-dessus de mon rôle le plus haut.');
+        if (config.entries.some((entry) => entry.roleId === role.id && entry.text.toLowerCase() === text.toLowerCase())) {
+          return ctx.fail('Doublon', 'Cette association existe déjà.');
         }
 
         config.counter += 1;
@@ -415,41 +751,65 @@ const automation = [
           { name: 'Rôle', value: `<@&${role.id}>` },
           { name: 'Texte détecté', value: text },
           { name: 'Identifiant', value: `${config.counter}` },
+          { name: 'État', value: state(config.enabled) },
         ]);
       }
 
       if (sub === 'remove') {
         const id = Number.parseInt(ctx.args[1], 10);
         if (!Number.isFinite(id)) return ctx.fail('Identifiant invalide', 'Utilise `+statusrole remove <id>`.');
+        if (!config.entries.some((entry) => entry.id === id)) {
+          return ctx.fail('Association introuvable', 'Vérifie l’identifiant avec `+statusrole list`.');
+        }
         config.entries = config.entries.filter((entry) => entry.id !== id);
         db.save();
         return ctx.ok('Rôle de statut retiré', `#${id}`);
       }
 
-      if (sub === 'list') {
-        if (!config.entries.length) return ctx.info('Aucun rôle de statut', 'Utilise `+statusrole add @role texte`.');
-        const body = config.entries.map((entry) => `**#${entry.id}** - <@&${entry.roleId}> si le statut contient « ${entry.text} »`).join('\n');
-        return ctx.info('Rôles de statut', body);
+      if (sub === 'clear') {
+        const total = config.entries.length;
+        config.entries = [];
+        db.save();
+        return ctx.ok('Associations supprimées', `${total} entrée(s) retirée(s).`);
+      }
+
+      if (sub === 'list' || !sub) {
+        if (!config.entries.length) {
+          return ctx.info('Aucun rôle de statut', `État : ${state(config.enabled)}`, [
+            { name: 'Créer', value: '`+statusrole add @role texte`' },
+          ]);
+        }
+
+        const body = config.entries
+          .slice(0, MAX_LIST)
+          .map((entry) => `**#${entry.id}** - <@&${entry.roleId}> si le statut contient « ${cut(entry.text, 60)} »`)
+          .join('\n');
+        const extra = config.entries.length > MAX_LIST ? `\n\n... et ${config.entries.length - MAX_LIST} autre(s).` : '';
+
+        return ctx.info('Rôles de statut', body + extra, [
+          { name: 'Total', value: `${config.entries.length}` },
+          { name: 'État', value: state(config.enabled) },
+        ]);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.info('Rôles de statut', `État : ${config.enabled ? 'ACTIF' : 'INACTIF'}`, [
+        return ctx.info('Rôles de statut', `État : ${state(config.enabled)}`, [
           { name: 'Configurations', value: `${config.entries.length}` },
-          { name: 'Commandes', value: '`+statusrole add|remove|list|on|off`' },
+          { name: 'Commandes', value: '`add`, `remove`, `list`, `clear`, `on`, `off`' },
         ]);
       }
 
       config.enabled = value;
       db.save();
-      return ctx.ok(`Rôles de statut ${value ? 'activés' : 'désactivés'}`, null);
+      return ctx.ok(`Rôles de statut ${value ? 'activés' : 'désactivés'}`, value ? 'Les rôles seront attribués selon le statut personnalisé.' : 'La synchronisation des statuts est arrêtée.');
     },
   },
   {
     name: 'suggestion',
     category: 'automation',
     description: 'Configurer et publier des suggestions',
-    usage: '+suggestion <setup <#salon>|decisions <#salon>|texte>',
+    usage: '+suggestion <setup <#salon>|decisions <#salon>|list|stats|approve <id>|deny <id>|<texte>>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg.suggestions;
@@ -457,18 +817,92 @@ const automation = [
 
       if (sub === 'setup') {
         const channel = resolveChannel(ctx.message, ctx.args[1]);
-        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne le salon des suggestions.');
+        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne le salon des suggestions.\n`+suggestion setup #suggestions`');
         config.channelId = channel.id;
         db.save();
-        return ctx.ok('Suggestions configurées', `Les suggestions seront publiées dans <#${channel.id}>.`);
+        return ctx.ok('Suggestions configurées', `Les suggestions seront publiées dans <#${channel.id}>.`, [
+          { name: 'Décisions', value: config.decisionsChannelId ? `<#${config.decisionsChannelId}>` : 'Non configuré' },
+        ]);
       }
 
       if (sub === 'decisions') {
         const channel = resolveChannel(ctx.message, ctx.args[1]);
-        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne le salon de décisions.');
+        if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Mentionne le salon de décisions.\n`+suggestion decisions #decisions`');
         config.decisionsChannelId = channel.id;
         db.save();
-        return ctx.ok('Salon de décisions configuré', `Les suggestions acceptées ou refusées seront annoncées dans <#${channel.id}>.`);
+        return ctx.ok('Salon de décisions configuré', `Les décisions seront annoncées dans <#${channel.id}>.`);
+      }
+
+      if (sub === 'approve' || sub === 'deny') {
+        if (!isStaff(ctx.member)) return ctx.fail('Permission refusée', 'Seul le staff peut statuer sur une suggestion.');
+
+        const id = Number.parseInt(ctx.args[1], 10);
+        if (!Number.isFinite(id)) return ctx.fail('Identifiant invalide', `Utilise \`+suggestion ${sub} <id>\`.`);
+
+        const suggestion = config.items.find((item) => item.id === id);
+        if (!suggestion) return ctx.fail('Suggestion introuvable', 'Vérifie le numéro avec `+suggestion list`.');
+
+        if (suggestion.status !== 'open') {
+          return ctx.warn('Déjà traitée', `Cette suggestion est ${suggestions.STATUS_LABELS[suggestion.status] ?? suggestion.status}.`);
+        }
+
+        suggestion.status = sub === 'approve' ? 'accepted' : 'denied';
+        suggestion.decidedBy = ctx.author.id;
+        suggestion.decidedAt = Date.now();
+        db.save();
+
+        const message = await fetchMessage(ctx.guild, suggestion.channelId, suggestion.messageId);
+        if (message) await message.edit({ components: [suggestions.buildPanel(suggestion)] }).catch(() => null);
+
+        const decisionsChannel = await fetchChannel(ctx.guild, config.decisionsChannelId);
+        if (decisionsChannel?.isSendable?.()) {
+          await decisionsChannel.send(comp.payload(comp.panel({
+            title: `Suggestion #${suggestion.id} ${sub === 'approve' ? 'acceptée' : 'refusée'}`,
+            body: cut(suggestion.content, 1000),
+            fields: [
+              { name: 'Auteur', value: `<@${suggestion.authorId}>` },
+              { name: 'Décision', value: `<@${ctx.author.id}>` },
+              { name: 'Votes', value: `Pour : ${suggestion.up.length} - Contre : ${suggestion.down.length}` },
+            ],
+            footer: 'VORTEX AGENT - Suggestions',
+            color: sub === 'approve' ? COLORS.success : COLORS.error,
+          }))).catch(() => null);
+        }
+
+        return ctx.ok(sub === 'approve' ? 'Suggestion acceptée' : 'Suggestion refusée', `Suggestion #${suggestion.id}`, [
+          { name: 'Votes', value: `Pour : ${suggestion.up.length} - Contre : ${suggestion.down.length}` },
+        ]);
+      }
+
+      if (sub === 'list') {
+        if (!config.items.length) return ctx.info('Aucune suggestion', 'Publie la première avec `+suggestion Votre idée`.');
+
+        const body = [...config.items]
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .slice(0, 10)
+          .map((item) => `**#${item.id}** ${suggestions.STATUS_LABELS[item.status] ?? item.status} - Pour ${item.up.length} / Contre ${item.down.length}\n> ${cut(item.content, 80)}`)
+          .join('\n\n');
+
+        return ctx.info('Dernières suggestions', body, [
+          { name: 'Total', value: `${config.items.length}` },
+          { name: 'Commandes', value: '`stats`, `approve <id>`, `deny <id>`' },
+        ]);
+      }
+
+      if (sub === 'stats') {
+        const counts = { open: 0, accepted: 0, denied: 0 };
+        for (const item of config.items) {
+          if (counts[item.status] !== undefined) counts[item.status] += 1;
+        }
+
+        return ctx.info('Statistiques des suggestions', null, [
+          { name: 'Total', value: `${config.items.length}` },
+          { name: 'En attente', value: `${counts.open}` },
+          { name: 'Acceptées', value: `${counts.accepted}` },
+          { name: 'Refusées', value: `${counts.denied}` },
+          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
+          { name: 'Décisions', value: config.decisionsChannelId ? `<#${config.decisionsChannelId}>` : 'Non configuré' },
+        ]);
       }
 
       const content = ctx.args.join(' ').trim();
@@ -478,10 +912,13 @@ const automation = [
           { name: 'Décisions', value: config.decisionsChannelId ? `<#${config.decisionsChannelId}>` : 'Non configuré' },
           { name: 'Publier', value: '`+suggestion Votre idée`' },
           { name: 'Configuration', value: '`+suggestion setup #salon` et `+suggestion decisions #salon`' },
+          { name: 'Suivi', value: '`+suggestion list`, `+suggestion stats`, `+suggestion approve <id>`' },
         ]);
       }
 
-      const channel = ctx.guild.channels.cache.get(config.channelId) ?? ctx.channel;
+      if (content.length > MAX_CONTENT) return ctx.fail('Suggestion trop longue', `La limite est de ${MAX_CONTENT} caractères.`);
+
+      const channel = (await fetchChannel(ctx.guild, config.channelId)) ?? ctx.channel;
       if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Configure un salon avec `+suggestion setup #salon`.');
 
       config.counter += 1;
@@ -503,13 +940,16 @@ const automation = [
       config.items.push(suggestion);
       if (config.items.length > 1000) config.items.splice(0, config.items.length - 1000);
 
-      const message = await channel.send(comp.payload(suggestions.buildPanel(suggestion)));
+      const message = await channel.send(comp.payload(suggestions.buildPanel(suggestion))).catch(() => null);
+      if (!message) return ctx.fail('Publication impossible', 'Discord a refusé l’envoi de la suggestion.');
+
       suggestion.messageId = message.id;
       db.save();
 
       return ctx.ok('Suggestion publiée', null, [
         { name: 'Numéro', value: `#${id}` },
         { name: 'Salon', value: `<#${channel.id}>` },
+        { name: 'Statut', value: suggestions.STATUS_LABELS.open },
       ]);
     },
   },

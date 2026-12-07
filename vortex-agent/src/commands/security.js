@@ -1,9 +1,15 @@
 'use strict';
 
-const comp = require('../core/components');
 const db = require('../core/database');
 const cases = require('../core/cases');
 const filters = require('../security/filters');
+const { INVITE_PATTERN } = require('../core/constants');
+const { cut } = require('../core/helpers');
+const { formatTimestamp } = require('../core/duration');
+
+const DEFAULT_ANTIRAID = { threshold: 10, windowSeconds: 20 };
+const DEFAULT_ANTISPAM = { maxMessages: 6, seconds: 5, timeoutSeconds: 300 };
+const MAX_DISPLAY = 20;
 
 function state(enabled) {
   return enabled ? 'ACTIF' : 'INACTIF';
@@ -16,12 +22,115 @@ function toggleValue(input) {
   return null;
 }
 
+function parseAction(input) {
+  const value = String(input || '').toLowerCase();
+  if (['delete', 'supprimer', 'suppression'].includes(value)) return 'delete';
+  if (['timeout', 'exclure', 'exclusion'].includes(value)) return 'timeout';
+  return null;
+}
+
+function actionLabel(action) {
+  return action === 'timeout' ? 'Suppression et exclusion temporaire' : 'Suppression du message';
+}
+
+function normalizeDomain(input) {
+  const raw = String(input || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '');
+  const host = raw.split('/')[0].split('?')[0].split('#')[0];
+  if (!host) return null;
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) ? host : null;
+}
+
+function inviteCodes(input) {
+  const pattern = new RegExp(INVITE_PATTERN.source, 'gi');
+  return [...String(input || '').matchAll(pattern)].map((match) => String(match[1]).toLowerCase());
+}
+
+function normalizeInvite(input) {
+  const raw = String(input || '').trim();
+  const codes = inviteCodes(raw);
+  if (codes.length) return codes[0];
+
+  const code = raw
+    .replace(/^(https?:\/\/)?(discord\.gg|discord\.me|discordapp\.com\/invite)\//i, '')
+    .trim()
+    .toLowerCase();
+
+  return /^[a-z0-9-]{2,}$/.test(code) ? code : null;
+}
+
+function hostOf(link) {
+  try {
+    return new URL(link).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+}
+
+function listText(entries, formatter = (entry) => entry) {
+  if (!entries.length) return 'Aucun';
+  const shown = entries.slice(0, MAX_DISPLAY).map(formatter);
+  const extra = entries.length > MAX_DISPLAY ? `\n... et ${entries.length - MAX_DISPLAY} autre(s)` : '';
+  return `${shown.join('\n')}${extra}`;
+}
+
+function allowedInviteCodes(ctx, config) {
+  return new Set(
+    [config.vanity?.code, ctx.guild.vanityURLCode, ...(config.security.antiinvite.whitelist ?? [])]
+      .filter(Boolean)
+      .map((code) => String(code).toLowerCase()),
+  );
+}
+
+function antiraidStatus(ctx, config) {
+  return ctx.secure('Anti-raid', `Surveillance des arrivées : ${state(config.enabled)}.`, [
+    { name: 'Seuil', value: `${config.threshold} arrivées ou plus` },
+    { name: 'Fenêtre', value: `${config.windowSeconds} secondes` },
+    { name: 'Effet', value: 'Une vague d’arrivées dépassant le seuil déclenche l’alerte de sécurité dans le journal.' },
+    { name: 'Mode raid lié', value: `${state(ctx.cfg.security.raidmode.enabled)} - expulsion ${ctx.cfg.security.raidmode.kick ? 'activée' : 'désactivée'}` },
+    { name: 'Commandes', value: '`+antiraid on|off|config <seuil> <secondes>|reset|status`' },
+  ]);
+}
+
+function antispamStatus(ctx, config) {
+  return ctx.secure('Anti-spam', `Détection des rafales : ${state(config.enabled)}.`, [
+    { name: 'Seuil', value: `${config.maxMessages} messages en ${config.seconds} secondes` },
+    { name: 'Sanction', value: `Exclusion temporaire de ${config.timeoutSeconds} secondes` },
+    { name: 'Membres exemptés', value: 'Le staff disposant de Gérer les messages ou Administrateur n’est jamais filtré.' },
+    { name: 'Commandes', value: '`+antispam on|off|config <messages> <secondes> <timeout>|reset|status`' },
+  ]);
+}
+
+function antilinkStatus(ctx, config) {
+  const whitelist = config.whitelist ?? [];
+  return ctx.secure('Anti-liens', `Filtrage des liens : ${state(config.enabled)}.`, [
+    { name: 'Action', value: actionLabel(config.action) },
+    { name: 'Domaines autorisés', value: listText(whitelist) },
+    { name: 'Membres exemptés', value: 'Le staff disposant de Gérer les messages ou Administrateur n’est jamais filtré.' },
+    { name: 'Commandes', value: '`+antilink on|off|action <delete|timeout>|whitelist add|remove|list <domaine>|test <lien>|status`' },
+  ]);
+}
+
+function antiinviteStatus(ctx, config) {
+  const whitelist = config.whitelist ?? [];
+  return ctx.secure('Anti-invitation', `Blocage des invitations Discord : ${state(config.enabled)}.`, [
+    { name: 'Action', value: actionLabel(config.action) },
+    { name: 'Invitation du serveur', value: ctx.guild.vanityURLCode ? `discord.gg/${ctx.guild.vanityURLCode} (toujours autorisée)` : 'Aucune vanity active' },
+    { name: 'Code enregistré', value: ctx.cfg.vanity.code ? `discord.gg/${ctx.cfg.vanity.code} (toujours autorisé)` : 'Non enregistré' },
+    { name: 'Liste blanche', value: listText(whitelist, (code) => `discord.gg/${code}`) },
+    { name: 'Commandes', value: '`+antiinvite on|off|action <delete|timeout>|whitelist add|remove|list <code>|test <lien>|status`' },
+  ]);
+}
+
 const security = [
   {
     name: 'antiraid',
     category: 'security',
     description: 'Protection contre les raids',
-    usage: '+antiraid <on|off|config <seuil> <secondes>>',
+    usage: '+antiraid <on|off|config <seuil> <secondes>|reset|status>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg.security.antiraid;
@@ -30,38 +139,71 @@ const security = [
       if (sub === 'config') {
         const threshold = Number.parseInt(ctx.args[1], 10);
         const windowSeconds = Number.parseInt(ctx.args[2], 10);
-        if (!threshold || !windowSeconds) {
-          return ctx.fail('Valeurs invalides', 'Exemple : `+antiraid config 10 20` (10 arrivées en 20 secondes).');
+
+        if (!Number.isFinite(threshold) || !Number.isFinite(windowSeconds)) {
+          return ctx.fail('Valeurs invalides', 'Format : `+antiraid config 10 20` (10 arrivées en 20 secondes).');
         }
+        if (threshold < 2 || threshold > 100) {
+          return ctx.fail('Seuil hors limites', 'Le seuil doit être compris entre 2 et 100 arrivées.');
+        }
+        if (windowSeconds < 5 || windowSeconds > 600) {
+          return ctx.fail('Fenêtre hors limites', 'La fenêtre doit être comprise entre 5 et 600 secondes (10 minutes).');
+        }
+
         config.threshold = threshold;
         config.windowSeconds = windowSeconds;
         db.save();
+
         return ctx.secure('Anti-raid configuré', null, [
           { name: 'Seuil', value: `${threshold} arrivées` },
           { name: 'Fenêtre', value: `${windowSeconds} secondes` },
+          { name: 'État', value: state(config.enabled) },
         ]);
+      }
+
+      if (sub === 'reset') {
+        config.threshold = DEFAULT_ANTIRAID.threshold;
+        config.windowSeconds = DEFAULT_ANTIRAID.windowSeconds;
+        db.save();
+        return ctx.secure('Anti-raid réinitialisé', null, [
+          { name: 'Seuil', value: `${config.threshold} arrivées` },
+          { name: 'Fenêtre', value: `${config.windowSeconds} secondes` },
+          { name: 'État', value: state(config.enabled) },
+        ]);
+      }
+
+      if (sub === 'status') {
+        return antiraidStatus(ctx, config);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.secure('Anti-raid', `Protection ${state(config.enabled)}.`, [
-          { name: 'Seuil', value: `${config.threshold} arrivées` },
-          { name: 'Fenêtre', value: `${config.windowSeconds} secondes` },
-          { name: 'Activation', value: '`+antiraid on` ou `+antiraid off`' },
-        ]);
+        if (sub) {
+          return ctx.fail('Sous-commande inconnue', 'Utilise `on`, `off`, `config`, `reset` ou `status`.\n`+antiraid on`');
+        }
+        return antiraidStatus(ctx, config);
       }
 
       config.enabled = value;
       db.save();
 
-      return ctx.secure(`Anti-raid ${state(value)}`, value ? 'Les vagues d’arrivées déclencheront une alerte.' : 'La surveillance des arrivées est arrêtée.');
+      return ctx.secure(
+        `Anti-raid ${state(value)}`,
+        value
+          ? `Les vagues de plus de ${config.threshold} arrivées en ${config.windowSeconds} secondes seront signalées dans le journal de sécurité.`
+          : 'La surveillance des arrivées est arrêtée.',
+        [
+          { name: 'Seuil', value: `${config.threshold} arrivées` },
+          { name: 'Fenêtre', value: `${config.windowSeconds} secondes` },
+        ],
+      );
     },
   },
   {
     name: 'antispam',
     category: 'security',
     description: 'Protection contre le spam',
-    usage: '+antispam <on|off|config <messages> <secondes> <timeout>>',
+    usage: '+antispam <on|off|config <messages> <secondes> <timeout>|reset|status>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg.security.antispam;
@@ -70,129 +212,273 @@ const security = [
       if (sub === 'config') {
         const maxMessages = Number.parseInt(ctx.args[1], 10);
         const seconds = Number.parseInt(ctx.args[2], 10);
-        const timeoutSeconds = Number.parseInt(ctx.args[3], 10) || 300;
-        if (!maxMessages || !seconds) {
-          return ctx.fail('Valeurs invalides', 'Exemple : `+antispam config 6 5 300` (6 messages en 5 secondes, exclusion de 300 secondes).');
+        const timeoutSeconds = ctx.args[3] === undefined ? 300 : Number.parseInt(ctx.args[3], 10);
+
+        if (!Number.isFinite(maxMessages) || !Number.isFinite(seconds) || !Number.isFinite(timeoutSeconds)) {
+          return ctx.fail('Valeurs invalides', 'Format : `+antispam config 6 5 300` (6 messages en 5 secondes, exclusion de 300 secondes).');
         }
+        if (maxMessages < 2 || maxMessages > 50) {
+          return ctx.fail('Seuil hors limites', 'Le nombre de messages doit être compris entre 2 et 50.');
+        }
+        if (seconds < 1 || seconds > 60) {
+          return ctx.fail('Fenêtre hors limites', 'La fenêtre doit être comprise entre 1 et 60 secondes.');
+        }
+        if (timeoutSeconds < 5 || timeoutSeconds > 2419200) {
+          return ctx.fail('Exclusion hors limites', 'L’exclusion doit être comprise entre 5 secondes et 28 jours (2419200 secondes).');
+        }
+
         config.maxMessages = maxMessages;
         config.seconds = seconds;
         config.timeoutSeconds = timeoutSeconds;
         db.save();
+
         return ctx.secure('Anti-spam configuré', null, [
-          { name: 'Messages', value: `${maxMessages} messages` },
-          { name: 'Fenêtre', value: `${seconds} secondes` },
+          { name: 'Seuil', value: `${maxMessages} messages en ${seconds} secondes` },
           { name: 'Exclusion', value: `${timeoutSeconds} secondes` },
+          { name: 'État', value: state(config.enabled) },
         ]);
+      }
+
+      if (sub === 'reset') {
+        config.maxMessages = DEFAULT_ANTISPAM.maxMessages;
+        config.seconds = DEFAULT_ANTISPAM.seconds;
+        config.timeoutSeconds = DEFAULT_ANTISPAM.timeoutSeconds;
+        db.save();
+        return ctx.secure('Anti-spam réinitialisé', null, [
+          { name: 'Seuil', value: `${config.maxMessages} messages en ${config.seconds} secondes` },
+          { name: 'Exclusion', value: `${config.timeoutSeconds} secondes` },
+          { name: 'État', value: state(config.enabled) },
+        ]);
+      }
+
+      if (sub === 'status') {
+        return antispamStatus(ctx, config);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.secure('Anti-spam', `Protection ${state(config.enabled)}.`, [
-          { name: 'Seuil', value: `${config.maxMessages} messages en ${config.seconds}s` },
-          { name: 'Exclusion', value: `${config.timeoutSeconds}s` },
-          { name: 'Activation', value: '`+antispam on` ou `+antispam off`' },
-        ]);
+        if (sub) {
+          return ctx.fail('Sous-commande inconnue', 'Utilise `on`, `off`, `config`, `reset` ou `status`.\n`+antispam on`');
+        }
+        return antispamStatus(ctx, config);
       }
 
       config.enabled = value;
       db.save();
 
-      return ctx.secure(`Anti-spam ${state(value)}`, value ? 'Les messages en rafale seront supprimés et l’auteur exclu temporairement.' : 'La détection de spam est arrêtée.');
+      return ctx.secure(
+        `Anti-spam ${state(value)}`,
+        value
+          ? `Au-delà de ${config.maxMessages} messages en ${config.seconds} secondes, le message est supprimé et l’auteur exclu ${config.timeoutSeconds} secondes.`
+          : 'La détection de spam est arrêtée.',
+        [{ name: 'Staff exempté', value: 'Oui, les membres disposant de Gérer les messages ou Administrateur.' }],
+      );
     },
   },
   {
     name: 'antilink',
     category: 'security',
     description: 'Filtrage des liens',
-    usage: '+antilink <on|off|whitelist <domaine>|action <delete|timeout>>',
+    usage: '+antilink <on|off|action <delete|timeout>|whitelist add|remove|list <domaine>|test <lien>|status>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg.security.antilink;
       const sub = (ctx.args[0] || '').toLowerCase();
 
       if (sub === 'whitelist') {
-        const domain = (ctx.args[1] || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
-        if (!domain) return ctx.fail('Domaine manquant', 'Exemple : `+antilink whitelist youtube.com`.');
+        const action = (ctx.args[1] || '').toLowerCase();
 
-        if (config.whitelist.includes(domain)) {
-          config.whitelist = config.whitelist.filter((entry) => entry !== domain);
-          db.save();
-          return ctx.secure('Domaine retiré de la liste blanche', domain);
+        if (!action || action === 'list') {
+          return ctx.secure('Domaines autorisés', listText(config.whitelist ?? []), [
+            { name: 'Total', value: `${(config.whitelist ?? []).length}` },
+            { name: 'Ajouter', value: '`+antilink whitelist add youtube.com`' },
+            { name: 'Retirer', value: '`+antilink whitelist remove youtube.com`' },
+          ]);
         }
 
-        config.whitelist.push(domain);
+        const isAdd = ['add', 'ajouter'].includes(action);
+        const isRemove = ['remove', 'retirer', 'delete', 'supprimer'].includes(action);
+        const rawDomain = isAdd || isRemove ? ctx.args[2] : ctx.args[1];
+        const domain = normalizeDomain(rawDomain);
+
+        if (!domain) {
+          return ctx.fail('Domaine invalide', 'Indique un domaine sans chemin, par exemple `youtube.com`.\n`+antilink whitelist add youtube.com`');
+        }
+
+        const present = (config.whitelist ?? []).includes(domain);
+
+        if (isRemove || (!isAdd && present)) {
+          if (!present) {
+            return ctx.warn('Domaine absent', `\`${domain}\` n’est pas dans la liste blanche.`);
+          }
+          config.whitelist = config.whitelist.filter((entry) => entry !== domain);
+          db.save();
+          return ctx.secure('Domaine retiré de la liste blanche', `\`${domain}\` est de nouveau filtré.`, [
+            { name: 'Liste blanche', value: listText(config.whitelist) },
+          ]);
+        }
+
+        if (!present) config.whitelist.push(domain);
         db.save();
-        return ctx.secure('Domaine ajouté à la liste blanche', domain, [
-          { name: 'Liste blanche', value: config.whitelist.join(', ') || 'Vide' },
+
+        return ctx.secure('Domaine autorisé', `\`${domain}\` ne sera plus supprimé.`, [
+          { name: 'Liste blanche', value: listText(config.whitelist) },
         ]);
       }
 
       if (sub === 'action') {
-        const action = (ctx.args[1] || '').toLowerCase();
-        if (!['delete', 'timeout'].includes(action)) return ctx.fail('Action invalide', 'Actions disponibles : `delete` ou `timeout`.');
+        const action = parseAction(ctx.args[1]);
+        if (!action) {
+          return ctx.fail('Action invalide', 'Actions disponibles : `delete` (suppression) ou `timeout` (suppression et exclusion).\n`+antilink action timeout`');
+        }
         config.action = action;
         db.save();
-        return ctx.secure('Action anti-liens mise à jour', action === 'timeout' ? 'Suppression et exclusion temporaire.' : 'Suppression du message.');
+        return ctx.secure('Action anti-liens mise à jour', actionLabel(action), [
+          { name: 'État', value: state(config.enabled) },
+        ]);
+      }
+
+      if (sub === 'test') {
+        const inputs = ctx.args.slice(1).map((entry) => entry.trim()).filter(Boolean);
+        if (!inputs.length) {
+          return ctx.fail('Lien manquant', 'Exemple : `+antilink test https://youtube.com/watch?v=1`.');
+        }
+
+        const results = inputs.slice(0, 5).map((entry) => {
+          const looksLikeLink = /^https?:\/\//i.test(entry) || /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(entry);
+          if (!looksLikeLink) return `\`${cut(entry, 60)}\` - ignoré (ce n’est pas un lien)`;
+
+          const link = /^https?:\/\//i.test(entry) ? entry : `https://${entry}`;
+          const host = hostOf(link);
+          if (!host) return `\`${cut(entry, 60)}\` - lien illisible`;
+          const allowed = filters.isLinkWhitelisted(link, config.whitelist ?? []);
+          return `\`${cut(host, 60)}\` - ${allowed ? 'autorisé (liste blanche)' : `bloqué (${actionLabel(config.action)})`}`;
+        });
+
+        return ctx.secure('Test anti-liens', results.join('\n'), [
+          { name: 'Protection', value: state(config.enabled) },
+          { name: 'Remarque', value: 'Le test est local : aucun message n’est supprimé.' },
+        ]);
+      }
+
+      if (sub === 'status') {
+        return antilinkStatus(ctx, config);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.secure('Anti-liens', `Protection ${state(config.enabled)}.`, [
-          { name: 'Action', value: config.action },
-          { name: 'Domaines autorisés', value: config.whitelist.join(', ') || 'Aucun' },
-          { name: 'Activation', value: '`+antilink on` ou `+antilink off`' },
-        ]);
+        if (sub) {
+          return ctx.fail('Sous-commande inconnue', 'Utilise `on`, `off`, `action`, `whitelist`, `test` ou `status`.\n`+antilink on`');
+        }
+        return antilinkStatus(ctx, config);
       }
 
       config.enabled = value;
       db.save();
 
-      return ctx.secure(`Anti-liens ${state(value)}`, value ? 'Les liens non autorisés seront supprimés.' : 'Le filtrage des liens est arrêté.');
+      return ctx.secure(
+        `Anti-liens ${state(value)}`,
+        value ? 'Les liens dont le domaine n’est pas autorisé seront supprimés.' : 'Le filtrage des liens est arrêté.',
+        [
+          { name: 'Action', value: actionLabel(config.action) },
+          { name: 'Domaines autorisés', value: `${(config.whitelist ?? []).length}` },
+        ],
+      );
     },
   },
   {
     name: 'antiinvite',
     category: 'security',
     description: 'Bloquer les invitations Discord',
-    usage: '+antiinvite <on|off|whitelist <code>|action <delete|timeout>>',
+    usage: '+antiinvite <on|off|action <delete|timeout>|whitelist add|remove|list <code>|test <lien>|status>',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
       const config = ctx.cfg.security.antiinvite;
       const sub = (ctx.args[0] || '').toLowerCase();
 
       if (sub === 'whitelist') {
-        const code = (ctx.args[1] || '').trim().replace(/^(https?:\/\/)?(discord\.gg|discord\.me|discordapp\.com\/invite)\//i, '');
-        if (!code) return ctx.fail('Code manquant', 'Exemple : `+antiinvite whitelist rKXyCzt9zQ`.');
+        const action = (ctx.args[1] || '').toLowerCase();
 
-        if (config.whitelist.includes(code)) {
-          config.whitelist = config.whitelist.filter((entry) => entry !== code);
-          db.save();
-          return ctx.secure('Invitation retirée de la liste blanche', `discord.gg/${code}`);
+        if (!action || action === 'list') {
+          return ctx.secure('Invitations autorisées', listText(config.whitelist ?? [], (code) => `discord.gg/${code}`), [
+            { name: 'Total', value: `${(config.whitelist ?? []).length}` },
+            { name: 'Ajouter', value: '`+antiinvite whitelist add rKXyCzt9zQ`' },
+            { name: 'Retirer', value: '`+antiinvite whitelist remove rKXyCzt9zQ`' },
+          ]);
         }
 
-        config.whitelist.push(code);
+        const isAdd = ['add', 'ajouter'].includes(action);
+        const isRemove = ['remove', 'retirer', 'delete', 'supprimer'].includes(action);
+        const rawCode = isAdd || isRemove ? (ctx.args[2] || '').trim() : (ctx.args[1] || '').trim();
+        const code = normalizeInvite(rawCode);
+
+        if (!code) {
+          return ctx.fail('Code invalide', 'Indique un code ou un lien Discord.\n`+antiinvite whitelist add discord.gg/rKXyCzt9zQ`');
+        }
+
+        const present = (config.whitelist ?? []).includes(code);
+
+        if (isRemove || (!isAdd && present)) {
+          if (!present) {
+            return ctx.warn('Invitation absente', `\`discord.gg/${code}\` n’est pas dans la liste blanche.`);
+          }
+          config.whitelist = config.whitelist.filter((entry) => entry !== code);
+          db.save();
+          return ctx.secure('Invitation retirée de la liste blanche', `\`discord.gg/${code}\` est de nouveau bloquée.`, [
+            { name: 'Liste blanche', value: listText(config.whitelist, (entry) => `discord.gg/${entry}`) },
+          ]);
+        }
+
+        if (!present) config.whitelist.push(code);
         db.save();
-        return ctx.secure('Invitation autorisée', `discord.gg/${code}`, [
-          { name: 'Liste blanche', value: config.whitelist.map((entry) => `discord.gg/${entry}`).join(', ') || 'Vide' },
+
+        return ctx.secure('Invitation autorisée', `\`discord.gg/${code}\` ne sera plus supprimée.`, [
+          { name: 'Liste blanche', value: listText(config.whitelist, (entry) => `discord.gg/${entry}`) },
         ]);
       }
 
       if (sub === 'action') {
-        const action = (ctx.args[1] || '').toLowerCase();
-        if (!['delete', 'timeout'].includes(action)) return ctx.fail('Action invalide', 'Actions disponibles : `delete` ou `timeout`.');
+        const action = parseAction(ctx.args[1]);
+        if (!action) {
+          return ctx.fail('Action invalide', 'Actions disponibles : `delete` (suppression) ou `timeout` (suppression et exclusion).\n`+antiinvite action timeout`');
+        }
         config.action = action;
         db.save();
-        return ctx.secure('Action anti-invitation mise à jour', action === 'timeout' ? 'Suppression et exclusion temporaire.' : 'Suppression du message.');
+        return ctx.secure('Action anti-invitation mise à jour', actionLabel(action), [
+          { name: 'État', value: state(config.enabled) },
+        ]);
+      }
+
+      if (sub === 'test') {
+        const input = ctx.args.slice(1).join(' ').trim();
+        if (!input) {
+          return ctx.fail('Invitation manquante', 'Exemple : `+antiinvite test discord.gg/rKXyCzt9zQ`.');
+        }
+
+        const codes = inviteCodes(input);
+        if (!codes.length) {
+          return ctx.fail('Aucun code détecté', 'Le texte fourni ne contient pas d’invitation Discord reconnaissable.');
+        }
+
+        const allowed = allowedInviteCodes(ctx, ctx.cfg);
+        const results = codes.slice(0, 5).map((code) => `discord.gg/${code} - ${allowed.has(code) ? 'autorisée (vanity ou liste blanche)' : `bloquée (${actionLabel(config.action)})`}`);
+
+        return ctx.secure('Test anti-invitation', results.join('\n'), [
+          { name: 'Protection', value: state(config.enabled) },
+          { name: 'Remarque', value: 'Le test est local : aucun message n’est supprimé.' },
+        ]);
+      }
+
+      if (sub === 'status') {
+        return antiinviteStatus(ctx, config);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.secure('Anti-invitation', `Protection ${state(config.enabled)}.`, [
-          { name: 'Action', value: config.action },
-          { name: 'Invitation du serveur', value: ctx.guild.vanityURLCode ? `discord.gg/${ctx.guild.vanityURLCode} (toujours autorisée)` : 'Aucune' },
-          { name: 'Liste blanche', value: config.whitelist.map((entry) => `discord.gg/${entry}`).join(', ') || 'Vide' },
-          { name: 'Activation', value: '`+antiinvite on` ou `+antiinvite off`' },
-        ]);
+        if (sub) {
+          return ctx.fail('Sous-commande inconnue', 'Utilise `on`, `off`, `action`, `whitelist`, `test` ou `status`.\n`+antiinvite on`');
+        }
+        return antiinviteStatus(ctx, config);
       }
 
       config.enabled = value;
@@ -200,7 +486,10 @@ const security = [
 
       return ctx.secure(
         `Anti-invitation ${state(value)}`,
-        value ? 'Les invitations Discord seront bloquées, sauf la liste blanche et la vanity du serveur.' : 'Le blocage des invitations est arrêté.',
+        value
+          ? 'Les invitations Discord seront bloquées, sauf la vanity du serveur, le code enregistré et la liste blanche.'
+          : 'Le blocage des invitations est arrêté.',
+        [{ name: 'Action', value: actionLabel(config.action) }],
       );
     },
   },
@@ -208,7 +497,7 @@ const security = [
     name: 'automod',
     category: 'security',
     description: 'Modération automatique native Discord',
-    usage: '+automod <on|off|status>',
+    usage: '+automod <on|off|status|list|sync>',
     userPerms: ['ManageGuild'],
     botPerms: ['ManageGuild'],
     async execute(ctx) {
@@ -217,22 +506,69 @@ const security = [
 
       if (sub === 'on') {
         const result = await filters.enableAutomod(ctx.guild, ctx.cfg);
-        return ctx.secure('Modération automatique activée', `${result.created} règle(s) native(s) créée(s).`, [
+        const body = result.created
+          ? `${result.created} règle(s) native(s) créée(s) sur Discord.`
+          : 'Aucune nouvelle règle créée : elles existent déjà ou Discord a refusé la création.';
+
+        return ctx.secure('Modération automatique activée', body, [
           { name: 'Règles suivies', value: `${result.total}` },
           { name: 'Contenu filtré', value: 'Invitations Discord et liens externes' },
+          { name: 'Si rien n’a été créé', value: 'Vérifiez ma permission Gérer le serveur puis relancez `+automod on`.' },
         ]);
       }
 
       if (sub === 'off') {
         const removed = await filters.disableAutomod(ctx.guild, ctx.cfg);
-        return ctx.secure('Modération automatique désactivée', `${removed} règle(s) native(s) supprimée(s).`);
+        return ctx.secure('Modération automatique désactivée', `${removed} règle(s) native(s) supprimée(s).`, [
+          { name: 'Règles suivies', value: `${ctx.cfg.security.automod.rules.length}` },
+        ]);
+      }
+
+      if (sub === 'sync') {
+        const removed = await filters.disableAutomod(ctx.guild, ctx.cfg);
+        const result = await filters.enableAutomod(ctx.guild, ctx.cfg);
+
+        return ctx.secure('Modération automatique synchronisée', `Anciennes règles supprimées : ${removed}\nNouvelles règles créées : ${result.created}`, [
+          { name: 'Règles suivies', value: `${result.total}` },
+          { name: 'Effet', value: 'Les règles natives sont recréées avec les motifs de VORTEX AGENT.' },
+        ]);
+      }
+
+      if (sub === 'list') {
+        const fetched = await ctx.guild.autoModerationRules.fetch().catch(() => null);
+
+        if (!fetched?.size) {
+          return ctx.secure('Règles natives', config.rules.length
+            ? `Discord ne renvoie aucune règle lisible. Règles suivies localement :\n${listText(config.rules)}`
+            : 'Aucune règle native présente sur ce serveur.', [
+            { name: 'Activation', value: '`+automod on` pour les créer' },
+            { name: 'Permission requise', value: 'Gérer le serveur' },
+          ]);
+        }
+
+        const rules = [...fetched.values()].slice(0, MAX_DISPLAY).map(
+          (rule) => `**${cut(rule.name, 80)}** - ${rule.enabled ? 'active' : 'inactive'} - ${rule.actions?.length ?? 0} action(s)`,
+        );
+
+        return ctx.secure('Règles natives', rules.join('\n'), [
+          { name: 'Total', value: `${fetched.size}` },
+          { name: 'Suivies par VORTEX', value: `${config.rules.length}` },
+        ]);
+      }
+
+      if (sub === 'status') {
+        // continue plus bas
+      } else if (sub && sub !== 'status') {
+        return ctx.fail('Sous-commande inconnue', 'Utilise `on`, `off`, `status`, `list` ou `sync`.\n`+automod status`');
       }
 
       const count = await filters.countAutomodRules(ctx.guild);
+
       return ctx.secure('Modération automatique', `État : ${state(config.enabled)}.`, [
-        { name: 'Règles enregistrées', value: `${config.rules.length}` },
-        { name: 'Règles présentes sur Discord', value: count === null ? 'Indisponible' : `${count}` },
-        { name: 'Activation', value: '`+automod on` ou `+automod off`' },
+        { name: 'Règles suivies localement', value: `${config.rules.length}` },
+        { name: 'Règles présentes sur Discord', value: count === null ? 'Indisponible (permission Gérer le serveur requise)' : `${count}` },
+        { name: 'Couverture', value: 'Invitations Discord et liens externes' },
+        { name: 'Commandes', value: '`+automod on|off|list|sync`' },
       ]);
     },
   },
@@ -240,7 +576,7 @@ const security = [
     name: 'raidmode',
     category: 'security',
     description: 'Activer le mode anti-raid',
-    usage: '+raidmode <on|off|kick on|off>',
+    usage: '+raidmode <on|off|kick on|off|status>',
     userPerms: ['ManageGuild'],
     botPerms: ['KickMembers'],
     async execute(ctx) {
@@ -249,17 +585,40 @@ const security = [
 
       if (sub === 'kick') {
         const value = toggleValue(ctx.args[1]);
-        if (value === null) return ctx.fail('Valeur invalide', 'Utilise `+raidmode kick on` ou `+raidmode kick off`.');
+        if (value === null) {
+          return ctx.fail('Valeur invalide', 'Utilise `+raidmode kick on` ou `+raidmode kick off`.');
+        }
         config.kick = value;
         db.save();
-        return ctx.secure('Comportement du mode raid', value ? 'Les nouveaux membres seront expulsés.' : 'Les nouveaux membres seront accueillis normalement.');
+        return ctx.secure('Comportement du mode raid', value
+          ? 'Chaque nouveau membre sera expulsé dès son arrivée tant que le mode raid est actif.'
+          : 'Les nouveaux membres sont accueillis normalement, même en mode raid.', [
+          { name: 'Mode raid', value: state(config.enabled) },
+        ]);
+      }
+
+      if (sub === 'status') {
+        return ctx.secure('Mode raid', `État : ${state(config.enabled)}.`, [
+          { name: 'Expulsion des arrivées', value: config.kick ? 'Activée' : 'Désactivée' },
+          { name: 'Commandes', value: '`+raidmode on|off`, `+raidmode kick on|off`' },
+        ]);
       }
 
       const value = toggleValue(sub);
       if (value === null) {
+        if (sub) {
+          return ctx.fail('Sous-commande inconnue', 'Utilise `on`, `off`, `kick on|off` ou `status`.\n`+raidmode status`');
+        }
         return ctx.secure('Mode raid', `État : ${state(config.enabled)}.`, [
           { name: 'Expulsion des arrivées', value: config.kick ? 'Activée' : 'Désactivée' },
           { name: 'Activation', value: '`+raidmode on` ou `+raidmode off`' },
+        ]);
+      }
+
+      if (value && config.kick && (ctx.args[1] || '').toLowerCase() !== 'confirmer') {
+        return ctx.warn('Confirmation requise', 'Le mode raid est réglé pour expulser chaque nouveau membre. Si des membres légitimes arrivent pendant l’activation, ils seront expulsés.', [
+          { name: 'Pour confirmer', value: '`+raidmode on confirmer`' },
+          { name: 'Pour désactiver l’expulsion', value: '`+raidmode kick off` puis `+raidmode on`' },
         ]);
       }
 
@@ -268,30 +627,48 @@ const security = [
 
       return ctx.secure(`Mode raid ${state(value)}`, value
         ? config.kick
-          ? 'Les nouveaux membres seront immédiatement expulsés.'
+          ? 'Les nouveaux membres seront immédiatement expulsés. Pense à désactiver avec `+raidmode off` une fois le raid terminé.'
           : 'Les nouveaux membres sont surveillés, aucune expulsion automatique.'
-        : 'Le mode raid est désactivé.');
+        : 'Le mode raid est désactivé.', [
+        { name: 'Expulsion des arrivées', value: config.kick ? 'Activée' : 'Désactivée' },
+      ]);
     },
   },
   {
     name: 'security',
     category: 'security',
     description: 'Afficher l’état des protections',
-    usage: '+security',
+    usage: '+security [status|audit]',
     userPerms: ['ManageGuild'],
     async execute(ctx) {
-      const config = ctx.cfg.security;
-      const rules = await filters.countAutomodRules(ctx.guild);
+      const sub = (ctx.args[0] || '').toLowerCase();
+      if (sub && !['status', 'audit'].includes(sub)) {
+        return ctx.fail('Sous-commande inconnue', 'Utilise `+security` ou `+security status` pour afficher l’état des protections.');
+      }
 
-      return ctx.secure('État des protections', null, [
-        { name: 'Anti-raid', value: `${state(config.antiraid.enabled)} - ${config.antiraid.threshold} arrivées / ${config.antiraid.windowSeconds}s` },
-        { name: 'Anti-spam', value: `${state(config.antispam.enabled)} - ${config.antispam.maxMessages} messages / ${config.antispam.seconds}s` },
-        { name: 'Anti-liens', value: `${state(config.antilink.enabled)} - action ${config.antilink.action}` },
-        { name: 'Anti-invitation', value: `${state(config.antiinvite.enabled)} - action ${config.antiinvite.action}` },
-        { name: 'Modération automatique', value: `${state(config.automod.enabled)} - ${rules ?? config.automod.rules.length} règle(s)` },
-        { name: 'Mode raid', value: `${state(config.raidmode.enabled)} - expulsion ${config.raidmode.kick ? 'activée' : 'désactivée'}` },
-        { name: 'Salon de logs', value: ctx.cfg.logs.channelId ? `<#${ctx.cfg.logs.channelId}>` : 'Non configuré' },
-        { name: 'Vanity', value: ctx.cfg.vanity.code ? `discord.gg/${ctx.cfg.vanity.code}` : 'Non enregistrée' },
+      const config = ctx.cfg.security;
+      const count = await filters.countAutomodRules(ctx.guild);
+
+      const items = [
+        { label: 'Anti-raid', command: 'antiraid', enabled: config.antiraid.enabled, detail: `${config.antiraid.threshold} arrivées / ${config.antiraid.windowSeconds}s` },
+        { label: 'Anti-spam', command: 'antispam', enabled: config.antispam.enabled, detail: `${config.antispam.maxMessages} messages / ${config.antispam.seconds}s` },
+        { label: 'Anti-liens', command: 'antilink', enabled: config.antilink.enabled, detail: `action ${config.antilink.action}` },
+        { label: 'Anti-invitation', command: 'antiinvite', enabled: config.antiinvite.enabled, detail: `action ${config.antiinvite.action}` },
+        { label: 'Modération automatique', command: 'automod', enabled: config.automod.enabled, detail: `${count ?? config.automod.rules.length} règle(s)` },
+        { label: 'Mode raid', command: 'raidmode', enabled: config.raidmode.enabled, detail: `expulsion ${config.raidmode.kick ? 'activée' : 'désactivée'}` },
+      ];
+
+      const active = items.filter((item) => item.enabled);
+      const score = Math.round((active.length / items.length) * 100);
+      const latest = cases.listCases(ctx.guild.id, { type: 'automod', limit: 1 })[0] ?? null;
+      const inactive = items.filter((item) => !item.enabled).map((item) => `- ${item.label} : \`+${item.command} on\``);
+
+      return ctx.secure('État des protections', `Note globale : ${score}% (${active.length}/${items.length} modules actifs).`, [
+        ...items.map((item) => ({ name: item.label, value: `${state(item.enabled)} - ${item.detail}` })),
+        { name: 'Salon de journal', value: ctx.cfg.logs.channelId ? `<#${ctx.cfg.logs.channelId}>` : 'Non configuré' },
+        { name: 'Vanity', value: ctx.cfg.vanity.code ? `discord.gg/${ctx.cfg.vanity.code} (verrou ${ctx.cfg.vanity.lock ? 'actif' : 'inactif'})` : 'Non enregistrée' },
+        { name: 'Dernière alerte automatique', value: latest ? `Cas #${latest.id} - ${formatTimestamp(latest.createdAt, 'R')}` : 'Aucune' },
+        { name: 'À activer', value: inactive.length ? inactive.join('\n') : 'Toutes les protections sont actives.' },
       ]);
     },
   },
@@ -306,28 +683,53 @@ const security = [
       const me = ctx.guild.members.me;
       const checks = [];
 
-      checks.push({ label: 'Permission Gérer le serveur', ok: me.permissions.has('ManageGuild') });
-      checks.push({ label: 'Permission Gérer les messages', ok: me.permissions.has('ManageMessages') });
-      checks.push({ label: 'Permission Expulser des membres', ok: me.permissions.has('KickMembers') });
-      checks.push({ label: 'Salon de logs configuré', ok: Boolean(config.logs.channelId) });
-      checks.push({ label: 'Catégorie de tickets configurée', ok: Boolean(config.tickets.categoryId) });
-      checks.push({ label: 'Anti-raid actif', ok: config.security.antiraid.enabled });
-      checks.push({ label: 'Anti-spam actif', ok: config.security.antispam.enabled });
-      checks.push({ label: 'Anti-liens actif', ok: config.security.antilink.enabled });
-      checks.push({ label: 'Anti-invitation actif', ok: config.security.antiinvite.enabled });
-      checks.push({ label: 'Mode raid prêt', ok: config.security.raidmode.enabled });
+      const add = (label, ok, advice) => checks.push({ label, ok: Boolean(ok), advice });
+
+      add('Permission Gérer le serveur', me?.permissions.has('ManageGuild'), 'Attribuez-moi la permission Gérer le serveur pour les règles natives et les logs.');
+      add('Permission Gérer les messages', me?.permissions.has('ManageMessages'), 'Attribuez-moi la permission Gérer les messages pour supprimer le spam.');
+      add('Permission Expulser des membres', me?.permissions.has('KickMembers'), 'Attribuez-moi la permission Expulser des membres pour le mode raid.');
+      add('Permission Exclure temporairement', me?.permissions.has('ModerateMembers'), 'Attribuez-moi la permission Exclure temporairement des membres.');
+      add('Permission Gérer les salons', me?.permissions.has('ManageChannels'), 'Attribuez-moi la permission Gérer les salons pour les tickets.');
+
+      const logChannel = config.logs.channelId ? ctx.guild.channels.cache.get(config.logs.channelId) : null;
+      add('Salon de journal configuré', Boolean(config.logs.channelId), 'Définis un journal avec `+setlogs #journal`.');
+      add('Salon de journal accessible', Boolean(logChannel?.isSendable?.()), 'Vérifie que le salon existe et que je peux y écrire.');
+
+      const ticketCategory = config.tickets.categoryId ? ctx.guild.channels.cache.get(config.tickets.categoryId) : null;
+      add('Catégorie de tickets prête', Boolean(ticketCategory), 'Lance `+setup` ou `+ticketpanel` pour configurer les tickets.');
+
+      add('Anti-raid actif', config.security.antiraid.enabled, 'Active-le avec `+antiraid on`.');
+      add('Anti-spam actif', config.security.antispam.enabled, 'Active-le avec `+antispam on`.');
+      add('Anti-liens actif', config.security.antilink.enabled, 'Active-le avec `+antilink on`.');
+      add('Anti-invitation actif', config.security.antiinvite.enabled, 'Active-le avec `+antiinvite on`.');
+      add('Mode raid prêt', config.security.raidmode.enabled, 'Prépare-le avec `+raidmode on` ou `+raidmode status`.');
 
       const rules = await filters.countAutomodRules(ctx.guild);
-      checks.push({ label: 'Règles natives Discord présentes', ok: (rules ?? 0) > 0 });
+      add('Règles natives Discord présentes', (rules ?? 0) > 0, rules === null
+        ? 'Discord ne répond pas : vérifie la permission Gérer le serveur puis relance le test.'
+        : 'Crée les règles avec `+automod on`.');
 
-      const passed = checks.filter((check) => check.ok).length;
-      const body = checks.map((check) => `${check.ok ? '[OK]' : '[KO]'} ${check.label}`).join('\n');
-      const ratio = Math.round((passed / checks.length) * 100);
-      const latest = cases.listCases(ctx.guild.id, { limit: 1 })[0] ?? null;
+      add('Code vanity enregistré', Boolean(config.vanity.code), 'Enregistre-le avec `+vanity code <code>` pour l’autoriser dans l’anti-invitation.');
 
-      return ctx.secure('Test des protections', body, [
-        { name: 'Résultat', value: `${passed}/${checks.length} contrôles réussis (${ratio}%)` },
-        { name: 'Dernière sanction', value: latest ? `Cas #${latest.id}` : 'Aucune' },
+      const ok = checks.filter((check) => check.ok);
+      const ko = checks.filter((check) => !check.ok);
+      const ratio = Math.round((ok.length / checks.length) * 100);
+      const verdict = ratio >= 90 ? 'Configuration solide' : ratio >= 60 ? 'Configuration perfectible' : 'Configuration critique';
+
+      const body = [
+        `**Contrôles réussis : ${ok.length}**`,
+        ...ok.map((check) => `[OK] ${check.label}`),
+        '',
+        `**Points à corriger : ${ko.length}**`,
+        ...(ko.length
+          ? ko.map((check) => `[KO] ${check.label} - ${check.advice}`)
+          : ['Aucun point bloquant détecté.']),
+      ].join('\n');
+
+      return ctx.secure('Test des protections', cut(body, 3800), [
+        { name: 'Résultat', value: `${ok.length}/${checks.length} contrôles réussis (${ratio}%)` },
+        { name: 'Verdict', value: verdict },
+        { name: 'Conseil', value: ko.length ? 'Corrige les lignes [KO] puis relance `+securitytest`.' : 'Aucune action requise.' },
       ]);
     },
   },

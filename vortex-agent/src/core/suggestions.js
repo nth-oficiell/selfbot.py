@@ -41,7 +41,7 @@ function buildPanel(suggestion) {
       ),
     ],
     footer: cut(`Auteur ${suggestion.authorTag}`, 120),
-    color: suggestion.status === 'accepted' ? 0x57f287 : suggestion.status === 'denied' ? 0xed4245 : 0x5865f2,
+    color: suggestion.status === 'accepted' ? 0xa78bfa : suggestion.status === 'denied' ? 0x6d28d9 : 0x8b5cf6,
   });
 }
 

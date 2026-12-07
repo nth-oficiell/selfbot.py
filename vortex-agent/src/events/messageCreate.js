@@ -43,7 +43,7 @@ async function runAutoresponders(message, config) {
         comp.panel({
           body: match.response,
           footer: 'Réponse automatique',
-          color: 0x5865f2,
+          color: 0x8b5cf6,
         }),
       ),
     )

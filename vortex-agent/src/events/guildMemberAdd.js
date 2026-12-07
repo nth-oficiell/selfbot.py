@@ -58,7 +58,7 @@ module.exports = {
                 body: content,
                 fields: [{ name: 'Membre', value: `<@${member.id}>` }],
                 footer: 'VORTEX AGENT - Bienvenue',
-                color: 0x57f287,
+                color: 0xa78bfa,
               }),
               { mentions: { users: [member.id] } },
             ),

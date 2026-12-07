@@ -29,7 +29,7 @@ module.exports = {
             body: rendered.replace(/<@\d+>/g, `**${member.user?.username ?? 'Membre'}**`),
             fields: [{ name: 'Membre', value: `${member.user?.tag ?? 'Inconnu'}` }],
             footer: 'VORTEX AGENT - Départ',
-            color: 0xed4245,
+            color: 0x6d28d9,
           }),
         ),
       )
