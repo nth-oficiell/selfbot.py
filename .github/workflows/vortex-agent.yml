@@ -1,0 +1,52 @@
+name: VORTEX AGENT (prefixe +)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Toutes les 6 h, minute 17 pour eviter les pics de GitHub.
+    - cron: "17 */6 * * *"
+
+concurrency:
+  group: vortex-agent
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    defaults:
+      run:
+        working-directory: vortex-agent
+    env:
+      HAS_TOKEN: ${{ secrets.DISCORD_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: vortex-agent/package-lock.json
+
+      - run: npm ci
+
+      - name: Restaurer la base
+        uses: actions/cache/restore@v4
+        with:
+          path: vortex-agent/data
+          key: vortex-data-${{ github.run_id }}
+          restore-keys: vortex-data-
+
+      - name: Lancer le bot (5 h 30)
+        if: env.HAS_TOKEN == 'true'
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+        # Arret propre avant la limite de 6 h, pour que la sauvegarde s'execute.
+        run: timeout --signal=SIGTERM --kill-after=60 19800 node src/index.js || true
+
+      - name: Sauver la base
+        if: always() && env.HAS_TOKEN == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: vortex-agent/data
+          key: vortex-data-${{ github.run_id }}
