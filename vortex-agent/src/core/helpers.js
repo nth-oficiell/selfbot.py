@@ -51,6 +51,28 @@ function cut(value, max = 100) {
   return text.length > max ? `${text.slice(0, Math.max(0, max - 3))}...` : text;
 }
 
+// Garde les retours à la ligne et les espaces internes, nettoie seulement les bords.
+function cleanText(value) {
+  return String(value ?? '')
+    .replace(/\\n/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+|\n+$/g, '')
+    .trim();
+}
+
+function truncateText(value, max = 3000) {
+  const text = String(value ?? '');
+  if (text.length <= max) return text;
+
+  const slice = text.slice(0, max - 1);
+  const lastBreak = slice.lastIndexOf('\n');
+  const body = lastBreak > max * 0.6 ? slice.slice(0, lastBreak) : slice;
+  return `${body.trimEnd()}…`;
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -108,6 +130,8 @@ module.exports = {
   resolveRole,
   resolveChannel,
   cut,
+  cleanText,
+  truncateText,
   escapeHtml,
   replacePlaceholders,
   parseColor,

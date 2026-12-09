@@ -5,7 +5,7 @@ const comp = require('../core/components');
 const db = require('../core/database');
 const giveaways = require('../core/giveaways');
 const tickets = require('../core/tickets');
-const { resolveChannel, resolveRole, parseColor, cut, randomId } = require('../core/helpers');
+const { resolveChannel, resolveRole, parseColor, cut, cleanText, truncateText, randomId } = require('../core/helpers');
 const { parseDuration, formatTimestamp, formatDuration } = require('../core/duration');
 const { COLORS } = require('../core/constants');
 const { OWNER_IDS } = require('../core/owners');
@@ -14,6 +14,12 @@ const MAX_GIVEAWAY = 7 * 24 * 60 * 60 * 1000;
 const MAX_BACKUPS = 5;
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 3500;
+
+// Coupe sur une seule ligne, sans renvoyer la valeur par défaut de cut().
+function singleLine(value, max = 200) {
+  const text = cleanText(value);
+  return text ? cut(text, max) : '';
+}
 
 const ALLOWED_ROOTS = new Set([
   'logs',
@@ -853,36 +859,44 @@ const administration = [
     botPerms: ['SendMessages'],
     async execute(ctx) {
       if (!ctx.args.length) {
-        return ctx.info('Publier un message', 'Format : `+embed #salon Titre | Description | #8b5cf6 | pied de page`\nLa couleur est optionnelle, le violet est utilisé par défaut.\n`+embed preview Titre | Description` publie un aperçu dans le salon courant.', [
+        return ctx.info('Publier un message', 'Format : `+embed #salon Titre | Description | #8b5cf6 | pied de page`\nLes retours à la ligne sont conservés. Écris la description sur plusieurs lignes.', [
+          { name: 'Lignes', value: 'Un vrai retour à la ligne est gardé. Le code `\\n` marche aussi.' },
+          { name: 'Séparateur', value: 'Le `|` sépare le titre, la description, la couleur et le pied de page.' },
           { name: 'Couleur', value: 'Hexadécimal `#8b5cf6` ou `0x8b5cf6`' },
-          { name: 'Champs', value: 'Titre et description sont obligatoires.' },
           { name: 'Aperçu', value: '`+embed preview Titre | Description`' },
+          { name: 'Sans séparateur', value: '`+embed #salon Première ligne (titre)` puis les lignes suivantes pour la description.' },
         ]);
       }
 
-      const sub = (ctx.args[0] || '').toLowerCase();
+      const source = String(ctx.rawArgs ?? ctx.args.join(' ')).trim();
+      const headMatch = source.match(/^(\S+)\s*([\s\S]*)$/);
+      const sub = (headMatch?.[1] ?? '').toLowerCase();
+      const rest = headMatch?.[2] ?? '';
       const isPreview = sub === 'preview' || sub === 'apercu' || sub === 'aperçu';
 
-      let channel = null;
-      let tokens = [];
-
-      if (isPreview) {
-        channel = ctx.channel;
-        tokens = ctx.args.slice(1);
-      } else {
-        channel = resolveChannel(ctx.message, ctx.args[0]);
-        tokens = ctx.args.slice(1);
-      }
+      const channel = isPreview ? ctx.channel : resolveChannel(ctx.message, sub);
 
       if (!channel?.isSendable?.()) {
         return ctx.fail('Salon introuvable', 'Mentionne un salon textuel, écris `ici` ou utilise `preview`.\n`+embed #annonces Titre | Description | #8b5cf6`');
       }
 
-      const parts = tokens.join(' ').split('|').map((part) => (part ?? '').trim());
-      const title = cut(parts[0] || '', 200);
-      const description = cut(parts[1] || '', 3000);
-      const colorInput = parts[2] || '';
-      const footer = cut(parts[3] || '', 200);
+      const blocks = rest.split('|');
+      let title = '';
+      let description = '';
+      let colorInput = '';
+      let footer = '';
+
+      if (blocks.length >= 2) {
+        title = singleLine(blocks[0], 200);
+        description = truncateText(cleanText(blocks[1]), 3000);
+        colorInput = cleanText(blocks[2] ?? '');
+        footer = singleLine(blocks[3], 200);
+      } else {
+        // Sans séparateur : la première ligne sert de titre, le reste de description.
+        const lines = cleanText(rest).split('\n');
+        title = singleLine(lines[0], 200);
+        description = truncateText(cleanText(lines.slice(1).join('\n')), 3000);
+      }
 
       if (!title || !description) {
         return ctx.fail('Contenu incomplet', 'Format attendu :\n`+embed #salon Titre | Description | #8b5cf6 | pied de page`\nSeuls le titre et la description sont obligatoires.');

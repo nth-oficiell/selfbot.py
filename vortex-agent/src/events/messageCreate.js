@@ -25,7 +25,7 @@ async function refreshStatusRoles(member, config) {
   await presence.syncMember(member.guild, member, config).catch(() => 0);
 }
 
-function createContext({ client, message, command, args, config }) {
+function createContext({ client, message, command, args, rawArgs, config }) {
   const reply = (container, options) => message.reply(comp.payload(container, options));
 
   return {
@@ -33,6 +33,7 @@ function createContext({ client, message, command, args, config }) {
     message,
     command,
     args,
+    rawArgs,
     raw: message.content,
     prefix: PREFIX,
     guild: message.guild,
@@ -122,7 +123,9 @@ module.exports = {
       return;
     }
 
-    const context = createContext({ client, message, command, args, config });
+    // Texte après le nom de la commande, retours à la ligne conservés.
+    const rawArgs = withoutPrefix.slice(name.length).trim();
+    const context = createContext({ client, message, command, args, rawArgs, config });
 
     try {
       await command.execute(context);
