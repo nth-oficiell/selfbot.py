@@ -1,5 +1,6 @@
 'use strict';
 
+const { ActivityType } = require('discord.js');
 const comp = require('../core/components');
 const db = require('../core/database');
 const suggestions = require('../core/suggestions');
@@ -724,7 +725,7 @@ const automation = [
     name: 'statusrole',
     category: 'automation',
     description: 'Configurer les rôles selon le statut',
-    usage: '+statusrole <add <@role> <texte>|remove <id>|list|sync|clear|on|off>',
+    usage: '+statusrole <add <@role> <texte>|remove <id>|list|sync|check|test|clear|on|off>',
     userPerms: ['ManageRoles'],
     botPerms: ['ManageRoles'],
     async execute(ctx) {
@@ -795,6 +796,38 @@ const automation = [
         ]);
       }
 
+      if (sub === 'check' || sub === 'debug') {
+        const me = ctx.guild.members.me;
+        const highest = me?.roles.highest;
+        const custom = ctx.member.presence?.activities?.find((activity) => activity.type === ActivityType.Custom);
+        const status = custom?.state ?? '';
+        const vanityRole = ctx.guild.roles.cache.get('1579184406403227769');
+        const entry = config.entries.find((item) => item.roleId === '1579184406403227769') ?? config.entries[0] ?? null;
+        const role = entry ? ctx.guild.roles.cache.get(entry.roleId) : null;
+        const matches = entry ? status.toLowerCase().includes(entry.text.toLowerCase()) : false;
+        const canAssign = Boolean(role && highest && role.position < highest.position && !role.managed);
+
+        return ctx.info('Contrôle du rôle de statut', null, [
+          { name: 'Rôles de statut', value: state(config.enabled) },
+          { name: 'Associations', value: `${config.entries.length}` },
+          { name: 'Rôle vanity', value: vanityRole ? `<@&${vanityRole.id}> (position ${vanityRole.position})` : 'Introuvable sur ce serveur' },
+          { name: 'Rôle ciblé', value: role ? `<@&${role.id}> (position ${role.position})` : 'Aucun' },
+          { name: 'Texte attendu', value: entry ? `\`${entry.text}\`` : 'Aucun' },
+          { name: 'Ton statut', value: status ? `\`${cut(status, 100)}\`` : 'Aucun statut personnalisé détecté' },
+          { name: 'Détection', value: matches ? 'Oui' : 'Non' },
+          { name: 'Rôle du bot', value: highest ? `<@&${highest.id}> (position ${highest.position})` : 'Inconnu' },
+          { name: 'Attribution possible', value: canAssign ? 'Oui' : 'Non - place le rôle du bot au-dessus du rôle ciblé' },
+          { name: 'Permission Gérer les rôles', value: me?.permissions.has('ManageRoles') ? 'Oui' : 'Non' },
+        ]);
+      }
+
+      if (sub === 'test') {
+        const changed = await presence.syncMember(ctx.guild, ctx.member, ctx.cfg).catch(() => 0);
+        return ctx.ok('Test du rôle de statut', changed ? `${changed} rôle(s) mis à jour.` : 'Aucun changement.', [
+          { name: 'Conseil', value: 'Utilise `+statusrole check` pour voir la hiérarchie et le statut détecté.' },
+        ]);
+      }
+
       if (sub === 'list' || !sub) {
         if (!config.entries.length) {
           return ctx.info('Aucun rôle de statut', `État : ${state(config.enabled)}`, [
@@ -818,7 +851,7 @@ const automation = [
       if (value === null) {
         return ctx.info('Rôles de statut', `État : ${state(config.enabled)}`, [
           { name: 'Configurations', value: `${config.entries.length}` },
-          { name: 'Commandes', value: '`add`, `remove`, `list`, `sync`, `clear`, `on`, `off`' },
+          { name: 'Commandes', value: '`add`, `remove`, `list`, `sync`, `check`, `test`, `clear`, `on`, `off`' },
         ]);
       }
 
