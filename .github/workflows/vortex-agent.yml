@@ -39,11 +39,22 @@ jobs:
           key: vortex-data-${{ github.run_id }}
           restore-keys: vortex-data-
 
-      # Ne contient jamais le token : juste sa longueur, pour diagnostiquer.
+      # Ne contient jamais le token : juste sa longueur et la reponse de Discord.
       - name: Diagnostic token
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
-        run: echo "::notice::longueur du token recu = ${#DISCORD_TOKEN}"
+        run: |
+          echo "::notice::longueur du token recu = ${#DISCORD_TOKEN}"
+          if [ -z "$DISCORD_TOKEN" ]; then
+            echo "::error::Aucun token recu. Ajoute le secret DISCORD_TOKEN dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bot $DISCORD_TOKEN" https://discord.com/api/v10/users/@me)
+          echo "::notice::verification du token aupres de Discord = HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::Le token est refuse par Discord (HTTP $code). Regenere-le dans le portail developpeur, puis mets a jour le secret DISCORD_TOKEN."
+            exit 1
+          fi
 
       - name: Lancer le bot (5 h 30)
         env:
