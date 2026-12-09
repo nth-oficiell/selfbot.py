@@ -540,7 +540,7 @@ const moderation = [
 
       const entries = warnEntries(ctx, target.id);
 
-      return ctx.warning('Avertissement enregistré', null, [
+      return ctx.warn('Avertissement enregistré', null, [
         { name: 'Membre', value: `<@${target.id}>` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: cut(reason, 300) },
