@@ -18,6 +18,7 @@ function defaultGuildConfig() {
       antiinvite: { enabled: false, action: 'delete', whitelist: [] },
       automod: { enabled: false, rules: [] },
       raidmode: { enabled: false, kick: true },
+      honeypot: { enabled: false, channelId: null, action: 'timeout', durationSeconds: 3600 },
     },
     vanity: {
       code: null,

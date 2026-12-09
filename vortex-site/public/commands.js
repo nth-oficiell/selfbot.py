@@ -9,7 +9,7 @@ window.MODULES = [
   {
     "id": "security",
     "label": "Sécurité",
-    "blurb": "Anti-raid, anti-spam, anti-invite, raidmode et contrôles vérifiables.",
+    "blurb": "Anti-raid, anti-spam, anti-invite, honeypot et contrôles vérifiables.",
     "icon": "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M8.5 12l2.5 2.5 4.5-4.5\"/>"
   },
   {
@@ -153,6 +153,12 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "honeypot",
+    "description": "Piéger les membres qui écrivent dans un salon leurre",
+    "usage": "+honeypot <setup [#salon]|on|off|action <timeout|kick|ban> [durée]|status>",
+    "category": "security"
+  },
+  {
     "name": "raidmode",
     "description": "Activer le mode anti-raid",
     "usage": "+raidmode <on|off|kick on|off|status>",
@@ -287,7 +293,7 @@ window.COMMANDS = [
   {
     "name": "statusrole",
     "description": "Configurer les rôles selon le statut",
-    "usage": "+statusrole <add <@role> <texte>|remove <id>|list|clear|on|off>",
+    "usage": "+statusrole <add <@role> <texte>|remove <id>|list|sync|clear|on|off>",
     "category": "automation"
   },
   {
@@ -316,6 +322,6 @@ window.COMMANDS = [
   }
 ];
 window.SITE_STATS = {
-  "commands": 46,
+  "commands": 47,
   "modules": 6
 };

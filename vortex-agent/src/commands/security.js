@@ -4,8 +4,8 @@ const db = require('../core/database');
 const cases = require('../core/cases');
 const filters = require('../security/filters');
 const { INVITE_PATTERN } = require('../core/constants');
-const { cut } = require('../core/helpers');
-const { formatTimestamp } = require('../core/duration');
+const { cut, resolveChannel } = require('../core/helpers');
+const { formatTimestamp, formatDuration, parseDuration } = require('../core/duration');
 
 const DEFAULT_ANTIRAID = { threshold: 10, windowSeconds: 20 };
 const DEFAULT_ANTISPAM = { maxMessages: 6, seconds: 5, timeoutSeconds: 300 };
@@ -31,6 +31,12 @@ function parseAction(input) {
 
 function actionLabel(action) {
   return action === 'timeout' ? 'Suppression et exclusion temporaire' : 'Suppression du message';
+}
+
+function honeypotActionLabel(action) {
+  if (action === 'ban') return 'Bannissement';
+  if (action === 'kick') return 'Expulsion';
+  return 'Exclusion temporaire';
 }
 
 function normalizeDomain(input) {
@@ -656,6 +662,7 @@ const security = [
         { label: 'Anti-invitation', command: 'antiinvite', enabled: config.antiinvite.enabled, detail: `action ${config.antiinvite.action}` },
         { label: 'Modération automatique', command: 'automod', enabled: config.automod.enabled, detail: `${count ?? config.automod.rules.length} règle(s)` },
         { label: 'Mode raid', command: 'raidmode', enabled: config.raidmode.enabled, detail: `expulsion ${config.raidmode.kick ? 'activée' : 'désactivée'}` },
+        { label: 'Honeypot', command: 'honeypot', enabled: config.honeypot.enabled, detail: config.honeypot.channelId ? `<#${config.honeypot.channelId}>` : 'salon non configuré' },
       ];
 
       const active = items.filter((item) => item.enabled);
@@ -703,6 +710,7 @@ const security = [
       add('Anti-liens actif', config.security.antilink.enabled, 'Active-le avec `+antilink on`.');
       add('Anti-invitation actif', config.security.antiinvite.enabled, 'Active-le avec `+antiinvite on`.');
       add('Mode raid prêt', config.security.raidmode.enabled, 'Prépare-le avec `+raidmode on` ou `+raidmode status`.');
+      add('Honeypot configuré', config.security.honeypot.enabled && Boolean(config.security.honeypot.channelId), 'Configure-le avec `+honeypot setup #salon`.');
 
       const rules = await filters.countAutomodRules(ctx.guild);
       add('Règles natives Discord présentes', (rules ?? 0) > 0, rules === null
@@ -730,6 +738,98 @@ const security = [
         { name: 'Résultat', value: `${ok.length}/${checks.length} contrôles réussis (${ratio}%)` },
         { name: 'Verdict', value: verdict },
         { name: 'Conseil', value: ko.length ? 'Corrige les lignes [KO] puis relance `+securitytest`.' : 'Aucune action requise.' },
+      ]);
+    },
+  },
+  {
+    name: 'honeypot',
+    category: 'security',
+    description: 'Piéger les membres qui écrivent dans un salon leurre',
+    usage: '+honeypot <setup [#salon]|on|off|action <timeout|kick|ban> [durée]|status>',
+    userPerms: ['ManageGuild'],
+    async execute(ctx) {
+      const config = ctx.cfg.security.honeypot;
+      const sub = (ctx.args[0] || '').toLowerCase();
+
+      const status = () => ctx.secure('Honeypot', `Salon leurre : ${config.channelId ? `<#${config.channelId}>` : 'non configuré'} - ${state(config.enabled)}.`, [
+        { name: 'Sanction', value: honeypotActionLabel(config.action) },
+        { name: 'Durée', value: config.action === 'timeout' ? formatDuration(config.durationSeconds * 1000) : 'Immédiate' },
+        { name: 'Effet', value: 'Tout message écrit dans le salon leurre est supprimé et sanctionné.' },
+        { name: 'Commandes', value: '`+honeypot setup [#salon]`, `+honeypot action <timeout|kick|ban> [durée]`, `+honeypot on|off`' },
+      ]);
+
+      if (sub === 'setup') {
+        let channel = resolveChannel(ctx.message, ctx.args[1]);
+
+        if (!channel) {
+          channel = await ctx.guild.channels
+            .create({
+              name: 'honeypot',
+              reason: 'Salon leurre VORTEX',
+              permissionOverwrites: [
+                { id: ctx.guild.roles.everyone.id, deny: ['ViewChannel'] },
+                { id: ctx.client.user.id, allow: ['ViewChannel', 'SendMessages', 'ManageMessages', 'ReadMessageHistory'] },
+              ],
+            })
+            .catch(() => null);
+        }
+
+        if (!channel) {
+          return ctx.fail('Salon introuvable', 'Mentionne un salon ou donne-moi la permission Gérer les salons.\n`+honeypot setup #salon`');
+        }
+
+        config.channelId = channel.id;
+        config.enabled = true;
+        db.save();
+
+        return ctx.secure('Honeypot configuré', `Les messages écrits dans <#${channel.id}> seront sanctionnés.`, [
+          { name: 'Sanction', value: honeypotActionLabel(config.action) },
+          { name: 'Durée', value: config.action === 'timeout' ? formatDuration(config.durationSeconds * 1000) : 'Immédiate' },
+          { name: 'Conseil', value: 'Garde ce salon visible par les membres : un piège caché ne sert à rien.' },
+        ]);
+      }
+
+      if (sub === 'action') {
+        const action = (ctx.args[1] || '').toLowerCase();
+        if (!['timeout', 'kick', 'ban'].includes(action)) {
+          return ctx.fail('Action invalide', 'Utilise `timeout`, `kick` ou `ban`.\n`+honeypot action timeout 1h`');
+        }
+
+        const duration = parseDuration(ctx.args[2]);
+        if (action === 'timeout' && ctx.args[2] && !duration) {
+          return ctx.fail('Durée invalide', 'Exemple : `+honeypot action timeout 1h`.');
+        }
+
+        config.action = action;
+        if (action === 'timeout' && duration) config.durationSeconds = Math.max(60, Math.round(duration / 1000));
+        db.save();
+
+        return ctx.secure('Sanction du honeypot mise à jour', null, [
+          { name: 'Action', value: honeypotActionLabel(action) },
+          { name: 'Durée', value: action === 'timeout' ? formatDuration(config.durationSeconds * 1000) : 'Immédiate' },
+        ]);
+      }
+
+      if (sub === 'status') return status();
+
+      const value = toggleValue(sub);
+      if (value === null) {
+        if (sub) return ctx.fail('Sous-commande inconnue', 'Utilise `setup`, `action`, `on`, `off` ou `status`.');
+        return status();
+      }
+
+      if (value && !config.channelId) {
+        return ctx.fail('Aucun salon leurre', 'Configure-le avec `+honeypot setup #salon`.');
+      }
+
+      config.enabled = value;
+      db.save();
+
+      return ctx.secure(`Honeypot ${state(value)}`, value
+        ? `Les messages écrits dans <#${config.channelId}> sont sanctionnés.`
+        : 'Le salon leurre ne sanctionne plus les messages.', [
+        { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
+        { name: 'Sanction', value: honeypotActionLabel(config.action) },
       ]);
     },
   },

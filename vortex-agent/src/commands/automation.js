@@ -4,6 +4,7 @@ const comp = require('../core/components');
 const db = require('../core/database');
 const suggestions = require('../core/suggestions');
 const { isStaff } = require('../security/filters');
+const presence = require('../events/presenceUpdate');
 const {
   resolveChannel,
   resolveRole,
@@ -723,7 +724,7 @@ const automation = [
     name: 'statusrole',
     category: 'automation',
     description: 'Configurer les rôles selon le statut',
-    usage: '+statusrole <add <@role> <texte>|remove <id>|list|clear|on|off>',
+    usage: '+statusrole <add <@role> <texte>|remove <id>|list|sync|clear|on|off>',
     userPerms: ['ManageRoles'],
     botPerms: ['ManageRoles'],
     async execute(ctx) {
@@ -773,6 +774,27 @@ const automation = [
         return ctx.ok('Associations supprimées', `${total} entrée(s) retirée(s).`);
       }
 
+      if (sub === 'sync') {
+        if (!config.enabled) return ctx.fail('Rôles de statut désactivés', 'Active-les avec `+statusrole on`.');
+        if (!config.entries.length) return ctx.fail('Aucune association', 'Ajoute-en avec `+statusrole add @role texte`.');
+
+        const members = await ctx.guild.members.fetch().catch(() => null);
+        if (!members) return ctx.fail('Membres indisponibles', 'Réessaie dans un instant.');
+
+        let changed = 0;
+        let scanned = 0;
+        for (const member of members.values()) {
+          if (member.user.bot || !member.presence) continue;
+          scanned += 1;
+          changed += await presence.syncMember(ctx.guild, member, ctx.cfg).catch(() => 0);
+        }
+
+        return ctx.ok('Synchronisation terminée', `${changed} rôle(s) mis à jour sur ${scanned} membre(s) en ligne.`, [
+          { name: 'Associations', value: `${config.entries.length}` },
+          { name: 'Conseil', value: 'La synchronisation est aussi automatique à chaque changement de statut.' },
+        ]);
+      }
+
       if (sub === 'list' || !sub) {
         if (!config.entries.length) {
           return ctx.info('Aucun rôle de statut', `État : ${state(config.enabled)}`, [
@@ -796,7 +818,7 @@ const automation = [
       if (value === null) {
         return ctx.info('Rôles de statut', `État : ${state(config.enabled)}`, [
           { name: 'Configurations', value: `${config.entries.length}` },
-          { name: 'Commandes', value: '`add`, `remove`, `list`, `clear`, `on`, `off`' },
+          { name: 'Commandes', value: '`add`, `remove`, `list`, `sync`, `clear`, `on`, `off`' },
         ]);
       }
 

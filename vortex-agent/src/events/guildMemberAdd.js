@@ -3,6 +3,7 @@
 const comp = require('../core/components');
 const db = require('../core/database');
 const filters = require('../security/filters');
+const presence = require('./presenceUpdate');
 const { replacePlaceholders } = require('../core/helpers');
 
 module.exports = {
@@ -77,5 +78,7 @@ module.exports = {
         await member.roles.add(roles, 'Autorole VORTEX').catch(() => null);
       }
     }
+
+    await presence.syncMember(member.guild, member, config).catch(() => 0);
   },
 };

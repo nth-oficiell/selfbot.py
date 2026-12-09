@@ -5,6 +5,25 @@ const db = require('../core/database');
 const { PREFIX } = require('../core/constants');
 const { missingPermissions } = require('../core/guards');
 const filters = require('../security/filters');
+const presence = require('./presenceUpdate');
+
+const statusChecks = new Map();
+
+// Rattrapage : un statut peut changer sans que Discord envoie l'événement
+// de présence. On revérifie au plus une fois par minute et par membre.
+async function refreshStatusRoles(member, config) {
+  if (!config.statusRoles.enabled || !config.statusRoles.entries.length) return;
+  if (!member.presence) return;
+
+  const key = `${member.guild.id}:${member.id}`;
+  const now = Date.now();
+  if (now - (statusChecks.get(key) ?? 0) < 60_000) return;
+
+  if (statusChecks.size > 5000) statusChecks.clear();
+  statusChecks.set(key, now);
+
+  await presence.syncMember(member.guild, member, config).catch(() => 0);
+}
 
 function createContext({ client, message, command, args, config }) {
   const reply = (container, options) => message.reply(comp.payload(container, options));
@@ -62,6 +81,8 @@ module.exports = {
 
     const filtered = await filters.handleMessage({ message, member, config }).catch(() => false);
     if (filtered) return;
+
+    await refreshStatusRoles(member, config);
 
     if (!message.content.startsWith(PREFIX)) {
       await runAutoresponders(message, config);

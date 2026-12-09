@@ -24,7 +24,7 @@ const DETAILS = {
     icon: '<path d="M3 21h10"/><path d="M8.5 17.5L15 11"/><path d="M13 4.5l6.5 6.5"/><path d="M15.5 3l5.5 5.5-2.5 2.5L13 5.5z"/>',
   },
   security: {
-    blurb: 'Anti-raid, anti-spam, anti-invite, raidmode et contrôles vérifiables.',
+    blurb: 'Anti-raid, anti-spam, anti-invite, honeypot et contrôles vérifiables.',
     icon: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>',
   },
   tickets: {

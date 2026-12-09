@@ -82,11 +82,52 @@ async function punish({ message, member, config, module, action, label, reason }
   return true;
 }
 
+async function punishHoneypot({ message, member, config }) {
+  const honeypot = config.security.honeypot;
+  await message.delete().catch(() => null);
+
+  let action = 'Aucune';
+  if (honeypot.action === 'ban') {
+    action = await message.guild.members
+      .ban(member.id, { reason: 'Honeypot (VORTEX)', deleteMessageSeconds: 3600 })
+      .then(() => 'Bannissement')
+      .catch(() => 'Échec');
+  } else if (honeypot.action === 'kick') {
+    action = await member.kick('Honeypot (VORTEX)').then(() => 'Expulsion').catch(() => 'Échec');
+  } else {
+    const duration = Math.max(60_000, Number(honeypot.durationSeconds) * 1000 || 3_600_000);
+    action = await member.timeout(duration, 'Honeypot (VORTEX)').then(() => 'Exclusion temporaire').catch(() => 'Échec');
+  }
+
+  cases.createCase(message.guild, {
+    type: 'automod',
+    userId: member.id,
+    userTag: member.user.tag,
+    moderatorId: message.client.user.id,
+    moderatorTag: message.client.user.tag,
+    reason: 'Honeypot - message dans le salon leurre',
+  });
+
+  await logSecurity(message.guild, config, 'Honeypot', `Message supprimé dans <#${message.channel.id}>`, [
+    { name: 'Membre', value: `<@${member.id}>` },
+    { name: 'Contenu', value: cut(message.content, 300) },
+    { name: 'Action', value: action },
+  ]);
+
+  return true;
+}
+
 async function handleMessage({ message, member, config }) {
   if (!message.guild || message.author.bot) return false;
-  if (isStaff(member)) return false;
 
   const security = config.security;
+
+  if (security.honeypot?.enabled && security.honeypot.channelId === message.channel.id) {
+    if (member.permissions.has(PermissionFlagsBits.Administrator)) return false;
+    return punishHoneypot({ message, member, config });
+  }
+
+  if (isStaff(member)) return false;
 
   if (security.antispam.enabled) {
     const key = `${message.guild.id}:${message.author.id}`;
