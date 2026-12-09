@@ -761,13 +761,29 @@ const security = [
       if (sub === 'setup') {
         let channel = resolveChannel(ctx.message, ctx.args[1]);
 
-        if (!channel) {
+        if (channel) {
+          // Un salon existant doit rester visible et écritable par les membres.
+          await channel.permissionOverwrites
+            .edit(
+              ctx.guild.roles.everyone.id,
+              { ViewChannel: true, SendMessages: true, ReadMessageHistory: true },
+              { reason: 'Salon leurre VORTEX' },
+            )
+            .catch(() => null);
+          await channel.permissionOverwrites
+            .edit(
+              ctx.client.user.id,
+              { ViewChannel: true, SendMessages: true, ManageMessages: true, ReadMessageHistory: true },
+              { reason: 'Salon leurre VORTEX' },
+            )
+            .catch(() => null);
+        } else {
           channel = await ctx.guild.channels
             .create({
               name: 'honeypot',
               reason: 'Salon leurre VORTEX',
               permissionOverwrites: [
-                { id: ctx.guild.roles.everyone.id, deny: ['ViewChannel'] },
+                { id: ctx.guild.roles.everyone.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] },
                 { id: ctx.client.user.id, allow: ['ViewChannel', 'SendMessages', 'ManageMessages', 'ReadMessageHistory'] },
               ],
             })
@@ -785,6 +801,7 @@ const security = [
         return ctx.secure('Honeypot configuré', `Les messages écrits dans <#${channel.id}> seront sanctionnés.`, [
           { name: 'Sanction', value: honeypotActionLabel(config.action) },
           { name: 'Durée', value: config.action === 'timeout' ? formatDuration(config.durationSeconds * 1000) : 'Immédiate' },
+          { name: 'Accès', value: 'Visible et écritable par les membres' },
           { name: 'Conseil', value: 'Garde ce salon visible par les membres : un piège caché ne sert à rien.' },
         ]);
       }
