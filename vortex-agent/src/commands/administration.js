@@ -194,6 +194,10 @@ async function verifySetup(ctx) {
   push('Salon de journal configuré', Boolean(logs), 'Utiliser `+setlogs #salon`.');
   push('Journal accessible en écriture', Boolean(logs?.isSendable?.()), 'Donner au bot le droit d’écrire dans le salon de journal.');
 
+  const securityLogs = config.logs.securityChannelId ? ctx.guild.channels.cache.get(config.logs.securityChannelId) : null;
+  push('Journal de sécurité configuré', Boolean(securityLogs), 'Lancer `+setup` ou `+setlogs securite #vortex-securite`.');
+  push('Journal de sécurité accessible en écriture', Boolean(securityLogs?.isSendable?.()), 'Donner au bot le droit d’écrire dans le salon vortex-securite.');
+
   const category = config.tickets.categoryId ? ctx.guild.channels.cache.get(config.tickets.categoryId) : null;
   push('Catégorie des tickets présente', Boolean(category), 'Lancer `+setup` ou définir `+config set tickets.categorie #catégorie`.');
 
@@ -242,12 +246,13 @@ const administration = [
     description: 'Configuration initiale du serveur',
     usage: '+setup | +setup verify',
     userPerms: ['ManageGuild', 'ManageChannels'],
-    botPerms: ['ManageChannels', 'ManageGuild'],
+    botPerms: ['ManageChannels', 'ManageGuild', 'ManageRoles'],
     async execute(ctx) {
       if ((ctx.args[0] || '').toLowerCase() === 'verify') return verifySetup(ctx);
 
       const created = [];
       const steps = [];
+      const reason = 'Configuration VORTEX AGENT';
 
       const staffOverwrites = [
         { id: ctx.guild.roles.everyone.id, deny: ['ViewChannel'] },
@@ -262,97 +267,113 @@ const administration = [
       try {
         await ctx.guild.channels.fetch();
 
-        const mainCategory = await findOrCreateChannel(ctx.guild, 'VORTEX AGENT', {
+        const securityCategory = await findOrCreateChannel(ctx.guild, '🛡️・SÉCURITÉ', {
           type: ChannelType.GuildCategory,
-          reason: 'Configuration VORTEX AGENT',
+          position: 0,
+          reason,
         });
-        if (mainCategory.created) created.push('Catégorie VORTEX AGENT');
+        if (securityCategory.created) created.push('Catégorie 🛡️・SÉCURITÉ');
 
-        const logs = await findOrCreateChannel(ctx.guild, 'vortex-logs', {
+        const logs = await findOrCreateChannel(ctx.guild, '📋・vortex-logs', {
           type: ChannelType.GuildText,
-          parent: mainCategory.channel.id,
+          parent: securityCategory.channel.id,
           topic: 'Sanctions et événements généraux VORTEX AGENT',
           permissionOverwrites: staffOverwrites,
-          reason: 'Configuration VORTEX AGENT',
+          reason,
         });
-        if (logs.created) created.push('vortex-logs');
+        if (logs.created) created.push('📋・vortex-logs');
         ctx.cfg.logs.channelId = logs.channel.id;
 
-        const securityLogs = await findOrCreateChannel(ctx.guild, 'vortex-securite', {
+        const securityLogs = await findOrCreateChannel(ctx.guild, '🚨・vortex-securite', {
           type: ChannelType.GuildText,
-          parent: mainCategory.channel.id,
+          parent: securityCategory.channel.id,
           topic: 'Alertes de sécurité VORTEX AGENT',
           permissionOverwrites: staffOverwrites,
-          reason: 'Configuration VORTEX AGENT',
+          reason,
         });
-        if (securityLogs.created) created.push('vortex-securite');
+        if (securityLogs.created) created.push('🚨・vortex-securite');
         ctx.cfg.logs.securityChannelId = securityLogs.channel.id;
 
-        const ticketLogs = await findOrCreateChannel(ctx.guild, 'vortex-tickets', {
+        const honeypot = await findOrCreateChannel(ctx.guild, '🍯・honeypot', {
           type: ChannelType.GuildText,
-          parent: mainCategory.channel.id,
-          topic: 'Transcriptions et fermetures de tickets',
-          permissionOverwrites: staffOverwrites,
-          reason: 'Configuration VORTEX AGENT',
-        });
-        if (ticketLogs.created) created.push('vortex-tickets');
-        ctx.cfg.tickets.logChannelId = ticketLogs.channel.id;
-
-        const honeypot = await findOrCreateChannel(ctx.guild, 'honeypot', {
-          type: ChannelType.GuildText,
-          parent: mainCategory.channel.id,
+          parent: securityCategory.channel.id,
           topic: 'Salon leurre : écrire ici déclenche une sanction',
           permissionOverwrites: openOverwrites,
-          reason: 'Configuration VORTEX AGENT',
+          reason,
         });
-        if (honeypot.created) created.push('honeypot');
+        if (honeypot.created) created.push('🍯・honeypot');
         ctx.cfg.security.honeypot.channelId = honeypot.channel.id;
         ctx.cfg.security.honeypot.enabled = true;
 
-        const welcome = await findOrCreateChannel(ctx.guild, 'vortex-bienvenue', {
-          type: ChannelType.GuildText,
-          parent: mainCategory.channel.id,
-          topic: 'Messages de bienvenue',
-          reason: 'Configuration VORTEX AGENT',
+        const supportCategory = await findOrCreateChannel(ctx.guild, '🎫・SUPPORT', {
+          type: ChannelType.GuildCategory,
+          position: 1,
+          reason,
         });
-        if (welcome.created) created.push('vortex-bienvenue');
+        if (supportCategory.created) created.push('Catégorie 🎫・SUPPORT');
+
+        const ticketLogs = await findOrCreateChannel(ctx.guild, '📩・vortex-tickets', {
+          type: ChannelType.GuildText,
+          parent: supportCategory.channel.id,
+          topic: 'Transcriptions et fermetures de tickets',
+          permissionOverwrites: staffOverwrites,
+          reason,
+        });
+        if (ticketLogs.created) created.push('📩・vortex-tickets');
+        ctx.cfg.tickets.logChannelId = ticketLogs.channel.id;
+
+        const panel = await findOrCreateChannel(ctx.guild, '🎟️・tickets', {
+          type: ChannelType.GuildText,
+          parent: supportCategory.channel.id,
+          topic: 'Ouvre un ticket avec le panneau ci-dessous',
+          reason,
+        });
+        if (panel.created) created.push('🎟️・tickets');
+        ctx.cfg.tickets.panelChannelId = panel.channel.id;
+
+        const ticketCategory = await findOrCreateChannel(ctx.guild, '📂・TICKETS', {
+          type: ChannelType.GuildCategory,
+          position: 2,
+          reason,
+        });
+        if (ticketCategory.created) created.push('Catégorie 📂・TICKETS');
+        ctx.cfg.tickets.categoryId = ticketCategory.channel.id;
+
+        const communityCategory = await findOrCreateChannel(ctx.guild, '💬・COMMUNAUTÉ', {
+          type: ChannelType.GuildCategory,
+          position: 3,
+          reason,
+        });
+        if (communityCategory.created) created.push('Catégorie 💬・COMMUNAUTÉ');
+
+        const welcome = await findOrCreateChannel(ctx.guild, '👋・vortex-bienvenue', {
+          type: ChannelType.GuildText,
+          parent: communityCategory.channel.id,
+          topic: 'Messages de bienvenue',
+          reason,
+        });
+        if (welcome.created) created.push('👋・vortex-bienvenue');
         ctx.cfg.welcome.channelId = welcome.channel.id;
         ctx.cfg.welcome.enabled = true;
 
-        const goodbye = await findOrCreateChannel(ctx.guild, 'vortex-depart', {
+        const goodbye = await findOrCreateChannel(ctx.guild, '🚪・vortex-depart', {
           type: ChannelType.GuildText,
-          parent: mainCategory.channel.id,
+          parent: communityCategory.channel.id,
           topic: 'Messages de départ',
-          reason: 'Configuration VORTEX AGENT',
+          reason,
         });
-        if (goodbye.created) created.push('vortex-depart');
+        if (goodbye.created) created.push('🚪・vortex-depart');
         ctx.cfg.goodbye.channelId = goodbye.channel.id;
         ctx.cfg.goodbye.enabled = true;
 
-        const suggestions = await findOrCreateChannel(ctx.guild, 'vortex-suggestions', {
+        const suggestions = await findOrCreateChannel(ctx.guild, '💡・vortex-suggestions', {
           type: ChannelType.GuildText,
-          parent: mainCategory.channel.id,
+          parent: communityCategory.channel.id,
           topic: 'Suggestions des membres',
-          reason: 'Configuration VORTEX AGENT',
+          reason,
         });
-        if (suggestions.created) created.push('vortex-suggestions');
+        if (suggestions.created) created.push('💡・vortex-suggestions');
         ctx.cfg.suggestions.channelId = suggestions.channel.id;
-
-        const ticketCategory = await findOrCreateChannel(ctx.guild, 'TICKETS', {
-          type: ChannelType.GuildCategory,
-          reason: 'Configuration VORTEX AGENT',
-        });
-        if (ticketCategory.created) created.push('Catégorie TICKETS');
-        ctx.cfg.tickets.categoryId = ticketCategory.channel.id;
-
-        const panel = await findOrCreateChannel(ctx.guild, 'tickets', {
-          type: ChannelType.GuildText,
-          parent: ticketCategory.channel.id,
-          topic: 'Ouvre un ticket avec le panneau ci-dessous',
-          reason: 'Configuration VORTEX AGENT',
-        });
-        if (panel.created) created.push('tickets');
-        ctx.cfg.tickets.panelChannelId = panel.channel.id;
 
         let panelMessage = null;
         if (ctx.cfg.tickets.panelMessageId) {
@@ -364,6 +385,34 @@ const administration = [
           steps.push('Panneau de tickets publié');
         } else {
           steps.push('Panneau de tickets déjà présent');
+        }
+
+        // Rôle « bot creator » : administrateur, placé juste sous le rôle du bot.
+        let botCreator = ctx.guild.roles.cache.find((role) => role.name.toLowerCase() === 'bot creator');
+        if (!botCreator) {
+          botCreator = await ctx.guild.roles.create({
+            name: 'bot creator',
+            permissions: ['Administrator'],
+            color: 0x8b5cf6,
+            hoist: true,
+            reason,
+          });
+          created.push('Rôle bot creator');
+        }
+
+        const me = ctx.guild.members.me;
+        if (me) {
+          const targetPosition = Math.max(1, me.roles.highest.position - 1);
+          if (botCreator.position !== targetPosition) {
+            await botCreator.setPosition(targetPosition, { reason }).catch(() => null);
+          }
+        }
+
+        for (const ownerId of OWNER_IDS) {
+          const owner = await ctx.guild.members.fetch(ownerId).catch(() => null);
+          if (owner && !owner.roles.cache.has(botCreator.id)) {
+            await owner.roles.add(botCreator, 'Créateur du bot VORTEX AGENT').catch(() => null);
+          }
         }
 
         ctx.cfg.security.antispam.enabled = true;
@@ -378,6 +427,7 @@ const administration = [
         steps.push(`Bienvenue : <#${welcome.channel.id}> - Départ : <#${goodbye.channel.id}>`);
         steps.push(`Suggestions : <#${suggestions.channel.id}>`);
         steps.push(`Tickets : <#${panel.channel.id}>`);
+        steps.push(`Rôle bot creator : ${botCreator.name}`);
         steps.push('Anti-spam et anti-invitation activés');
       } catch (error) {
         return ctx.fail('Configuration impossible', `Discord a refusé une étape.\n\`\`\`${String(error.message ?? error).slice(0, 300)}\`\`\``);

@@ -703,6 +703,10 @@ const security = [
       add('Salon de journal configuré', Boolean(config.logs.channelId), 'Définis un journal avec `+setlogs #journal`.');
       add('Salon de journal accessible', Boolean(logChannel?.isSendable?.()), 'Vérifie que le salon existe et que je peux y écrire.');
 
+      const securityLogChannel = config.logs.securityChannelId ? ctx.guild.channels.cache.get(config.logs.securityChannelId) : null;
+      add('Journal de sécurité configuré', Boolean(config.logs.securityChannelId), 'Définis-le avec `+setlogs securite #vortex-securite` ou lance `+setup`.');
+      add('Journal de sécurité accessible', Boolean(securityLogChannel?.isSendable?.()), 'Vérifie que le salon vortex-securite existe et que je peux y écrire.');
+
       const ticketCategory = config.tickets.categoryId ? ctx.guild.channels.cache.get(config.tickets.categoryId) : null;
       add('Catégorie de tickets prête', Boolean(ticketCategory), 'Lance `+setup` ou `+ticketpanel` pour configurer les tickets.');
 

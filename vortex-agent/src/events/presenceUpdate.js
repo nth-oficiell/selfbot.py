@@ -5,6 +5,7 @@ const db = require('../core/database');
 
 // Applique les rôles de statut à un membre. Utilisé par presenceUpdate,
 // par l'arrivée d'un membre et par le rattrapage sur message.
+// Aucun message n'est envoyé : le bot ajoute ou retire le rôle en silence.
 async function syncMember(guild, member, config = db.getGuild(guild.id), activities = member?.presence?.activities ?? []) {
   if (!guild || !member || member.user.bot) return 0;
   if (!config.statusRoles.enabled || !config.statusRoles.entries.length) return 0;
