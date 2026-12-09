@@ -1,5 +1,7 @@
 'use strict';
 
+const { isOwner } = require('./owners');
+
 function stripId(value) {
   return String(value || '').replace(/[<@!&>]/g, '');
 }
@@ -97,6 +99,7 @@ function pickWinners(participants, count) {
 
 function isStaff(member) {
   if (!member) return false;
+  if (isOwner(member)) return true;
   return member.permissions.has('ManageMessages') || member.permissions.has('Administrator');
 }
 

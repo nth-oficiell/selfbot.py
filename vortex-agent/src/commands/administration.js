@@ -8,6 +8,7 @@ const tickets = require('../core/tickets');
 const { resolveChannel, resolveRole, parseColor, cut, randomId } = require('../core/helpers');
 const { parseDuration, formatTimestamp, formatDuration } = require('../core/duration');
 const { COLORS } = require('../core/constants');
+const { OWNER_IDS } = require('../core/owners');
 
 const MAX_GIVEAWAY = 7 * 24 * 60 * 60 * 1000;
 const MAX_BACKUPS = 5;
@@ -248,49 +249,136 @@ const administration = [
       const created = [];
       const steps = [];
 
+      const staffOverwrites = [
+        { id: ctx.guild.roles.everyone.id, deny: ['ViewChannel'] },
+        { id: ctx.client.user.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'ManageMessages'] },
+        ...[...OWNER_IDS].map((id) => ({ id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] })),
+      ];
+      const openOverwrites = [
+        { id: ctx.guild.roles.everyone.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] },
+        { id: ctx.client.user.id, allow: ['ViewChannel', 'SendMessages', 'ManageMessages', 'ReadMessageHistory'] },
+      ];
+
       try {
         await ctx.guild.channels.fetch();
 
-        const logs = await findOrCreateChannel(ctx.guild, 'vortex-logs', {
-          type: ChannelType.GuildText,
-          topic: 'Journal des sanctions et événements VORTEX AGENT',
-          reason: 'Configuration VORTEX AGENT',
-        });
-        if (logs.created) created.push('Salon vortex-logs');
-        ctx.cfg.logs.channelId = logs.channel.id;
-        steps.push(`Journal des sanctions : <#${logs.channel.id}> (${logs.created ? 'créé' : 'existant'})`);
-
-        const category = await findOrCreateChannel(ctx.guild, 'TICKETS', {
+        const mainCategory = await findOrCreateChannel(ctx.guild, 'VORTEX AGENT', {
           type: ChannelType.GuildCategory,
           reason: 'Configuration VORTEX AGENT',
         });
-        if (category.created) created.push('Catégorie TICKETS');
-        ctx.cfg.tickets.categoryId = category.channel.id;
-        steps.push(`Catégorie des tickets : ${category.channel.name} (${category.created ? 'créée' : 'existante'})`);
+        if (mainCategory.created) created.push('Catégorie VORTEX AGENT');
+
+        const logs = await findOrCreateChannel(ctx.guild, 'vortex-logs', {
+          type: ChannelType.GuildText,
+          parent: mainCategory.channel.id,
+          topic: 'Sanctions et événements généraux VORTEX AGENT',
+          permissionOverwrites: staffOverwrites,
+          reason: 'Configuration VORTEX AGENT',
+        });
+        if (logs.created) created.push('vortex-logs');
+        ctx.cfg.logs.channelId = logs.channel.id;
+
+        const securityLogs = await findOrCreateChannel(ctx.guild, 'vortex-securite', {
+          type: ChannelType.GuildText,
+          parent: mainCategory.channel.id,
+          topic: 'Alertes de sécurité VORTEX AGENT',
+          permissionOverwrites: staffOverwrites,
+          reason: 'Configuration VORTEX AGENT',
+        });
+        if (securityLogs.created) created.push('vortex-securite');
+        ctx.cfg.logs.securityChannelId = securityLogs.channel.id;
+
+        const ticketLogs = await findOrCreateChannel(ctx.guild, 'vortex-tickets', {
+          type: ChannelType.GuildText,
+          parent: mainCategory.channel.id,
+          topic: 'Transcriptions et fermetures de tickets',
+          permissionOverwrites: staffOverwrites,
+          reason: 'Configuration VORTEX AGENT',
+        });
+        if (ticketLogs.created) created.push('vortex-tickets');
+        ctx.cfg.tickets.logChannelId = ticketLogs.channel.id;
+
+        const honeypot = await findOrCreateChannel(ctx.guild, 'honeypot', {
+          type: ChannelType.GuildText,
+          parent: mainCategory.channel.id,
+          topic: 'Salon leurre : écrire ici déclenche une sanction',
+          permissionOverwrites: openOverwrites,
+          reason: 'Configuration VORTEX AGENT',
+        });
+        if (honeypot.created) created.push('honeypot');
+        ctx.cfg.security.honeypot.channelId = honeypot.channel.id;
+        ctx.cfg.security.honeypot.enabled = true;
+
+        const welcome = await findOrCreateChannel(ctx.guild, 'vortex-bienvenue', {
+          type: ChannelType.GuildText,
+          parent: mainCategory.channel.id,
+          topic: 'Messages de bienvenue',
+          reason: 'Configuration VORTEX AGENT',
+        });
+        if (welcome.created) created.push('vortex-bienvenue');
+        ctx.cfg.welcome.channelId = welcome.channel.id;
+        ctx.cfg.welcome.enabled = true;
+
+        const goodbye = await findOrCreateChannel(ctx.guild, 'vortex-depart', {
+          type: ChannelType.GuildText,
+          parent: mainCategory.channel.id,
+          topic: 'Messages de départ',
+          reason: 'Configuration VORTEX AGENT',
+        });
+        if (goodbye.created) created.push('vortex-depart');
+        ctx.cfg.goodbye.channelId = goodbye.channel.id;
+        ctx.cfg.goodbye.enabled = true;
+
+        const suggestions = await findOrCreateChannel(ctx.guild, 'vortex-suggestions', {
+          type: ChannelType.GuildText,
+          parent: mainCategory.channel.id,
+          topic: 'Suggestions des membres',
+          reason: 'Configuration VORTEX AGENT',
+        });
+        if (suggestions.created) created.push('vortex-suggestions');
+        ctx.cfg.suggestions.channelId = suggestions.channel.id;
+
+        const ticketCategory = await findOrCreateChannel(ctx.guild, 'TICKETS', {
+          type: ChannelType.GuildCategory,
+          reason: 'Configuration VORTEX AGENT',
+        });
+        if (ticketCategory.created) created.push('Catégorie TICKETS');
+        ctx.cfg.tickets.categoryId = ticketCategory.channel.id;
 
         const panel = await findOrCreateChannel(ctx.guild, 'tickets', {
           type: ChannelType.GuildText,
-          parent: category.channel.id,
+          parent: ticketCategory.channel.id,
           topic: 'Ouvre un ticket avec le panneau ci-dessous',
           reason: 'Configuration VORTEX AGENT',
         });
-        if (panel.created) created.push('Salon tickets');
+        if (panel.created) created.push('tickets');
         ctx.cfg.tickets.panelChannelId = panel.channel.id;
-        ctx.cfg.tickets.logChannelId = logs.channel.id;
-        steps.push(`Salon du panneau : <#${panel.channel.id}> (${panel.created ? 'créé' : 'existant'})`);
 
-        const message = await panel.channel.send(comp.payload(tickets.buildPanel()));
-        ctx.cfg.tickets.panelMessageId = message.id;
-        steps.push('Panneau de tickets publié et enregistré');
+        let panelMessage = null;
+        if (ctx.cfg.tickets.panelMessageId) {
+          panelMessage = await panel.channel.messages.fetch(ctx.cfg.tickets.panelMessageId).catch(() => null);
+        }
+        if (!panelMessage) {
+          panelMessage = await panel.channel.send(comp.payload(tickets.buildPanel()));
+          ctx.cfg.tickets.panelMessageId = panelMessage.id;
+          steps.push('Panneau de tickets publié');
+        } else {
+          steps.push('Panneau de tickets déjà présent');
+        }
 
         ctx.cfg.security.antispam.enabled = true;
         ctx.cfg.security.antiinvite.enabled = true;
-        ctx.cfg.welcome.channelId = ctx.cfg.welcome.channelId ?? logs.channel.id;
 
         db.save();
 
+        steps.push(`Journal général : <#${logs.channel.id}>`);
+        steps.push(`Journal de sécurité : <#${securityLogs.channel.id}>`);
+        steps.push(`Journal des tickets : <#${ticketLogs.channel.id}>`);
+        steps.push(`Honeypot : <#${honeypot.channel.id}>`);
+        steps.push(`Bienvenue : <#${welcome.channel.id}> - Départ : <#${goodbye.channel.id}>`);
+        steps.push(`Suggestions : <#${suggestions.channel.id}>`);
+        steps.push(`Tickets : <#${panel.channel.id}>`);
         steps.push('Anti-spam et anti-invitation activés');
-        steps.push('Bienvenue routée vers le journal si aucun salon défini');
       } catch (error) {
         return ctx.fail('Configuration impossible', `Discord a refusé une étape.\n\`\`\`${String(error.message ?? error).slice(0, 300)}\`\`\``);
       }
@@ -521,11 +609,29 @@ const administration = [
 
       if (['view', 'status', 'etat', 'état'].includes(input)) {
         const channel = config.logs.channelId ? ctx.guild.channels.cache.get(config.logs.channelId) : null;
-        return ctx.info('Journal des événements', null, [
-          { name: 'Salon', value: channelText(config.logs.channelId) },
+        const securityChannel = config.logs.securityChannelId ? ctx.guild.channels.cache.get(config.logs.securityChannelId) : null;
+        return ctx.info('Journaux des événements', null, [
+          { name: 'Journal général', value: channelText(config.logs.channelId) },
+          { name: 'Journal de sécurité', value: config.logs.securityChannelId ? channelText(config.logs.securityChannelId) : 'Utilise le journal général' },
           { name: 'Accessible', value: channel?.isSendable?.() ? 'Oui' : 'Non' },
+          { name: 'Sécurité accessible', value: securityChannel ? (securityChannel.isSendable?.() ? 'Oui' : 'Non') : 'Journal général' },
           { name: 'Contenu', value: 'Sanctions, alertes de sécurité, tickets fermés et transcriptions' },
-          { name: 'Configurer', value: '`+setlogs #salon`, `+setlogs off` ou `+setlogs test`' },
+          { name: 'Configurer', value: '`+setlogs #salon`, `+setlogs securite #salon`, `+setlogs off` ou `+setlogs test`' },
+        ]);
+      }
+
+      if (['securite', 'sécurité', 'security'].includes(input)) {
+        const channel = resolveChannel(ctx.message, ctx.args[1]);
+        if (!channel?.isSendable?.()) {
+          return ctx.fail('Salon introuvable', 'Mentionne un salon textuel où j’ai la permission d’écrire.\n`+setlogs securite #journal-securite`');
+        }
+
+        config.logs.securityChannelId = channel.id;
+        db.save();
+
+        return ctx.ok('Journal de sécurité configuré', null, [
+          { name: 'Salon', value: `<#${channel.id}>` },
+          { name: 'Contenu', value: 'Alertes anti-raid, anti-spam, anti-liens, anti-invitation et honeypot' },
         ]);
       }
 
@@ -555,8 +661,9 @@ const administration = [
 
       if (['off', 'aucun', 'none', 'disable'].includes(input)) {
         config.logs.channelId = null;
+        config.logs.securityChannelId = null;
         db.save();
-        return ctx.ok('Journal désactivé', 'Aucune sanction ni alerte ne sera envoyée dans un salon.');
+        return ctx.ok('Journaux désactivés', 'Aucune sanction ni alerte ne sera envoyée dans un salon.');
       }
 
       const channel = resolveChannel(ctx.message, ctx.args[0]);

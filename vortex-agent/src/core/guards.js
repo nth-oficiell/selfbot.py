@@ -1,6 +1,7 @@
 'use strict';
 
 const { PermissionFlagsBits } = require('discord.js');
+const { isOwner } = require('./owners');
 
 const PERMISSION_LABELS = {
   Administrator: 'Administrateur',
@@ -23,6 +24,7 @@ const PERMISSION_LABELS = {
 
 function missingPermissions(member, permissionNames = []) {
   if (!member) return permissionNames;
+  if (isOwner(member)) return [];
   return permissionNames
     .filter((name) => {
       const flag = PermissionFlagsBits[name];
@@ -36,6 +38,7 @@ function hierarchyProblem(author, target, guild) {
   if (!target) return null;
   if (target.id === author.id) return 'Tu ne peux pas t’appliquer cette action à toi-même.';
   if (target.id === guild.members.me.id) return 'Je ne peux pas m’appliquer cette action à moi-même.';
+  if (isOwner(author)) return null;
   if (guild.ownerId === author.id) return null;
 
   const authorTop = author.roles.highest.position;

@@ -9,6 +9,7 @@ const {
 
 const db = require('../core/database');
 const comp = require('../core/components');
+const { isOwner } = require('../core/owners');
 const cases = require('../core/cases');
 const { INVITE_PATTERN, LINK_PATTERN } = require('../core/constants');
 const { cut } = require('../core/helpers');
@@ -18,22 +19,23 @@ const joinTracker = new Map();
 
 function isStaff(member) {
   if (!member) return false;
+  if (isOwner(member)) return true;
   return (
     member.permissions.has(PermissionFlagsBits.ManageMessages) ||
     member.permissions.has(PermissionFlagsBits.Administrator)
   );
 }
 
-async function resolveLogChannel(guild, config) {
-  if (!config.logs.channelId) return null;
+async function resolveLogChannel(guild, config, channelId = config.logs.channelId) {
+  if (!channelId) return null;
   const channel =
-    guild.channels.cache.get(config.logs.channelId) ??
-    (await guild.channels.fetch(config.logs.channelId).catch(() => null));
+    guild.channels.cache.get(channelId) ??
+    (await guild.channels.fetch(channelId).catch(() => null));
   return channel?.isSendable?.() ? channel : null;
 }
 
 async function logSecurity(guild, config, title, body, fields = []) {
-  const channel = await resolveLogChannel(guild, config);
+  const channel = await resolveLogChannel(guild, config, config.logs.securityChannelId ?? config.logs.channelId);
   if (!channel) return;
   await channel.send(comp.payload(comp.secure(title, body, fields))).catch(() => null);
 }
@@ -123,7 +125,7 @@ async function handleMessage({ message, member, config }) {
   const security = config.security;
 
   if (security.honeypot?.enabled && security.honeypot.channelId === message.channel.id) {
-    if (member.permissions.has(PermissionFlagsBits.Administrator)) return false;
+    if (isOwner(member) || member.permissions.has(PermissionFlagsBits.Administrator)) return false;
     return punishHoneypot({ message, member, config });
   }
 

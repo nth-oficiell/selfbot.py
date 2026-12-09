@@ -673,6 +673,7 @@ const security = [
       return ctx.secure('État des protections', `Note globale : ${score}% (${active.length}/${items.length} modules actifs).`, [
         ...items.map((item) => ({ name: item.label, value: `${state(item.enabled)} - ${item.detail}` })),
         { name: 'Salon de journal', value: ctx.cfg.logs.channelId ? `<#${ctx.cfg.logs.channelId}>` : 'Non configuré' },
+        { name: 'Journal de sécurité', value: ctx.cfg.logs.securityChannelId ? `<#${ctx.cfg.logs.securityChannelId}>` : 'Journal général' },
         { name: 'Vanity', value: ctx.cfg.vanity.code ? `discord.gg/${ctx.cfg.vanity.code} (verrou ${ctx.cfg.vanity.lock ? 'actif' : 'inactif'})` : 'Non enregistrée' },
         { name: 'Dernière alerte automatique', value: latest ? `Cas #${latest.id} - ${formatTimestamp(latest.createdAt, 'R')}` : 'Aucune' },
         { name: 'À activer', value: inactive.length ? inactive.join('\n') : 'Toutes les protections sont actives.' },

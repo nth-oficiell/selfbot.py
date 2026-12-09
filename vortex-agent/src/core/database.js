@@ -10,6 +10,7 @@ function defaultGuildConfig() {
   return {
     logs: {
       channelId: null,
+      securityChannelId: null,
     },
     security: {
       antiraid: { enabled: false, threshold: 10, windowSeconds: 20 },

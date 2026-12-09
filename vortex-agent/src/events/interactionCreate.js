@@ -8,6 +8,7 @@ const suggestions = require('../core/suggestions');
 const { buildHelp } = require('../core/help');
 const { PREFIX } = require('../core/constants');
 const { isStaff } = require('../security/filters');
+const { isOwner } = require('../core/owners');
 
 function ephemeral(container) {
   return comp.payload(container, { ephemeral: true });
@@ -56,8 +57,8 @@ async function handleTicket(interaction, action, extra) {
   }
 
   if (action === 'close') {
-    const isOwner = ticket.userId === interaction.user.id;
-    if (!isOwner && !interaction.member.permissions.has('ManageChannels')) {
+    const isTicketOwner = ticket.userId === interaction.user.id;
+    if (!isTicketOwner && !isOwner(interaction.member) && !interaction.member.permissions.has('ManageChannels')) {
       return interaction.reply(ephemeral(comp.fail('Permission refusée', 'Seul le membre concerné ou le support peut fermer ce ticket.')));
     }
 
@@ -100,8 +101,8 @@ async function handleTicket(interaction, action, extra) {
   }
 
   if (action === 'transcript') {
-    const isOwner = ticket.userId === interaction.user.id;
-    if (!isOwner && !interaction.member.permissions.has('ManageChannels')) {
+    const isTicketOwner = ticket.userId === interaction.user.id;
+    if (!isTicketOwner && !isOwner(interaction.member) && !interaction.member.permissions.has('ManageChannels')) {
       return interaction.reply(ephemeral(comp.fail('Permission refusée', 'Seul le membre concerné ou le support peut exporter la conversation.')));
     }
 
