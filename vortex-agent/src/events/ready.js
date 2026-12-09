@@ -4,7 +4,6 @@ const { Events, ActivityType, PermissionFlagsBits } = require('discord.js');
 const timers = require('../core/timers');
 const db = require('../core/database');
 const { PREFIX } = require('../core/constants');
-const { OWNER_IDS } = require('../core/owners');
 
 // Configuration demandée : un membre qui met cette invitation dans son
 // statut personnalisé reçoit le rôle indiqué. Le drapeau évite de recréer
@@ -37,36 +36,28 @@ function ensureVanityStatusRole(guild) {
   console.log(`[VORTEX] Rôle de statut configuré sur ${guild.name} : ${VANITY_STATUS.text} -> ${VANITY_STATUS.roleId}`);
 }
 
-// Crée le rôle « bot creator » dans chaque serveur, sans attendre +setup.
-// Il reçoit Administrateur et se place juste sous le rôle le plus haut du bot.
-async function ensureBotCreatorRole(guild) {
+// Supprime une seule fois le rôle « bot creator » créé par une version
+// précédente. Le drapeau évite de supprimer un rôle recréé plus tard.
+async function removeBotCreatorRole(guild) {
+  const config = db.getGuild(guild.id);
+  if (config.botCreatorRemoved) return;
+
+  const role = guild.roles.cache.find((entry) => entry.name.toLowerCase() === 'bot creator');
+  if (!role) {
+    config.botCreatorRemoved = true;
+    db.save();
+    return;
+  }
+
   const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
   if (!me || !me.permissions.has(PermissionFlagsBits.ManageRoles)) return;
+  if (role.position >= me.roles.highest.position) return;
 
-  let role = guild.roles.cache.find((entry) => entry.name.toLowerCase() === 'bot creator');
-  if (!role) {
-    role = await guild.roles
-      .create({
-        name: 'bot creator',
-        permissions: ['Administrator'],
-        color: 0x8b5cf6,
-        hoist: true,
-        reason: 'Création automatique VORTEX AGENT',
-      })
-      .catch(() => null);
-  }
-  if (!role) return;
-
-  const targetPosition = Math.max(1, me.roles.highest.position - 1);
-  if (role.position !== targetPosition) {
-    await role.setPosition(targetPosition, { reason: 'Création automatique VORTEX AGENT' }).catch(() => null);
-  }
-
-  for (const ownerId of OWNER_IDS) {
-    const owner = await guild.members.fetch(ownerId).catch(() => null);
-    if (owner && !owner.roles.cache.has(role.id)) {
-      await owner.roles.add(role, 'Créateur du bot VORTEX AGENT').catch(() => null);
-    }
+  const deleted = await role.delete('Suppression demandée par le créateur du bot').then(() => true).catch(() => false);
+  if (deleted) {
+    config.botCreatorRemoved = true;
+    db.save();
+    console.log(`[VORTEX] Rôle bot creator supprimé sur ${guild.name}`);
   }
 }
 
@@ -79,7 +70,7 @@ module.exports = {
     for (const guild of client.guilds.cache.values()) {
       db.getGuild(guild.id);
       ensureVanityStatusRole(guild);
-      await ensureBotCreatorRole(guild);
+      await removeBotCreatorRole(guild);
     }
 
     client.user.setPresence({

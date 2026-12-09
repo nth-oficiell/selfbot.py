@@ -246,7 +246,7 @@ const administration = [
     description: 'Configuration initiale du serveur',
     usage: '+setup | +setup verify',
     userPerms: ['ManageGuild', 'ManageChannels'],
-    botPerms: ['ManageChannels', 'ManageGuild', 'ManageRoles'],
+    botPerms: ['ManageChannels', 'ManageGuild'],
     async execute(ctx) {
       if ((ctx.args[0] || '').toLowerCase() === 'verify') return verifySetup(ctx);
 
@@ -387,34 +387,6 @@ const administration = [
           steps.push('Panneau de tickets déjà présent');
         }
 
-        // Rôle « bot creator » : administrateur, placé juste sous le rôle du bot.
-        let botCreator = ctx.guild.roles.cache.find((role) => role.name.toLowerCase() === 'bot creator');
-        if (!botCreator) {
-          botCreator = await ctx.guild.roles.create({
-            name: 'bot creator',
-            permissions: ['Administrator'],
-            color: 0x8b5cf6,
-            hoist: true,
-            reason,
-          });
-          created.push('Rôle bot creator');
-        }
-
-        const me = ctx.guild.members.me;
-        if (me) {
-          const targetPosition = Math.max(1, me.roles.highest.position - 1);
-          if (botCreator.position !== targetPosition) {
-            await botCreator.setPosition(targetPosition, { reason }).catch(() => null);
-          }
-        }
-
-        for (const ownerId of OWNER_IDS) {
-          const owner = await ctx.guild.members.fetch(ownerId).catch(() => null);
-          if (owner && !owner.roles.cache.has(botCreator.id)) {
-            await owner.roles.add(botCreator, 'Créateur du bot VORTEX AGENT').catch(() => null);
-          }
-        }
-
         ctx.cfg.security.antispam.enabled = true;
         ctx.cfg.security.antiinvite.enabled = true;
 
@@ -427,7 +399,6 @@ const administration = [
         steps.push(`Bienvenue : <#${welcome.channel.id}> - Départ : <#${goodbye.channel.id}>`);
         steps.push(`Suggestions : <#${suggestions.channel.id}>`);
         steps.push(`Tickets : <#${panel.channel.id}>`);
-        steps.push(`Rôle bot creator : ${botCreator.name}`);
         steps.push('Anti-spam et anti-invitation activés');
       } catch (error) {
         return ctx.fail('Configuration impossible', `Discord a refusé une étape.\n\`\`\`${String(error.message ?? error).slice(0, 300)}\`\`\``);
