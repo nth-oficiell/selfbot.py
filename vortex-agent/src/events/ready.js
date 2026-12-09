@@ -1,10 +1,10 @@
 'use strict';
 
-const { Events, ActivityType } = require('discord.js');
-const comp = require('../core/components');
+const { Events, ActivityType, PermissionFlagsBits } = require('discord.js');
 const timers = require('../core/timers');
 const db = require('../core/database');
 const { PREFIX } = require('../core/constants');
+const { OWNER_IDS } = require('../core/owners');
 
 // Configuration demandée : un membre qui met cette invitation dans son
 // statut personnalisé reçoit le rôle indiqué. Le drapeau évite de recréer
@@ -37,41 +37,37 @@ function ensureVanityStatusRole(guild) {
   console.log(`[VORTEX] Rôle de statut configuré sur ${guild.name} : ${VANITY_STATUS.text} -> ${VANITY_STATUS.roleId}`);
 }
 
-// Si le rôle est au-dessus du rôle le plus haut du bot, Discord refuse
-// l'attribution. On prévient tout de suite, en console et dans le journal.
-async function warnVanityHierarchy(guild) {
-  const role = guild.roles.cache.get(VANITY_STATUS.roleId);
+// Crée le rôle « bot creator » dans chaque serveur, sans attendre +setup.
+// Il reçoit Administrateur et se place juste sous le rôle le plus haut du bot.
+async function ensureBotCreatorRole(guild) {
+  const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
+  if (!me || !me.permissions.has(PermissionFlagsBits.ManageRoles)) return;
+
+  let role = guild.roles.cache.find((entry) => entry.name.toLowerCase() === 'bot creator');
+  if (!role) {
+    role = await guild.roles
+      .create({
+        name: 'bot creator',
+        permissions: ['Administrator'],
+        color: 0x8b5cf6,
+        hoist: true,
+        reason: 'Création automatique VORTEX AGENT',
+      })
+      .catch(() => null);
+  }
   if (!role) return;
 
-  const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
-  if (!me) return;
+  const targetPosition = Math.max(1, me.roles.highest.position - 1);
+  if (role.position !== targetPosition) {
+    await role.setPosition(targetPosition, { reason: 'Création automatique VORTEX AGENT' }).catch(() => null);
+  }
 
-  const highest = me.roles.highest;
-  if (role.position < highest.position) return;
-
-  console.warn(
-    `[VORTEX] Rôle de statut bloqué sur ${guild.name} : ${role.name} (${role.id}) est au-dessus de ${highest.name} (${highest.id}).`,
-  );
-
-  const config = db.getGuild(guild.id);
-  const channel =
-    (config.logs.channelId ? guild.channels.cache.get(config.logs.channelId) : null) ??
-    guild.systemChannel ??
-    null;
-
-  if (!channel?.isSendable?.()) return;
-
-  await channel
-    .send(
-      comp.payload(
-        comp.warning('Rôle de statut bloqué', `Le rôle <@&${role.id}> est au-dessus de mon rôle le plus haut.`, [
-          { name: 'Conséquence', value: 'Je ne peux pas donner ce rôle quand le statut contient `.gg/rKXyCzt9zQ`.' },
-          { name: 'Correction', value: 'Paramètres du serveur > Rôles : place le rôle du bot au-dessus de ce rôle.' },
-          { name: 'Rôle du bot', value: `<@&${highest.id}>` },
-        ]),
-      ),
-    )
-    .catch(() => null);
+  for (const ownerId of OWNER_IDS) {
+    const owner = await guild.members.fetch(ownerId).catch(() => null);
+    if (owner && !owner.roles.cache.has(role.id)) {
+      await owner.roles.add(role, 'Créateur du bot VORTEX AGENT').catch(() => null);
+    }
+  }
 }
 
 module.exports = {
@@ -83,7 +79,7 @@ module.exports = {
     for (const guild of client.guilds.cache.values()) {
       db.getGuild(guild.id);
       ensureVanityStatusRole(guild);
-      await warnVanityHierarchy(guild);
+      await ensureBotCreatorRole(guild);
     }
 
     client.user.setPresence({
