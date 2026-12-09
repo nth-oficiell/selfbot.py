@@ -12,7 +12,8 @@ on:
 
 concurrency:
   group: vortex-agent
-  cancel-in-progress: false
+  # Une relance manuelle remplace le cycle en cours au lieu d'attendre 5 h 30.
+  cancel-in-progress: true
 
 jobs:
   bot:

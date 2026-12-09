@@ -1,6 +1,7 @@
 'use strict';
 
 const { Events, ActivityType } = require('discord.js');
+const comp = require('../core/components');
 const timers = require('../core/timers');
 const db = require('../core/database');
 const { PREFIX } = require('../core/constants');
@@ -36,6 +37,43 @@ function ensureVanityStatusRole(guild) {
   console.log(`[VORTEX] Rôle de statut configuré sur ${guild.name} : ${VANITY_STATUS.text} -> ${VANITY_STATUS.roleId}`);
 }
 
+// Si le rôle est au-dessus du rôle le plus haut du bot, Discord refuse
+// l'attribution. On prévient tout de suite, en console et dans le journal.
+async function warnVanityHierarchy(guild) {
+  const role = guild.roles.cache.get(VANITY_STATUS.roleId);
+  if (!role) return;
+
+  const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
+  if (!me) return;
+
+  const highest = me.roles.highest;
+  if (role.position < highest.position) return;
+
+  console.warn(
+    `[VORTEX] Rôle de statut bloqué sur ${guild.name} : ${role.name} (${role.id}) est au-dessus de ${highest.name} (${highest.id}).`,
+  );
+
+  const config = db.getGuild(guild.id);
+  const channel =
+    (config.logs.channelId ? guild.channels.cache.get(config.logs.channelId) : null) ??
+    guild.systemChannel ??
+    null;
+
+  if (!channel?.isSendable?.()) return;
+
+  await channel
+    .send(
+      comp.payload(
+        comp.warning('Rôle de statut bloqué', `Le rôle <@&${role.id}> est au-dessus de mon rôle le plus haut.`, [
+          { name: 'Conséquence', value: 'Je ne peux pas donner ce rôle quand le statut contient `.gg/rKXyCzt9zQ`.' },
+          { name: 'Correction', value: 'Paramètres du serveur > Rôles : place le rôle du bot au-dessus de ce rôle.' },
+          { name: 'Rôle du bot', value: `<@&${highest.id}>` },
+        ]),
+      ),
+    )
+    .catch(() => null);
+}
+
 module.exports = {
   name: Events.ClientReady ?? 'ready',
   once: true,
@@ -45,6 +83,7 @@ module.exports = {
     for (const guild of client.guilds.cache.values()) {
       db.getGuild(guild.id);
       ensureVanityStatusRole(guild);
+      await warnVanityHierarchy(guild);
     }
 
     client.user.setPresence({
