@@ -1,0 +1,32 @@
+name: VORTEX Relais
+
+# Enchaine un nouveau cycle des que le cycle precedent se termine.
+# Resultat : le bot reste en ligne 24 h / 24, avec un trou de 1 a 3 minutes
+# le temps que le nouveau runner demarre et installe les dependances.
+# Un arret manuel (relance) n'est pas enchaine : le cycle neuf prend la place.
+
+on:
+  workflow_run:
+    workflows: ["VORTEX AGENT (prefixe +)"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: vortex-relais
+  cancel-in-progress: true
+
+jobs:
+  relais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ github.event.workflow_run.conclusion != 'cancelled' }}
+    steps:
+      - name: Lancer le cycle suivant
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 10
+          gh workflow run "vortex-agent.yml" --repo "$GITHUB_REPOSITORY" --ref main
+          echo "::notice::Cycle suivant lance par le relais."
