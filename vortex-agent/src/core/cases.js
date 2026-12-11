@@ -1,8 +1,8 @@
 'use strict';
 
 const db = require('./database');
-const comp = require('./components');
-const { SANCTION_LABELS } = require('./constants');
+const logs = require('./logs');
+const { COLORS, SANCTION_LABELS } = require('./constants');
 const { formatTimestamp } = require('./duration');
 const { cut } = require('./helpers');
 
@@ -42,13 +42,6 @@ function createCase(guild, data) {
 
 async function logCase(guild, entry) {
   const config = db.getGuild(guild.id);
-  if (!config.logs.channelId) return;
-
-  const channel =
-    guild.channels.cache.get(config.logs.channelId) ??
-    (await guild.channels.fetch(config.logs.channelId).catch(() => null));
-
-  if (!channel?.isSendable?.()) return;
 
   const fields = [
     { name: 'Membre', value: entry.userId ? `<@${entry.userId}> (${entry.userTag ?? entry.userId})` : 'Inconnu' },
@@ -60,15 +53,16 @@ async function logCase(guild, entry) {
     fields.push({ name: 'Durée', value: `${Math.round(entry.duration / 1000)} secondes` });
   }
 
-  const container = comp.panel({
-    title: `Sanction #${entry.id}`,
-    body: `${labelFor(entry.type)} - ${formatTimestamp(entry.createdAt)}`,
-    fields,
-    footer: 'VORTEX AGENT - Journal des sanctions',
-    color: 0x5b21b6,
-  });
-
-  await channel.send(comp.payload(container)).catch(() => null);
+  await logs
+    .emit(guild, config, 'moderation', {
+      eyebrow: 'Sanction',
+      title: `Cas #${entry.id} · ${labelFor(entry.type)}`,
+      body: formatTimestamp(entry.createdAt),
+      fields,
+      footer: 'Journal des sanctions',
+      color: COLORS.base,
+    })
+    .catch(() => null);
 }
 
 function findCase(guildId, caseId) {

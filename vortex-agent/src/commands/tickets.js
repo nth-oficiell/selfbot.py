@@ -2,16 +2,18 @@
 
 const comp = require('../core/components');
 const tickets = require('../core/tickets');
+const ratings = require('../core/ratings');
 const db = require('../core/database');
 const { resolveChannel, cut } = require('../core/helpers');
 const { COLORS } = require('../core/constants');
 
-const TICKET_HELP =
-  '`+ticket` ouvre un ticket.\n' +
-  '`+ticket list` affiche les tickets ouverts (staff).\n' +
-  '`+ticket stats` résume l’activité du support.\n' +
-  '`+ticket info` détaille le ticket courant.\n' +
-  '`+ticket rename <nom>` renomme le salon du ticket (staff).';
+const TICKET_HELP = [
+  '`+ticket` · ouvre un ticket',
+  '`+ticket list` · tickets ouverts (staff)',
+  '`+ticket stats` · activité et notes du support',
+  '`+ticket info` · détail du ticket courant',
+  '`+ticket rename <nom>` · renomme le salon (staff)',
+].join('\n');
 
 function isManager(member) {
   return Boolean(member?.permissions?.has('ManageChannels') || member?.permissions?.has('Administrator'));
@@ -42,11 +44,10 @@ function listChannelIds(config, limit = 20) {
   const entries = openEntries(config).slice(0, limit);
   return entries
     .map(({ channelId, ticket }) => {
-      const claimed = ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Personne';
-      const channel = `<#${channelId}>`;
-      return `**#${ticket.id}** ${channel}\nMembre : <@${ticket.userId}> - Prise en charge : ${claimed}\nOuvert ${timestamp(ticket.createdAt)}`;
+      const claimed = ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Libre';
+      return `**#${ticket.id}** · <#${channelId}>\n<@${ticket.userId}> · ${claimed} · ${timestamp(ticket.createdAt)}`;
     })
-    .join('\n\n');
+    .join('\n');
 }
 
 function ticketFields(ticket) {
@@ -84,16 +85,17 @@ function sanitizeChannelName(input) {
 
 function buildPanelContainer({ title, description }) {
   return comp.panel({
+    eyebrow: 'Support',
     title: title || 'Support',
     body:
       description ||
-      'Un besoin d’aide, une question ou un signalement ?\nOuvre un ticket et l’équipe te répondra dans un salon privé.',
+      'Une question, un souci ou un signalement ? Ouvre un ticket privé. L’équipe te répond dans un salon dédié.',
     fields: [
-      { name: 'Comment ça marche', value: 'Clique sur le bouton ci-dessous. Un salon privé est créé, visible uniquement par toi et le support.' },
-      { name: 'Règles', value: 'Un seul ticket par membre. Explique clairement ta demande dès le premier message.' },
+      { name: 'Comment ça marche', value: 'Clique sur **Ouvrir un ticket**. Un salon privé est créé pour toi et le support.' },
+      { name: 'À savoir', value: 'Un seul ticket par membre. Explique ta demande dès le premier message.' },
     ],
     rows: [comp.row(comp.button('ticket:open', 'Ouvrir un ticket', 1))],
-    footer: 'VORTEX AGENT - Système de tickets',
+    footer: 'Système de tickets',
     color: COLORS.ticket,
   });
 }
@@ -102,7 +104,7 @@ async function openTicket(ctx) {
   const config = ctx.cfg;
   const existing = Object.entries(config.tickets.open).find(([, ticket]) => ticket.userId === ctx.author.id);
   if (existing) {
-    return ctx.warn('Ticket déjà ouvert', `Tu as déjà un ticket ouvert : <#${existing[0]}>.`);
+    return ctx.warn('Ticket déjà ouvert', `Tu as déjà un ticket actif : <#${existing[0]}>.`);
   }
 
   if (!config.tickets.categoryId) {
@@ -112,11 +114,10 @@ async function openTicket(ctx) {
   try {
     const { channel, ticket } = await tickets.createTicket(ctx.guild, ctx.author, config);
 
-    return ctx.ok('Ticket ouvert', `Ton ticket est disponible dans <#${channel.id}>.`, [
-      { name: 'Numéro', value: `#${ticket.id}` },
-      { name: 'Membre', value: `<@${ctx.author.id}>` },
-      { name: 'Catégorie', value: `<#${config.tickets.categoryId}>` },
+    return ctx.ok('Ticket ouvert', `Ton salon privé : <#${channel.id}>.`, [
+      { name: 'Ticket', value: `#${ticket.id}` },
       { name: 'Support', value: config.tickets.supportRoleId ? `<@&${config.tickets.supportRoleId}>` : 'Rôles avec Gérer les salons' },
+      { name: 'Suite', value: 'Décris ta demande dans le salon du ticket.' },
     ]);
   } catch (error) {
     return ctx.fail('Ouverture impossible', `Discord a refusé la création du salon.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
@@ -150,11 +151,20 @@ const commands = [
         const body = listChannelIds(config, 20);
         const claimed = entries.filter(({ ticket }) => ticket.claimedBy).length;
 
-        return ctx.info('Tickets ouverts', extra > 0 ? `${body}\n\nEt ${extra} autre(s) ticket(s).` : body, [
-          { name: 'Ouverts', value: `${entries.length}` },
-          { name: 'Pris en charge', value: `${claimed}` },
-          { name: 'Sans prise en charge', value: `${entries.length - claimed}` },
-        ]);
+        return ctx.reply(
+          comp.panel({
+            eyebrow: 'Support',
+            title: 'Tickets ouverts',
+            body: extra > 0 ? `${body}\n\nEt ${extra} autre(s) ticket(s).` : body,
+            fields: [
+              { name: 'Ouverts', value: `${entries.length}` },
+              { name: 'Pris en charge', value: `${claimed}` },
+              { name: 'Libres', value: `${entries.length - claimed}` },
+            ],
+            footer: 'Ouvre un ticket avec +ticket',
+            color: COLORS.ticket,
+          }),
+        );
       }
 
       if (sub === 'stats' || sub === 'statistiques') {
@@ -166,22 +176,44 @@ const commands = [
         const claimed = entries.filter(({ ticket }) => ticket.claimedBy).length;
         const oldest = entries.sort((a, b) => a.ticket.createdAt - b.ticket.createdAt)[0] ?? null;
         const openedToday = entries.filter(({ ticket }) => Date.now() - ticket.createdAt < 86400000).length;
+        const noteStats = ratings.stats(config);
+        const reminder = config.tickets.reminders ?? { enabled: false, hours: 12 };
 
-        return ctx.info('Statistiques des tickets', null, [
-          { name: 'Ouverts', value: `${entries.length}` },
-          { name: 'Pris en charge', value: `${claimed}` },
-          { name: 'Sans prise en charge', value: `${entries.length - claimed}` },
-          { name: 'Ouverts ces 24 h', value: `${openedToday}` },
-          { name: 'Plus ancien', value: oldest ? `#${oldest.ticket.id} ouvert ${timestamp(oldest.ticket.createdAt)}` : 'Aucun' },
-          { name: 'Total historique', value: `#${config.tickets.counter}` },
-          { name: 'Journal', value: config.tickets.logChannelId ? `<#${config.tickets.logChannelId}>` : 'Non configuré' },
-        ]);
+        return ctx.reply(
+          comp.panel({
+            eyebrow: 'Support',
+            title: 'Statistiques des tickets',
+            body: noteStats.total
+              ? `Moyenne du support : **${noteStats.average.toFixed(2)}/5** ${comp.stars(noteStats.average)}`
+              : 'Aucune note du support enregistrée pour le moment.',
+            fields: [
+              { name: 'Ouverts', value: `${entries.length}` },
+              { name: 'Pris en charge', value: `${claimed}` },
+              { name: 'Libres', value: `${entries.length - claimed}` },
+              { name: 'Ouverts ces 24 h', value: `${openedToday}` },
+              { name: 'Plus ancien', value: oldest ? `#${oldest.ticket.id} ouvert ${timestamp(oldest.ticket.createdAt)}` : 'Aucun' },
+              { name: 'Notes', value: noteStats.total ? `${comp.stars(noteStats.average)} · ${noteStats.total} avis` : 'Aucune' },
+              { name: 'Rappels', value: reminder.enabled ? `Toutes les ${reminder.hours} h sans réponse` : 'Désactivés' },
+            ],
+            footer: '+ratings · +ticketreminder',
+            color: COLORS.ticket,
+          }),
+        );
       }
 
       if (sub === 'info') {
         const ticket = requireTicket(ctx);
         if (!ticket) return null;
-        return ctx.info(`Ticket #${ticket.id}`, null, ticketFields(ticket));
+        return ctx.reply(
+          comp.panel({
+            eyebrow: 'Support',
+            title: `Ticket #${ticket.id}`,
+            body: `Salon privé ouvert avec le support.`,
+            fields: ticketFields(ticket),
+            footer: ticket.claimedBy ? 'Ticket pris en charge' : 'Ticket libre - +claim pour le suivre',
+            color: COLORS.ticket,
+          }),
+        );
       }
 
       if (sub === 'rename' || sub === 'renommer') {
@@ -205,12 +237,20 @@ const commands = [
         }
 
         return ctx.ok('Ticket renommé', null, [
-          { name: 'Ancien nom', value: cut(ctx.channel.name, 90) },
-          { name: 'Nouveau nom', value: name },
+          { name: 'Avant', value: `\`${cut(ctx.channel.name, 90)}\`` },
+          { name: 'Après', value: `\`${name}\`` },
         ]);
       }
 
-      return ctx.info('Commande ticket', TICKET_HELP);
+      return ctx.reply(
+        comp.panel({
+          eyebrow: 'Support',
+          title: 'Commande ticket',
+          body: TICKET_HELP,
+          footer: 'Un ticket par membre',
+          color: COLORS.ticket,
+        }),
+      );
     },
   },
   {
@@ -297,8 +337,8 @@ const commands = [
         { name: 'Salon', value: `<#${target.id}>` },
         { name: 'Titre', value: title },
         { name: 'Description', value: description ? cut(description, 200) : 'Par défaut' },
-        { name: 'Message', value: `[Accéder au panneau](https://discord.com/channels/${ctx.guild.id}/${target.id}/${message.id})` },
-        { name: 'Mise à jour', value: '`+ticketpanel update Titre | Description`' },
+        { name: 'Message', value: `[Ouvrir le panneau](https://discord.com/channels/${ctx.guild.id}/${target.id}/${message.id})` },
+        { name: 'Pour modifier', value: '`+ticketpanel update Titre | Description`' },
       ]);
     },
   },
@@ -354,8 +394,7 @@ const commands = [
         return ctx.fail('Ajout impossible', 'Discord a refusé toutes les permissions. Vérifie mes droits sur ce salon.');
       }
 
-      return ctx.ok('Membres ajoutés au ticket', null, [
-        { name: 'Ticket', value: `#${ticket.id}` },
+      return ctx.ok('Membres ajoutés', `Ticket **#${ticket.id}**.`, [
         { name: 'Ajoutés', value: added.length ? added.slice(0, 10).map((id) => `<@${id}>`).join(', ') : 'Aucun' },
         { name: 'Déjà présents', value: already.length ? already.slice(0, 10).map((id) => `<@${id}>`).join(', ') : 'Aucun' },
         { name: 'Échecs', value: failed.length ? failed.slice(0, 10).map((id) => `<@${id}>`).join(', ') : 'Aucun' },
@@ -405,8 +444,7 @@ const commands = [
         }
       }
 
-      return ctx.ok('Membres retirés du ticket', null, [
-        { name: 'Ticket', value: `#${ticket.id}` },
+      return ctx.ok('Membres retirés', `Ticket **#${ticket.id}**.`, [
         { name: 'Retirés', value: removed.length ? removed.slice(0, 10).map((id) => `<@${id}>`).join(', ') : 'Aucun' },
         { name: 'Absents du ticket', value: absent.length ? absent.slice(0, 10).map((id) => `<@${id}>`).join(', ') : 'Aucun' },
         { name: 'Propriétaire protégé', value: blocked.length ? blocked.map((id) => `<@${id}>`).join(', ') : 'Aucun' },
@@ -431,13 +469,14 @@ const commands = [
 
       return ctx.reply(
         comp.panel({
-          title: 'Confirmer la fermeture',
-          body: `Le ticket **#${ticket.id}** va être fermé et ce salon supprimé. Une transcription sera archivée dans ${
+          eyebrow: 'Ticket',
+          title: `Fermer le ticket #${ticket.id}`,
+          body: `Le salon sera supprimé et une transcription archivée dans ${
             ctx.cfg.tickets.logChannelId ? `<#${ctx.cfg.tickets.logChannelId}>` : 'le journal'
           }.`,
           fields: [
             { name: 'Membre', value: `<@${ticket.userId}>` },
-            { name: 'Prise en charge', value: ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Personne' },
+            { name: 'Support', value: ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Personne' },
             { name: 'Ouvert depuis', value: timestamp(ticket.createdAt) },
             { name: 'Raison', value: reason },
           ],
@@ -447,7 +486,7 @@ const commands = [
               comp.button('ticket:close-cancel', 'Annuler', 2),
             ),
           ],
-          footer: 'VORTEX AGENT - Ticket',
+          footer: 'Le membre recevra une demande de note',
           color: COLORS.error,
         }),
       );
@@ -477,18 +516,19 @@ const commands = [
       }
 
       const container = comp.panel({
-        title: `Transcription du ticket #${ticket.id}`,
-        body: `La conversation a été exportée.\nMessages : ${transcript.count}`,
+        eyebrow: 'Transcription',
+        title: `Ticket #${ticket.id}`,
+        body: `Conversation exportée · **${transcript.count}** message(s).`,
         fields: [
           { name: 'Salon', value: `#${cut(transcript.channelName, 80)}` },
           { name: 'Membre', value: `<@${ticket.userId}>` },
-          { name: 'Prise en charge', value: ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Personne' },
+          { name: 'Support', value: ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Personne' },
           { name: 'Ouvert', value: timestamp(ticket.createdAt, 'f') },
-          { name: 'Fichier', value: cut(transcript.fileName, 90) },
+          { name: 'Fichier', value: `\`${cut(transcript.fileName, 90)}\`` },
           { name: 'Journal', value: ctx.cfg.tickets.logChannelId ? `Copie envoyée dans <#${ctx.cfg.tickets.logChannelId}>` : 'Aucun journal configuré' },
         ],
         files: [comp.file(`attachment://${transcript.fileName}`)],
-        footer: 'VORTEX AGENT - Transcriptions',
+        footer: 'Transcriptions',
         color: COLORS.ticket,
       });
 
@@ -516,11 +556,20 @@ const commands = [
       const sub = (ctx.args[0] || '').toLowerCase();
 
       if (sub === 'info') {
-        return ctx.info(`Ticket #${ticket.id}`, null, [
-          ...ticketFields(ticket),
-          { name: 'Salon', value: `<#${ctx.channel.id}>` },
-          { name: 'Commandes', value: '`+claim`, `+claim release`, `+claim info`' },
-        ]);
+        return ctx.reply(
+          comp.panel({
+            eyebrow: 'Support',
+            title: `Ticket #${ticket.id}`,
+            body: 'État de la prise en charge du ticket courant.',
+            fields: [
+              ...ticketFields(ticket),
+              { name: 'Salon', value: `<#${ctx.channel.id}>` },
+              { name: 'Commandes', value: '`+claim` · `+claim release` · `+claim info`' },
+            ],
+            footer: 'Prise en charge du support',
+            color: COLORS.ticket,
+          }),
+        );
       }
 
       if (sub === 'release' || sub === 'liberer' || sub === 'libérer') {
@@ -540,9 +589,9 @@ const commands = [
           .setTopic(`Ticket ${ticket.id} - ${ticket.userTag}`)
           .catch(() => null);
 
-        return ctx.ok('Ticket libéré', null, [
-          { name: 'Ticket', value: `#${ticket.id}` },
+        return ctx.ok('Ticket libéré', `Le ticket **#${ticket.id}** est de nouveau libre.`, [
           { name: 'Ancien responsable', value: `<@${previous}>` },
+          { name: 'Reprendre', value: '`+claim`' },
         ]);
       }
 
@@ -565,11 +614,10 @@ const commands = [
         .setTopic(`Ticket ${ticket.id} - ${ticket.userTag} - pris en charge par ${ctx.author.tag}`)
         .catch(() => null);
 
-      return ctx.ok('Ticket pris en charge', null, [
-        { name: 'Ticket', value: `#${ticket.id}` },
+      return ctx.ok('Ticket pris en charge', `Tu suis maintenant le ticket **#${ticket.id}**.`, [
         { name: 'Support', value: `<@${ctx.author.id}>` },
         { name: 'Ouvert depuis', value: timestamp(ticket.createdAt) },
-        { name: 'Libération', value: '`+claim release`' },
+        { name: 'Pour libérer', value: '`+claim release`' },
       ]);
     },
   },

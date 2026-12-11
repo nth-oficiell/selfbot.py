@@ -5,8 +5,10 @@ const db = require('../core/database');
 const tickets = require('../core/tickets');
 const giveaways = require('../core/giveaways');
 const suggestions = require('../core/suggestions');
+const logs = require('../core/logs');
+const ratings = require('../core/ratings');
 const { buildHelp } = require('../core/help');
-const { PREFIX } = require('../core/constants');
+const { PREFIX, COLORS } = require('../core/constants');
 const { isStaff } = require('../security/filters');
 const { isOwner } = require('../core/owners');
 
@@ -117,6 +119,90 @@ async function handleTicket(interaction, action, extra) {
         color: 0xa78bfa,
       })),
       files: [{ attachment: Buffer.from(transcript.html), name: transcript.fileName }],
+    });
+  }
+
+  return interaction.reply(ephemeral(comp.fail('Action inconnue', 'Ce bouton n’est plus valide.')));
+}
+
+async function handleRating(interaction, ticketId, stars) {
+  const snapshot = db.getSnapshot();
+  const guildId = Object.keys(snapshot.guilds).find(
+    (id) => snapshot.guilds[id].tickets?.ratings?.pending?.[String(ticketId)]?.userId === interaction.user.id,
+  );
+
+  if (!guildId) {
+    return interaction.reply(ephemeral(comp.warn('Note déjà envoyée', 'Cette demande de note n’est plus valide.')));
+  }
+
+  const config = db.getGuild(guildId);
+  const guild = interaction.client.guilds.cache.get(guildId) ?? null;
+  const value = Math.max(1, Math.min(5, Number(stars) || 0));
+  const entry = ratings.record(guild, config, ticketId, value, interaction.user.id);
+
+  if (!entry) {
+    return interaction.reply(ephemeral(comp.warn('Note déjà envoyée', 'Cette demande de note n’est plus valide.')));
+  }
+
+  return interaction.update({
+    components: [
+      comp.panel({
+        eyebrow: 'Merci',
+        title: 'Avis enregistré',
+        body: `${comp.stars(value)}  ${comp.bar(value, 5, 5)}`,
+        fields: [
+          { name: 'Ticket', value: `#${ticketId}` },
+          { name: 'Note', value: `${value}/5` },
+        ],
+        footer: 'Ton avis a été transmis au support',
+        color: COLORS.success,
+      }),
+    ],
+  });
+}
+
+async function handleFilter(interaction, action, extra) {
+  const config = db.getGuild(interaction.guildId);
+  const words = config.security.words;
+
+  if (action === 'toggle') {
+    words.enabled = !words.enabled;
+    db.save();
+    return interaction.reply(
+      ephemeral(comp.ok(words.enabled ? 'Filtre activé' : 'Filtre désactivé', words.enabled ? 'Les mots interdits sont surveillés.' : 'Les mots interdits ne sont plus surveillés.')),
+    );
+  }
+
+  if (action === 'actions') {
+    return interaction.reply(
+      ephemeral(
+        comp.panel({
+          eyebrow: 'Filtres automatiques',
+          title: 'Choisir la sanction',
+          body: 'La sanction s’applique quand un message contient un mot interdit.',
+          fields: [{ name: 'Sanction actuelle', value: require('../core/automod').actionLabel(words) }],
+          rows: [
+            comp.row(
+              comp.button('filter:set:delete', 'Supprimer', 2),
+              comp.button('filter:set:timeout', 'Exclure', 1),
+              comp.button('filter:set:kick', 'Expulser', 3),
+              comp.button('filter:set:ban', 'Bannir', 4),
+            ),
+          ],
+          footer: 'Choisis une sanction',
+          color: COLORS.security,
+        }),
+      ),
+    );
+  }
+
+  if (action === 'set') {
+    const allowed = ['delete', 'timeout', 'kick', 'ban'];
+    if (!allowed.includes(extra)) return interaction.reply(ephemeral(comp.fail('Sanction inconnue', 'Bouton invalide.')));
+    words.action = extra;
+    db.save();
+    return interaction.update({
+      components: [comp.ok('Sanction mise à jour', `Nouvelle sanction : ${require('../core/automod').actionLabel(words)}.`)],
     });
   }
 
@@ -257,10 +343,29 @@ module.exports = {
         return interaction.update({ components: [buildHelp(client, interaction.values[0], PREFIX)] });
       }
 
+      if (interaction.isStringSelectMenu() && interaction.customId === 'logs:menu') {
+        const config = db.getGuild(interaction.guildId);
+        return interaction.update({ components: [logs.buildTypePanel(interaction.guild, config, interaction.values[0])] });
+      }
+
+      if (interaction.isChannelSelectMenu?.() && interaction.customId.startsWith('logs:set:')) {
+        const type = interaction.customId.split(':')[2];
+        const config = db.getGuild(interaction.guildId);
+        const meta = logs.LOG_TYPES[type];
+        config.logs.channels = config.logs.channels ?? {};
+        config.logs.channels[type] = interaction.values[0];
+        db.save();
+        return interaction.update({
+          components: [comp.ok(`Journal ${meta?.label ?? type} configuré`, `Les événements vont maintenant dans <#${interaction.values[0]}>.`)],
+        });
+      }
+
       if (!interaction.isButton()) return;
       const [scope, action, extra] = interaction.customId.split(':');
 
       if (scope === 'ticket') return await handleTicket(interaction, action, extra);
+      if (scope === 'rate') return await handleRating(interaction, action, extra);
+      if (scope === 'filter') return await handleFilter(interaction, action, extra);
       if (scope === 'gw') return await handleGiveaway(interaction, action, extra);
       if (scope === 'rr') return await handleReactionRole(interaction, action);
       if (scope === 'sug') return await handleSuggestion(interaction, action, extra);

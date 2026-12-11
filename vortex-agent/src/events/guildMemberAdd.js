@@ -4,6 +4,9 @@ const comp = require('../core/components');
 const db = require('../core/database');
 const filters = require('../security/filters');
 const presence = require('./presenceUpdate');
+const logs = require('../core/logs');
+const invites = require('../core/invites');
+const { COLORS } = require('../core/constants');
 const { replacePlaceholders } = require('../core/helpers');
 
 module.exports = {
@@ -13,6 +16,8 @@ module.exports = {
 
     const config = db.getGuild(member.guild.id);
     const security = config.security;
+
+    const usedInvite = await invites.resolve(member.guild).catch(() => null);
 
     const joins = filters.trackJoin(member.guild.id, security.antiraid.windowSeconds);
 
@@ -80,5 +85,35 @@ module.exports = {
     }
 
     await presence.syncMember(member.guild, member, config).catch(() => 0);
+
+    await logs
+      .emit(member.guild, config, 'members', {
+        title: 'Membre arrivé',
+        body: `<@${member.id}> a rejoint **${member.guild.name}**.`,
+        fields: [
+          { name: 'Membre', value: `${member.user.tag}` },
+          { name: 'Compte', value: `Créé <t:${Math.floor(member.user.createdTimestamp / 1000)}:R>` },
+          { name: 'Invitation', value: usedInvite ? `discord.gg/${usedInvite.code}` : 'Inconnue' },
+          { name: 'Invité par', value: usedInvite?.inviterId ? `<@${usedInvite.inviterId}>` : 'Inconnu' },
+          { name: 'Membres', value: String(member.guild.memberCount) },
+        ],
+        color: COLORS.success,
+      })
+      .catch(() => null);
+
+    if (usedInvite) {
+      await logs
+        .emit(member.guild, config, 'invites', {
+          title: 'Invitation utilisée',
+          fields: [
+            { name: 'Lien', value: `discord.gg/${usedInvite.code}` },
+            { name: 'Auteur', value: usedInvite.inviterId ? `<@${usedInvite.inviterId}>` : 'Inconnu' },
+            { name: 'Membre', value: `<@${member.id}>` },
+            { name: 'Utilisations', value: String(usedInvite.uses) },
+          ],
+          color: COLORS.base,
+        })
+        .catch(() => null);
+    }
   },
 };

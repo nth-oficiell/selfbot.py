@@ -2,6 +2,8 @@
 
 const comp = require('../core/components');
 const db = require('../core/database');
+const logs = require('../core/logs');
+const { COLORS } = require('../core/constants');
 const { replacePlaceholders } = require('../core/helpers');
 
 module.exports = {
@@ -10,6 +12,20 @@ module.exports = {
     if (member.user?.bot) return;
 
     const config = db.getGuild(member.guild.id);
+
+    await logs
+      .emit(member.guild, config, 'members', {
+        title: 'Membre parti',
+        body: `**${member.user?.tag ?? 'Membre inconnu'}** a quitté le serveur.`,
+        fields: [
+          { name: 'Identifiant', value: `\`${member.id}\`` },
+          { name: 'Arrivé', value: member.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:R>` : 'Inconnu' },
+          { name: 'Membres', value: String(member.guild.memberCount) },
+        ],
+        color: COLORS.error,
+      })
+      .catch(() => null);
+
     if (!config.goodbye.enabled || !config.goodbye.channelId) return;
 
     const channel =

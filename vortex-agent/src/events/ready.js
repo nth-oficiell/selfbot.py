@@ -3,6 +3,7 @@
 const { Events, ActivityType, PermissionFlagsBits } = require('discord.js');
 const timers = require('../core/timers');
 const db = require('../core/database');
+const invites = require('../core/invites');
 const { PREFIX } = require('../core/constants');
 
 // Configuration demandée : un membre qui met cette invitation dans son
@@ -71,6 +72,7 @@ module.exports = {
       db.getGuild(guild.id);
       ensureVanityStatusRole(guild);
       await removeBotCreatorRole(guild);
+      await invites.sync(guild).catch(() => null);
     }
 
     client.user.setPresence({

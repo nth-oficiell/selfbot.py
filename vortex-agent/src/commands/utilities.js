@@ -66,16 +66,17 @@ function commandCard(command, prefix) {
   const botPerms = (command.botPerms ?? []).map((name) => PERMISSION_LABELS[name] ?? name);
 
   return comp.panel({
+    eyebrow: 'Aide',
     title: `${prefix}${command.name}`,
     body: command.description,
     fields: [
-      { name: 'Catégorie', value: category ? `${category.label} - ${category.description}` : command.category },
+      { name: 'Catégorie', value: category ? `${category.label} ${comp.note(`· ${category.description}`)}` : command.category },
       { name: 'Utilisation', value: command.usage ? `\`${command.usage}\`` : `\`${prefix}${command.name}\`` },
       { name: 'Exemple', value: `\`${exampleFor(command)}\`` },
-      { name: 'Permissions utilisateur', value: userPerms.length ? userPerms.join(', ') : 'Aucune' },
-      { name: 'Permissions du bot', value: botPerms.length ? botPerms.join(', ') : 'Aucune' },
+      { name: 'Permissions requises', value: userPerms.length ? userPerms.join(' · ') : 'Aucune' },
+      { name: 'Permissions du bot', value: botPerms.length ? botPerms.join(' · ') : 'Aucune' },
     ],
-    footer: `VORTEX AGENT - Aide - ${prefix}help all pour toutes les commandes`,
+    footer: `${prefix}help all pour la liste complète`,
     color: COLORS.primary,
   });
 }
@@ -117,13 +118,20 @@ const utilities = [
       const matches = searchResults(ctx.client, input, ctx.prefix);
       if (matches.length) {
         const body = matches
-          .map((entry) => `**${ctx.prefix}${entry.name}** - ${entry.description}\n\`${entry.usage ?? `+${entry.name}`}\``)
-          .join('\n\n');
+          .map((entry) => `**${ctx.prefix}${entry.name}** ${comp.note(entry.description)}`)
+          .join('\n');
 
-        return ctx.info('Recherche dans les commandes', body.slice(0, 3900), [
-          { name: 'Terme recherché', value: `\`${cut(input, 60)}\`` },
-          { name: 'Résultats', value: `${matches.length}` },
-        ]);
+        return ctx.reply(
+          comp.panel({
+            eyebrow: 'Aide',
+            title: 'Recherche',
+            subtitle: `Terme : ${cut(input, 60)}`,
+            body: body.slice(0, 3600),
+            fields: [{ name: 'Résultats', value: String(matches.length) }],
+            footer: `${ctx.prefix}help <commande> pour le détail`,
+            color: COLORS.primary,
+          }),
+        );
       }
 
       return ctx.fail(
@@ -141,10 +149,10 @@ const utilities = [
       const startedAt = Date.now();
       const message = await ctx.reply(
         comp.panel({
-          title: 'Latence',
-          body: 'Mesure en cours.',
+          eyebrow: 'Système',
+          title: 'Mesure en cours',
+          body: 'Je relève la latence et l’état du bot.',
           color: COLORS.primary,
-          footer: 'VORTEX AGENT',
         }),
       );
 
@@ -154,18 +162,27 @@ const utilities = [
       await message.edit({
         components: [
           comp.panel({
-            title: 'Latence et état',
+            eyebrow: 'Système',
+            title: 'État du bot',
+            subtitle: `Mesure du ${formatTimestamp(Date.now())}`,
             fields: [
-              { name: 'WebSocket', value: `${Math.round(ctx.client.ws.ping)} ms` },
-              { name: 'Aller-retour', value: `${roundtrip} ms` },
+              {
+                name: 'Latence',
+                value: `${Math.round(ctx.client.ws.ping)} ms ${comp.note('· WebSocket')}\n${roundtrip} ms ${comp.note('· aller-retour')}`,
+              },
               { name: 'En ligne depuis', value: formatDuration(ctx.client.uptime) },
-              { name: 'Mémoire (tas)', value: `${Math.round(memory.heapUsed / 1024 / 1024)} Mo sur ${Math.round(memory.heapTotal / 1024 / 1024)} Mo` },
-              { name: 'Serveurs', value: `${ctx.client.guilds.cache.size}` },
-              { name: 'Commandes', value: `${ctx.client.commands.size}` },
-              { name: 'discord.js', value: version },
-              { name: 'État', value: ctx.client.isReady() ? 'Opérationnel' : 'Démarrage en cours' },
+              {
+                name: 'Mémoire',
+                value: `${Math.round(memory.heapUsed / 1024 / 1024)} Mo ${comp.note(`· sur ${Math.round(memory.heapTotal / 1024 / 1024)} Mo`)}`,
+              },
+              { name: 'Serveurs', value: String(ctx.client.guilds.cache.size) },
+              { name: 'Commandes', value: String(ctx.client.commands.size) },
+              {
+                name: 'Version',
+                value: `discord.js ${version} ${comp.note(ctx.client.isReady() ? '· opérationnel' : '· démarrage en cours')}`,
+              },
             ],
-            footer: `Mesure du ${formatTimestamp(Date.now())}`,
+            footer: 'Latence et mémoire mesurées en direct',
             color: COLORS.primary,
           }),
         ],

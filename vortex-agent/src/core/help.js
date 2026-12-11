@@ -12,7 +12,7 @@ function selectRow(client) {
     'help:select',
     'Choisir une catégorie',
     CATEGORIES.map((category) => ({
-      label: `${category.label} (${commandsOf(client, category.id).size})`,
+      label: `${category.label} · ${commandsOf(client, category.id).size}`,
       value: category.id,
       description: category.description,
     })),
@@ -20,16 +20,19 @@ function selectRow(client) {
 }
 
 function buildOverview(client, prefix) {
-  const body = CATEGORIES.map((category) => {
+  const lines = CATEGORIES.map((category) => {
     const commands = commandsOf(client, category.id);
-    return `**${category.label}** - ${commands.size} commande(s)\n${category.description}`;
-  }).join('\n\n');
+    return `**${category.label}** ${comp.note(`${commands.size} commande(s) · ${category.description}`)}`;
+  });
 
   return comp.panel({
+    eyebrow: 'Centre d’aide',
     title: 'VORTEX AGENT',
-    body: body.slice(0, 3900),
-    footer: `${client.commands.size} commandes - préfixe ${prefix} - \`${prefix}help <catégorie|commande>\``,
+    subtitle: `${client.commands.size} commandes · préfixe ${prefix}`,
+    body: 'Choisis une catégorie dans le menu ou écris `' + prefix + 'help <commande>` pour voir le détail d’une commande.',
+    fields: [{ name: 'Catégories', value: lines.join('\n') }],
     rows: [selectRow(client)],
+    footer: `${prefix}help tout pour la liste complète`,
     color: COLORS.primary,
   });
 }
@@ -39,18 +42,17 @@ function buildCategory(client, categoryId, prefix) {
   if (!category) return buildOverview(client, prefix);
 
   const commands = commandsOf(client, categoryId);
-  const body = commands
-    .map((command) => {
-      const usage = command.usage ? `\n\`${command.usage}\`` : '';
-      return `**${prefix}${command.name}** - ${command.description}${usage}`;
-    })
-    .join('\n\n');
+  const body = [...commands.values()]
+    .map((command) => `**${prefix}${command.name}** ${comp.note(command.description)}`)
+    .join('\n');
 
   return comp.panel({
-    title: `${category.label} - ${commands.size} commande(s)`,
-    body: (body || 'Aucune commande dans cette catégorie.').slice(0, 3900),
-    footer: `\`${prefix}help <commande>\` pour une fiche détaillée`,
+    eyebrow: category.label,
+    title: `${commands.size} commande(s)`,
+    body: category.description,
+    fields: [{ name: 'Commandes', value: (body || '—').slice(0, 3200) }],
     rows: [selectRow(client)],
+    footer: `\`${prefix}help <commande>\` pour la fiche détaillée`,
     color: COLORS.primary,
   });
 }
@@ -58,13 +60,15 @@ function buildCategory(client, categoryId, prefix) {
 function buildAll(client, prefix) {
   const body = CATEGORIES.map((category) => {
     const commands = commandsOf(client, category.id);
-    return `## ${category.label}\n${commands.map((command) => `\`${prefix}${command.name}\``).join(' ')}`;
+    return `**${category.label}**\n${[...commands.values()].map((command) => `\`${prefix}${command.name}\``).join(' ')}`;
   }).join('\n\n');
 
   return comp.panel({
+    eyebrow: 'Centre d’aide',
     title: 'Toutes les commandes',
-    body: body.slice(0, 3900),
-    footer: `${client.commands.size} commandes - \`${prefix}help <commande>\` pour le détail`,
+    body: `Préfixe ${prefix}`,
+    fields: [{ name: 'Liste', value: body.slice(0, 3400) }],
+    footer: `${client.commands.size} commandes · \`${prefix}help <commande>\` pour le détail`,
     color: COLORS.primary,
   });
 }

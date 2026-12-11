@@ -30,7 +30,12 @@ const MAX_LIST = 20;
 const MAX_CONTENT = 1500;
 
 function state(enabled) {
-  return enabled ? 'ACTIF' : 'INACTIF';
+  return enabled ? 'Activé' : 'Désactivé';
+}
+
+// Carte d'information : même hiérarchie pour toutes les vues de lecture.
+function card(ctx, eyebrow, title, body, fields) {
+  return ctx.reply(comp.panel({ eyebrow, title, body, fields, color: COLORS.primary }));
 }
 
 function toggleValue(input) {
@@ -43,9 +48,10 @@ function toggleValue(input) {
 function messagePayload(member, content) {
   return comp.payload(
     comp.panel({
+      eyebrow: 'Annonce',
       title: member.guild.name,
       body: content,
-      footer: 'VORTEX AGENT',
+      footer: 'Annonce automatique',
       color: COLORS.primary,
     }),
     { mentions: { users: [member.id] } },
@@ -93,10 +99,11 @@ function rolePanel(entries, title, guild) {
   const rows = chunk(buttons, 5).map((group) => comp.row(group));
 
   return comp.panel({
+    eyebrow: 'Rôles par bouton',
     title,
-    body: 'Clique sur un bouton pour obtenir ou retirer le rôle correspondant.',
+    body: 'Clique sur un bouton pour obtenir le rôle, ou de nouveau pour le retirer.',
     rows,
-    footer: `VORTEX AGENT - ${entries.length} rôle(s) disponible(s)`,
+    footer: `${entries.length} rôle(s) disponible(s)`,
     color: COLORS.primary,
   });
 }
@@ -143,23 +150,18 @@ const automation = [
 
         config.message = text;
         db.save();
-        return ctx.ok('Message de bienvenue enregistré', text, [
+        return ctx.ok('Message de bienvenue enregistré', 'Le nouveau texte sera utilisé à la prochaine arrivée.', [
+          { name: 'Message', value: cut(text, 800) },
           { name: 'Variables', value: VARIABLES },
-          { name: 'Aperçu', value: '`+welcome preview` pour vérifier le rendu' },
+          { name: 'Aperçu', value: '`+welcome preview`' },
         ]);
       }
 
       if (sub === 'preview') {
-        return ctx.reply(comp.panel({
-          title: 'Aperçu - Bienvenue',
-          body: cut(replacePlaceholders(config.message, ctx.member), 1000),
-          fields: [
-            { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
-            { name: 'État', value: state(config.enabled) },
-          ],
-          footer: 'Aperçu uniquement - aucun message publié',
-          color: COLORS.primary,
-        }));
+        return card(ctx, 'Bienvenue', 'Aperçu de l’annonce', cut(replacePlaceholders(config.message, ctx.member), 1000), [
+          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
+          { name: 'État', value: state(config.enabled) },
+        ]);
       }
 
       if (sub === 'test') {
@@ -171,11 +173,11 @@ const automation = [
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.info('Messages de bienvenue', `État : ${state(config.enabled)}`, [
-          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré - le salon courant sera utilisé' },
+        return card(ctx, 'Bienvenue', 'Messages de bienvenue', `État : **${state(config.enabled)}**`, [
+          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré, le salon courant sera utilisé' },
           { name: 'Message', value: cut(config.message, 500) },
           { name: 'Variables', value: VARIABLES },
-          { name: 'Commandes', value: '`on`, `off`, `channel`, `message`, `message reset`, `preview`, `test`' },
+          { name: 'Actions', value: '`on` · `off` · `channel` · `message` · `preview` · `test`' },
         ]);
       }
 
@@ -222,23 +224,18 @@ const automation = [
 
         config.message = text;
         db.save();
-        return ctx.ok('Message de départ enregistré', text, [
+        return ctx.ok('Message de départ enregistré', 'Le nouveau texte sera utilisé au prochain départ.', [
+          { name: 'Message', value: cut(text, 800) },
           { name: 'Variables', value: VARIABLES },
-          { name: 'Aperçu', value: '`+goodbye preview` pour vérifier le rendu' },
+          { name: 'Aperçu', value: '`+goodbye preview`' },
         ]);
       }
 
       if (sub === 'preview') {
-        return ctx.reply(comp.panel({
-          title: 'Aperçu - Départ',
-          body: cut(replacePlaceholders(config.message, ctx.member), 1000),
-          fields: [
-            { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
-            { name: 'État', value: state(config.enabled) },
-          ],
-          footer: 'Aperçu uniquement - aucun message publié',
-          color: COLORS.primary,
-        }));
+        return card(ctx, 'Départs', 'Aperçu de l’annonce', cut(replacePlaceholders(config.message, ctx.member), 1000), [
+          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
+          { name: 'État', value: state(config.enabled) },
+        ]);
       }
 
       if (sub === 'test') {
@@ -250,11 +247,11 @@ const automation = [
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.info('Messages de départ', `État : ${state(config.enabled)}`, [
-          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré - le salon courant sera utilisé' },
+        return card(ctx, 'Départs', 'Messages de départ', `État : **${state(config.enabled)}**`, [
+          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré, le salon courant sera utilisé' },
           { name: 'Message', value: cut(config.message, 500) },
           { name: 'Variables', value: VARIABLES },
-          { name: 'Commandes', value: '`on`, `off`, `channel`, `message`, `message reset`, `preview`, `test`' },
+          { name: 'Actions', value: '`on` · `off` · `channel` · `message` · `preview` · `test`' },
         ]);
       }
 
@@ -336,16 +333,16 @@ const automation = [
       }
 
       if (sub === 'list') {
-        if (!config.roles.length) return ctx.info('Aucun rôle automatique', 'Utilise `+autorole add @role`.');
+        if (!config.roles.length) return card(ctx, 'Autorole', 'Aucun rôle automatique', 'Ajoute un rôle pour l’attribuer à chaque arrivée.', [{ name: 'Commande', value: '`+autorole add @role`' }]);
         const body = config.roles
           .slice(0, MAX_LIST)
           .map((id) => {
             const role = ctx.guild.roles.cache.get(id);
-            return role ? `- <@&${id}> (${role.name})` : `- Rôle supprimé : ${id}`;
+            return role ? `- <@&${id}> ${comp.note(role.name)}` : `- Rôle supprimé ${comp.note(id)}`;
           })
           .join('\n');
         const extra = config.roles.length > MAX_LIST ? `\n\n... et ${config.roles.length - MAX_LIST} autre(s) rôle(s).` : '';
-        return ctx.info('Rôles automatiques', body + extra, [
+        return card(ctx, 'Autorole', 'Rôles à l’arrivée', body + extra, [
           { name: 'Total', value: `${config.roles.length}` },
           { name: 'État', value: state(config.enabled) },
         ]);
@@ -354,9 +351,9 @@ const automation = [
       const value = toggleValue(sub);
       if (value === null) {
         const roles = config.roles.map((id) => `<@&${id}>`).join(', ') || 'Aucun';
-        return ctx.info('Autorole', `État : ${state(config.enabled)}`, [
+        return card(ctx, 'Autorole', 'Rôles automatiques', `État : **${state(config.enabled)}**`, [
           { name: 'Rôles', value: cut(roles, 500) },
-          { name: 'Commandes', value: '`on`, `off`, `add`, `remove`, `list`, `clear`' },
+          { name: 'Actions', value: '`on` · `off` · `add` · `remove` · `list` · `clear`' },
         ]);
       }
 
@@ -485,7 +482,7 @@ const automation = [
       }
 
       if (sub === 'list' || !sub) {
-        if (!config.reactionRoles.length) return ctx.info('Aucun panneau', 'Utilise `+reactionrole create #salon @role Titre`.');
+        if (!config.reactionRoles.length) return card(ctx, 'Rôles par bouton', 'Aucun panneau', 'Crée un panneau pour laisser les membres choisir leurs rôles.', [{ name: 'Commande', value: '`+reactionrole create #salon @role Titre`' }]);
 
         const groups = new Map();
         for (const entry of config.reactionRoles) {
@@ -496,12 +493,12 @@ const automation = [
 
         const lines = [...groups.values()].slice(0, 15).map((entries) => {
           const roles = entries.map((entry) => `<@&${entry.roleId}>`).join(', ');
-          return `**${entries[0].title}** (${entries[0].id})\n<#${entries[0].channelId}> - ${roles}`;
+          return `**${entries[0].title}** ${comp.note(`· ${entries[0].id}`)}\n-# <#${entries[0].channelId}>\n${roles}`;
         });
 
         const extra = groups.size > 15 ? `\n\n... et ${groups.size - 15} autre(s) panneau(x).` : '';
 
-        return ctx.info('Panneaux de rôles', lines.join('\n\n') + extra, [
+        return card(ctx, 'Rôles par bouton', 'Panneaux actifs', lines.join('\n\n') + extra, [
           { name: 'Panneaux', value: `${groups.size}` },
           { name: 'Rôles proposés', value: `${config.reactionRoles.length}` },
         ]);
@@ -579,7 +576,7 @@ const automation = [
         const text = ctx.args.slice(1).join(' ').trim();
         if (!text) return ctx.fail('Texte manquant', 'Utilise `+autoresponder test bonjour`.');
         const match = config.autoresponders.find((entry) => text.toLowerCase().includes(entry.trigger.toLowerCase()));
-        if (!match) return ctx.info('Aucune correspondance', `Aucun déclencheur ne correspond à « ${cut(text, 200)} ».`);
+        if (!match) return card(ctx, 'Réponses automatiques', 'Aucune correspondance', `Aucun déclencheur ne correspond à « ${cut(text, 200)} ».`);
         return ctx.ok('Réponse déclenchée', cut(match.response, 500), [
           { name: 'Identifiant', value: match.id },
           { name: 'Déclencheur', value: match.trigger },
@@ -587,7 +584,7 @@ const automation = [
       }
 
       if (sub === 'list' || !sub) {
-        if (!config.autoresponders.length) return ctx.info('Aucune réponse automatique', 'Utilise `+autoresponder add mot-clé | Réponse`.');
+        if (!config.autoresponders.length) return card(ctx, 'Réponses automatiques', 'Aucune réponse', 'Ajoute un déclencheur et sa réponse.', [{ name: 'Commande', value: '`+autoresponder add mot-clé | Réponse`' }]);
 
         const body = config.autoresponders
           .slice(0, MAX_LIST)
@@ -595,9 +592,9 @@ const automation = [
           .join('\n\n');
         const extra = config.autoresponders.length > MAX_LIST ? `\n\n... et ${config.autoresponders.length - MAX_LIST} autre(s).` : '';
 
-        return ctx.info('Réponses automatiques', body + extra, [
+        return card(ctx, 'Réponses automatiques', 'Réponses configurées', body + extra, [
           { name: 'Total', value: `${config.autoresponders.length}` },
-          { name: 'Commandes', value: '`add`, `edit`, `remove`, `list`, `test`' },
+          { name: 'Actions', value: '`add` · `edit` · `remove` · `list` · `test`' },
         ]);
       }
 
@@ -663,12 +660,11 @@ const automation = [
         const entry = config.schedules.find((item) => item.id === id);
         if (!entry) return ctx.fail('Programmation introuvable', 'Vérifie l’identifiant avec `+schedule list`.');
 
-        return ctx.info('Programmation', null, [
-          { name: 'Identifiant', value: entry.id },
+        return card(ctx, 'Planification', 'Détail du message', cut(entry.content, 800), [
+          { name: 'Identifiant', value: `\`${entry.id}\`` },
           { name: 'Mode', value: entry.mode === 'daily' ? 'Quotidien' : 'Unique' },
           { name: 'Salon', value: `<#${entry.channelId}>` },
           { name: 'Prochaine diffusion', value: `${formatTimestamp(entry.nextRun, 'R')} (${formatTimestamp(entry.nextRun)})` },
-          { name: 'Message', value: cut(entry.content, 800) },
         ]);
       }
 
@@ -681,8 +677,9 @@ const automation = [
         if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Le salon configuré n’existe plus ou je ne peux pas y écrire.');
 
         await channel.send(comp.payload(comp.panel({
+          eyebrow: 'Planification',
           body: entry.content,
-          footer: 'Message programmé - diffusion manuelle',
+          footer: 'Diffusion manuelle',
           color: COLORS.primary,
         }))).catch(() => null);
 
@@ -703,18 +700,18 @@ const automation = [
       }
 
       if (sub === 'list' || !sub) {
-        if (!config.schedules.length) return ctx.info('Aucune programmation', 'Utilise `+schedule add #salon 2h Votre message`.');
+        if (!config.schedules.length) return card(ctx, 'Planification', 'Aucun message programmé', 'Planifie une annonce unique ou quotidienne.', [{ name: 'Commande', value: '`+schedule add #salon 2h Votre message`' }]);
 
         const sorted = [...config.schedules].sort((a, b) => a.nextRun - b.nextRun);
         const body = sorted
           .slice(0, MAX_LIST)
-          .map((entry) => `**${entry.id}** - ${entry.mode === 'daily' ? 'quotidien' : 'unique'}\n<#${entry.channelId}> - ${formatTimestamp(entry.nextRun, 'R')}\n> ${cut(entry.content, 100)}`)
+          .map((entry) => `**${entry.id}** ${comp.note(entry.mode === 'daily' ? '· quotidien' : '· unique')}\n-# <#${entry.channelId}> ${comp.note(`· ${formatTimestamp(entry.nextRun, 'R')}`)}\n${cut(entry.content, 100)}`)
           .join('\n\n');
         const extra = sorted.length > MAX_LIST ? `\n\n... et ${sorted.length - MAX_LIST} autre(s).` : '';
 
-        return ctx.info('Messages programmés', body + extra, [
+        return card(ctx, 'Planification', 'Messages programmés', body + extra, [
           { name: 'Total', value: `${config.schedules.length}` },
-          { name: 'Commandes', value: '`add`, `info`, `run`, `remove`, `list`' },
+          { name: 'Actions', value: '`add` · `info` · `run` · `remove` · `list`' },
         ]);
       }
 
@@ -807,17 +804,13 @@ const automation = [
         const matches = entry ? status.toLowerCase().includes(entry.text.toLowerCase()) : false;
         const canAssign = Boolean(role && highest && role.position < highest.position && !role.managed);
 
-        return ctx.info('Contrôle du rôle de statut', null, [
-          { name: 'Rôles de statut', value: state(config.enabled) },
-          { name: 'Associations', value: `${config.entries.length}` },
-          { name: 'Rôle vanity', value: vanityRole ? `<@&${vanityRole.id}> (position ${vanityRole.position})` : 'Introuvable sur ce serveur' },
-          { name: 'Rôle ciblé', value: role ? `<@&${role.id}> (position ${role.position})` : 'Aucun' },
+        return card(ctx, 'Rôles de statut', 'Contrôle de la configuration', null, [
+          { name: 'État', value: `${state(config.enabled)} · ${config.entries.length} association(s)` },
+          { name: 'Rôle vanity', value: vanityRole ? `<@&${vanityRole.id}> ${comp.note(`position ${vanityRole.position}`)}` : 'Introuvable sur ce serveur' },
+          { name: 'Rôle ciblé', value: role ? `<@&${role.id}> ${comp.note(`position ${role.position}`)}` : 'Aucun' },
           { name: 'Texte attendu', value: entry ? `\`${entry.text}\`` : 'Aucun' },
-          { name: 'Ton statut', value: status ? `\`${cut(status, 100)}\`` : 'Aucun statut personnalisé détecté' },
-          { name: 'Détection', value: matches ? 'Oui' : 'Non' },
-          { name: 'Rôle du bot', value: highest ? `<@&${highest.id}> (position ${highest.position})` : 'Inconnu' },
-          { name: 'Attribution possible', value: canAssign ? 'Oui' : 'Non - place le rôle du bot au-dessus du rôle ciblé' },
-          { name: 'Permission Gérer les rôles', value: me?.permissions.has('ManageRoles') ? 'Oui' : 'Non' },
+          { name: 'Détection', value: `${status ? `\`${cut(status, 100)}\`` : 'Aucun statut personnalisé'} → ${matches ? '**détecté**' : 'non détecté'}` },
+          { name: 'Attribution', value: `${canAssign ? 'Possible' : 'Impossible, place mon rôle au-dessus du rôle ciblé'}\n${me?.permissions.has('ManageRoles') ? 'Permission Gérer les rôles accordée' : 'Permission Gérer les rôles manquante'}${highest ? ` · mon rôle : <@&${highest.id}>` : ''}` },
         ]);
       }
 
@@ -830,18 +823,18 @@ const automation = [
 
       if (sub === 'list' || !sub) {
         if (!config.entries.length) {
-          return ctx.info('Aucun rôle de statut', `État : ${state(config.enabled)}`, [
+          return card(ctx, 'Rôles de statut', 'Aucune association', `État : **${state(config.enabled)}**`, [
             { name: 'Créer', value: '`+statusrole add @role texte`' },
           ]);
         }
 
         const body = config.entries
           .slice(0, MAX_LIST)
-          .map((entry) => `**#${entry.id}** - <@&${entry.roleId}> si le statut contient « ${cut(entry.text, 60)} »`)
+          .map((entry) => `**#${entry.id}** <@&${entry.roleId}> ${comp.note(`si le statut contient « ${cut(entry.text, 60)} »`)}`)
           .join('\n');
         const extra = config.entries.length > MAX_LIST ? `\n\n... et ${config.entries.length - MAX_LIST} autre(s).` : '';
 
-        return ctx.info('Rôles de statut', body + extra, [
+        return card(ctx, 'Rôles de statut', 'Associations actives', body + extra, [
           { name: 'Total', value: `${config.entries.length}` },
           { name: 'État', value: state(config.enabled) },
         ]);
@@ -849,9 +842,9 @@ const automation = [
 
       const value = toggleValue(sub);
       if (value === null) {
-        return ctx.info('Rôles de statut', `État : ${state(config.enabled)}`, [
-          { name: 'Configurations', value: `${config.entries.length}` },
-          { name: 'Commandes', value: '`add`, `remove`, `list`, `sync`, `check`, `test`, `clear`, `on`, `off`' },
+        return card(ctx, 'Rôles de statut', 'Rôles selon le statut', `État : **${state(config.enabled)}**`, [
+          { name: 'Associations', value: `${config.entries.length}` },
+          { name: 'Actions', value: '`add` · `remove` · `list` · `sync` · `check` · `test` · `clear` · `on` · `off`' },
         ]);
       }
 
@@ -912,14 +905,15 @@ const automation = [
         const decisionsChannel = await fetchChannel(ctx.guild, config.decisionsChannelId);
         if (decisionsChannel?.isSendable?.()) {
           await decisionsChannel.send(comp.payload(comp.panel({
-            title: `Suggestion #${suggestion.id} ${sub === 'approve' ? 'acceptée' : 'refusée'}`,
+            eyebrow: 'Suggestion',
+            title: `#${suggestion.id} ${sub === 'approve' ? 'acceptée' : 'refusée'}`,
             body: cut(suggestion.content, 1000),
             fields: [
               { name: 'Auteur', value: `<@${suggestion.authorId}>` },
               { name: 'Décision', value: `<@${ctx.author.id}>` },
-              { name: 'Votes', value: `Pour : ${suggestion.up.length} - Contre : ${suggestion.down.length}` },
+              { name: 'Votes', value: `Pour ${suggestion.up.length} · Contre ${suggestion.down.length}` },
             ],
-            footer: 'VORTEX AGENT - Suggestions',
+            footer: 'Décision du staff',
             color: sub === 'approve' ? COLORS.success : COLORS.error,
           }))).catch(() => null);
         }
@@ -930,17 +924,17 @@ const automation = [
       }
 
       if (sub === 'list') {
-        if (!config.items.length) return ctx.info('Aucune suggestion', 'Publie la première avec `+suggestion Votre idée`.');
+        if (!config.items.length) return card(ctx, 'Suggestions', 'Aucune suggestion', 'Publie la première idée du serveur.', [{ name: 'Commande', value: '`+suggestion Votre idée`' }]);
 
         const body = [...config.items]
           .sort((a, b) => b.createdAt - a.createdAt)
           .slice(0, 10)
-          .map((item) => `**#${item.id}** ${suggestions.STATUS_LABELS[item.status] ?? item.status} - Pour ${item.up.length} / Contre ${item.down.length}\n> ${cut(item.content, 80)}`)
+          .map((item) => `**#${item.id}** ${comp.note(suggestions.STATUS_LABELS[item.status] ?? item.status)}\n${cut(item.content, 80)}\n-# Pour ${item.up.length} · Contre ${item.down.length}`)
           .join('\n\n');
 
-        return ctx.info('Dernières suggestions', body, [
+        return card(ctx, 'Suggestions', 'Dernières suggestions', body, [
           { name: 'Total', value: `${config.items.length}` },
-          { name: 'Commandes', value: '`stats`, `approve <id>`, `deny <id>`' },
+          { name: 'Actions', value: '`stats` · `approve <id>` · `deny <id>`' },
         ]);
       }
 
@@ -950,24 +944,23 @@ const automation = [
           if (counts[item.status] !== undefined) counts[item.status] += 1;
         }
 
-        return ctx.info('Statistiques des suggestions', null, [
+        return card(ctx, 'Suggestions', 'Statistiques', `${comp.bar(counts.accepted, Math.max(1, config.items.length), 10)} ${comp.note(`${counts.accepted} acceptée(s) sur ${config.items.length}`)}`, [
           { name: 'Total', value: `${config.items.length}` },
           { name: 'En attente', value: `${counts.open}` },
           { name: 'Acceptées', value: `${counts.accepted}` },
           { name: 'Refusées', value: `${counts.denied}` },
-          { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
-          { name: 'Décisions', value: config.decisionsChannelId ? `<#${config.decisionsChannelId}>` : 'Non configuré' },
+          { name: 'Salons', value: `Suggestions ${config.channelId ? `<#${config.channelId}>` : '—'} · Décisions ${config.decisionsChannelId ? `<#${config.decisionsChannelId}>` : '—'}` },
         ]);
       }
 
       const content = ctx.args.join(' ').trim();
       if (!content) {
-        return ctx.info('Suggestions', null, [
+        return card(ctx, 'Suggestions', 'Boîte à idées', 'Publie une idée, le serveur vote pour ou contre.', [
           { name: 'Salon', value: config.channelId ? `<#${config.channelId}>` : 'Non configuré' },
           { name: 'Décisions', value: config.decisionsChannelId ? `<#${config.decisionsChannelId}>` : 'Non configuré' },
           { name: 'Publier', value: '`+suggestion Votre idée`' },
-          { name: 'Configuration', value: '`+suggestion setup #salon` et `+suggestion decisions #salon`' },
-          { name: 'Suivi', value: '`+suggestion list`, `+suggestion stats`, `+suggestion approve <id>`' },
+          { name: 'Configuration', value: '`+suggestion setup #salon` · `+suggestion decisions #salon`' },
+          { name: 'Suivi', value: '`list` · `stats` · `approve <id>` · `deny <id>`' },
         ]);
       }
 

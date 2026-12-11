@@ -97,7 +97,7 @@ function toggleValue(input) {
 }
 
 function state(value) {
-  return value ? 'ACTIF' : 'INACTIF';
+  return value ? 'Actif' : 'Inactif';
 }
 
 function channelText(channelId) {
@@ -258,6 +258,7 @@ const administration = [
 
       const created = [];
       const steps = [];
+      let logChannels = [];
       const reason = 'Configuration VORTEX AGENT';
 
       const staffOverwrites = [
@@ -393,6 +394,10 @@ const administration = [
           steps.push('Panneau de tickets déjà présent');
         }
 
+        // Un salon de journal par type d'événement (messages, vocal, rôles...).
+        logChannels = await require('../core/logs').ensureChannels(ctx.guild, ctx.cfg).catch(() => []);
+        if (logChannels.length) steps.push(`${logChannels.length} salon(s) de journal créé(s)`);
+
         ctx.cfg.security.antispam.enabled = true;
         ctx.cfg.security.antiinvite.enabled = true;
 
@@ -416,6 +421,12 @@ const administration = [
 
       return ctx.ok('Configuration terminée', cut(steps.map((step) => `- ${step}`).join('\n'), MAX_TEXT), [
         { name: 'Éléments créés', value: created.length ? created.join(', ') : 'Aucun, tout existait déjà' },
+        {
+          name: 'Journaux',
+          value: logChannels.length
+            ? `${logChannels.length} salon(s) créé(s) : ${logChannels.map((channel) => `<#${channel.id}>`).join(' · ')}`
+            : 'Tous les salons de journal existent déjà.',
+        },
         { name: 'Étapes suivantes', value: fixes.length ? fixes.join(' - ') : '`+config` pour vérifier, `+setup verify` pour contrôler' },
         { name: 'Contrôle', value: '`+setup verify` liste les permissions et modules manquants.' },
       ]);
@@ -538,6 +549,7 @@ const administration = [
         const buffer = Buffer.from(JSON.stringify(payload, null, 2), 'utf8');
 
         const container = comp.panel({
+          eyebrow: 'Administration',
           title: 'Export de configuration',
           body: 'Le fichier contient les réglages des modules, sans les sanctions, les tickets ouverts ni les participations en cours.',
           fields: [
@@ -546,7 +558,7 @@ const administration = [
             { name: 'Taille', value: `${Math.max(1, Math.round(Buffer.byteLength(buffer) / 1024))} Ko` },
           ],
           files: [comp.file(`attachment://${fileName}`)],
-          footer: 'VORTEX AGENT - Configuration',
+          footer: 'Réglages exportés',
           color: COLORS.primary,
         });
 
@@ -601,27 +613,43 @@ const administration = [
 
       const openTickets = Object.keys(config.tickets.open ?? {}).length;
       const backups = (config.backups ?? []).length;
+      const words = config.security.words ?? { enabled: false, entries: [] };
 
-      return ctx.info('Configuration du serveur', null, [
-        { name: 'Préfixe', value: `\`${ctx.prefix}\`` },
-        { name: 'Journal', value: channelText(config.logs.channelId) },
-        { name: 'Tickets', value: `Catégorie ${config.tickets.categoryId ? 'configurée' : 'absente'} - ${openTickets} ouvert(s)` },
-        { name: 'Panneau de tickets', value: config.tickets.panelChannelId ? `<#${config.tickets.panelChannelId}>` : 'Non configuré' },
-        { name: 'Rôle support', value: roleText(config.tickets.supportRoleId) },
-        { name: 'Bienvenue', value: config.welcome.enabled ? `Activée vers ${channelText(config.welcome.channelId)}` : 'Désactivée' },
-        { name: 'Départ', value: config.goodbye.enabled ? `Activé vers ${channelText(config.goodbye.channelId)}` : 'Désactivé' },
-        { name: 'Autorole', value: config.autorole.enabled ? `${config.autorole.roles.length} rôle(s)` : 'Désactivé' },
-        { name: 'Rôles par bouton', value: `${config.reactionRoles.length} panneau(x)` },
-        { name: 'Réponses automatiques', value: `${config.autoresponders.length}` },
-        { name: 'Messages programmés', value: `${config.schedules.length}` },
-        { name: 'Rôles de statut', value: `${config.statusRoles.entries.length} configuration(s)` },
-        { name: 'Suggestions', value: config.suggestions.channelId ? `<#${config.suggestions.channelId}>` : 'Non configurées' },
-        { name: 'Vanity', value: config.vanity.code ? `discord.gg/${config.vanity.code} (verrou ${config.vanity.lock ? 'actif' : 'inactif'})` : 'Non enregistrée' },
-        { name: 'Protections', value: `Anti-raid ${state(config.security.antiraid.enabled)} - Anti-spam ${state(config.security.antispam.enabled)} - Anti-liens ${state(config.security.antilink.enabled)} - Anti-invitation ${state(config.security.antiinvite.enabled)}` },
-        { name: 'Sanctions enregistrées', value: `${config.cases.entries.length}` },
-        { name: 'Sauvegardes', value: `${backups}/${MAX_BACKUPS}` },
-        { name: 'Modifier', value: '`+config get|set|reset <clé>` - `+config export` - `+config import confirmer`' },
-      ]);
+      return ctx.reply(
+        comp.panel({
+          eyebrow: 'Administration',
+          title: 'Configuration du serveur',
+          body: `Préfixe \`${ctx.prefix}\` ${comp.note('· toutes les commandes passent par lui')}`,
+          fields: [
+            {
+              name: 'Journaux',
+              value: `Général : ${channelText(config.logs.channelId)}\nSécurité : ${channelText(config.logs.securityChannelId)}`,
+            },
+            {
+              name: 'Tickets',
+              value: `${config.tickets.categoryId ? 'Catégorie configurée' : 'Catégorie absente'} · ${openTickets} ouvert(s)\nSupport : ${roleText(config.tickets.supportRoleId)}\nPanneau : ${channelText(config.tickets.panelChannelId)}\nNotes : ${config.tickets.ratings.enabled ? 'activées' : 'désactivées'}`,
+            },
+            {
+              name: 'Communauté',
+              value: `Bienvenue : ${config.welcome.enabled ? `vers ${channelText(config.welcome.channelId)}` : 'désactivée'}\nDépart : ${config.goodbye.enabled ? `vers ${channelText(config.goodbye.channelId)}` : 'désactivé'}\nAutorole : ${config.autorole.enabled ? `${config.autorole.roles.length} rôle(s)` : 'désactivé'}\nRôles par bouton : ${config.reactionRoles.length} panneau(x)\nRéponses automatiques : ${config.autoresponders.length}`,
+            },
+            {
+              name: 'Automatisations',
+              value: `Messages programmés : ${config.schedules.length}\nRôles de statut : ${config.statusRoles.entries.length} configuration(s)\nSuggestions : ${config.suggestions.channelId ? `<#${config.suggestions.channelId}>` : 'non configurées'}\nVanity : ${config.vanity.code ? `discord.gg/${config.vanity.code} · verrou ${config.vanity.lock ? 'actif' : 'inactif'}` : 'non enregistrée'}`,
+            },
+            {
+              name: 'Protections',
+              value: `Anti-raid ${state(config.security.antiraid.enabled)} · Anti-spam ${state(config.security.antispam.enabled)}\nAnti-liens ${state(config.security.antilink.enabled)} · Anti-invitation ${state(config.security.antiinvite.enabled)}\nMots interdits : ${words.entries.length} (${words.enabled ? 'actif' : 'inactif'})`,
+            },
+            {
+              name: 'Données',
+              value: `Sanctions enregistrées : ${config.cases.entries.length}\nSauvegardes : ${backups}/${MAX_BACKUPS}`,
+            },
+          ],
+          footer: '+config get|set|reset <clé> · +config export',
+          color: COLORS.base,
+        }),
+      );
     },
   },
   {
@@ -637,14 +665,25 @@ const administration = [
       if (['view', 'status', 'etat', 'état'].includes(input)) {
         const channel = config.logs.channelId ? ctx.guild.channels.cache.get(config.logs.channelId) : null;
         const securityChannel = config.logs.securityChannelId ? ctx.guild.channels.cache.get(config.logs.securityChannelId) : null;
-        return ctx.info('Journaux des événements', null, [
-          { name: 'Journal général', value: channelText(config.logs.channelId) },
-          { name: 'Journal de sécurité', value: config.logs.securityChannelId ? channelText(config.logs.securityChannelId) : 'Utilise le journal général' },
-          { name: 'Accessible', value: channel?.isSendable?.() ? 'Oui' : 'Non' },
-          { name: 'Sécurité accessible', value: securityChannel ? (securityChannel.isSendable?.() ? 'Oui' : 'Non') : 'Journal général' },
-          { name: 'Contenu', value: 'Sanctions, alertes de sécurité, tickets fermés et transcriptions' },
-          { name: 'Configurer', value: '`+setlogs #salon`, `+setlogs securite #salon`, `+setlogs off` ou `+setlogs test`' },
-        ]);
+        const dedicated = Object.values(config.logs.channels ?? {}).filter(Boolean).length;
+
+        return ctx.reply(
+          comp.panel({
+            eyebrow: 'Administration',
+            title: 'Journaux des événements',
+            body: 'Le journal général reçoit les événements sans salon dédié.',
+            fields: [
+              { name: 'Journal général', value: `${channelText(config.logs.channelId)} ${channel?.isSendable?.() ? '' : comp.note('· inaccessible')}` },
+              { name: 'Journal de sécurité', value: config.logs.securityChannelId ? `${channelText(config.logs.securityChannelId)} ${securityChannel?.isSendable?.() ? '' : comp.note('· inaccessible')}` : 'Utilise le journal général' },
+              { name: 'Salons dédiés', value: `${dedicated}/12 types configurés` },
+              { name: 'Types disponibles', value: 'Messages, vocal, rôles, salons, pseudonymes, membres, serveur, commandes, invitations, sanctions, tickets, automod' },
+              { name: 'Configurer', value: '`+setlogs #salon` · `+setlogs securite #salon` · `+setlogs off` · `+setlogs test`' },
+              { name: 'Un salon par type', value: '`+logs` : choisis un type dans le menu et donne-lui son salon.' },
+            ],
+            footer: 'Un seul salon reste possible avec +setlogs',
+            color: COLORS.base,
+          }),
+        );
       }
 
       if (['securite', 'sécurité', 'security'].includes(input)) {
@@ -675,9 +714,10 @@ const administration = [
         await channel.send(
           comp.payload(
             comp.panel({
+              eyebrow: 'Journal',
               title: 'Test du journal',
               body: `Ce message confirme que le journal est correctement configuré par ${ctx.author.username}.`,
-              footer: 'VORTEX AGENT - Journal',
+              footer: 'Test demandé depuis +setlogs',
               color: COLORS.primary,
             }),
           ),
@@ -787,6 +827,7 @@ const administration = [
         const fileName = `vortex-backup-${entry.id}.json`;
         const buffer = Buffer.from(JSON.stringify(entry.data, null, 2), 'utf8');
         const container = comp.panel({
+          eyebrow: 'Administration',
           title: 'Export de sauvegarde',
           body: `Configuration sauvegardée le ${formatTimestamp(entry.createdAt)}.`,
           fields: [
@@ -794,7 +835,7 @@ const administration = [
             { name: 'Fichier', value: fileName },
           ],
           files: [comp.file(`attachment://${fileName}`)],
-          footer: 'VORTEX AGENT - Sauvegarde',
+          footer: 'Sauvegarde exportée',
           color: COLORS.primary,
         });
 
@@ -832,6 +873,7 @@ const administration = [
       const fileName = `vortex-backup-${entry.id}.json`;
       const buffer = Buffer.from(JSON.stringify(data, null, 2), 'utf8');
       const container = comp.panel({
+        eyebrow: 'Administration',
         title: 'Sauvegarde créée',
         body: 'Le fichier contient les réglages des modules, sans les sanctions, les tickets ouverts ni les participations en cours.',
         fields: [
@@ -842,7 +884,7 @@ const administration = [
           { name: 'Sauvegardes stockées', value: `${config.backups.length}/${MAX_BACKUPS}` },
         ],
         files: [comp.file(`attachment://${fileName}`)],
-        footer: 'VORTEX AGENT - Sauvegarde',
+        footer: 'Sauvegarde enregistrée',
         color: COLORS.primary,
       });
 
@@ -859,13 +901,23 @@ const administration = [
     botPerms: ['SendMessages'],
     async execute(ctx) {
       if (!ctx.args.length) {
-        return ctx.info('Publier un message', 'Format : `+embed #salon Titre | Description | #8b5cf6 | pied de page`\nLes retours à la ligne sont conservés. Écris la description sur plusieurs lignes.', [
-          { name: 'Lignes', value: 'Un vrai retour à la ligne est gardé. Le code `\\n` marche aussi.' },
-          { name: 'Séparateur', value: 'Le `|` sépare le titre, la description, la couleur et le pied de page.' },
-          { name: 'Couleur', value: 'Hexadécimal `#8b5cf6` ou `0x8b5cf6`' },
-          { name: 'Aperçu', value: '`+embed preview Titre | Description`' },
-          { name: 'Sans séparateur', value: '`+embed #salon Première ligne (titre)` puis les lignes suivantes pour la description.' },
-        ]);
+        return ctx.reply(
+          comp.panel({
+            eyebrow: 'Administration',
+            title: 'Publier un message',
+            body: 'Écris le titre puis la description. Les retours à la ligne sont conservés.',
+            fields: [
+              { name: 'Format', value: '`+embed #salon Titre | Description | #8b5cf6 | pied de page`' },
+              { name: 'Lignes', value: 'Un vrai retour à la ligne est gardé. Le code `\\n` marche aussi.' },
+              { name: 'Séparateur', value: 'Le `|` sépare le titre, la description, la couleur et le pied de page.' },
+              { name: 'Couleur', value: 'Hexadécimal `#8b5cf6` ou `0x8b5cf6`' },
+              { name: 'Aperçu', value: '`+embed preview Titre | Description`' },
+              { name: 'Sans séparateur', value: 'La première ligne sert de titre, les suivantes de description.' },
+            ],
+            footer: 'Seuls le titre et la description sont obligatoires',
+            color: COLORS.base,
+          }),
+        );
       }
 
       const source = String(ctx.rawArgs ?? ctx.args.join(' ')).trim();
@@ -934,16 +986,22 @@ const administration = [
       const sub = (ctx.args[0] || '').toLowerCase();
 
       if (!sub || sub === 'help' || sub === 'aide') {
-        return ctx.info('Concours', null, [
-          { name: 'Lancer', value: '`+giveaway start 1h 1 Nitro Classic`' },
-          { name: 'Salon ciblé', value: '`+giveaway start 2h 3 Prix --salon #annonces`' },
-          { name: 'Terminer', value: '`+giveaway end gw1`' },
-          { name: 'Relancer le tirage', value: '`+giveaway reroll gw1`' },
-          { name: 'Lister', value: '`+giveaway list`' },
-          { name: 'Supprimer', value: '`+giveaway delete gw1 confirmer`' },
-          { name: 'Statistiques', value: '`+giveaway stats`' },
-          { name: 'Limites', value: 'Durée maximale 7 jours, 1 à 20 gagnants.' },
-        ]);
+        return ctx.reply(
+          comp.panel({
+            eyebrow: 'Administration',
+            title: 'Concours',
+            body: 'Un concours se termine seul à la date prévue. Les membres participent avec un bouton.',
+            fields: [
+              { name: 'Lancer', value: '`+giveaway start 1h 1 Nitro Classic`' },
+              { name: 'Salon ciblé', value: '`+giveaway start 2h 3 Prix --salon #annonces`' },
+              { name: 'Gérer', value: '`+giveaway end gw1` · `+giveaway reroll gw1` · `+giveaway delete gw1 confirmer`' },
+              { name: 'Consulter', value: '`+giveaway list` · `+giveaway stats`' },
+              { name: 'Limites', value: 'Durée maximale 7 jours, 1 à 20 gagnants.' },
+            ],
+            footer: 'Préfixe + sur toutes les commandes',
+            color: COLORS.base,
+          }),
+        );
       }
 
       if (sub === 'start') {

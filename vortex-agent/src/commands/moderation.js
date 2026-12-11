@@ -43,6 +43,19 @@ async function protectTarget(ctx, target, { allowSelf = false } = {}) {
   return true;
 }
 
+// Panneau d'information uniforme : même en-tête pour tous les messages.
+function infoPanel(ctx, title, body, fields) {
+  return ctx.reply(
+    comp.panel({
+      eyebrow: 'Modération',
+      title,
+      body: body || undefined,
+      fields,
+      color: COLORS.base,
+    }),
+  );
+}
+
 function pageFrom(value) {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
@@ -89,10 +102,11 @@ async function notifyUser(ctx, userId, { title, body, fields = [] }) {
   if (!user) return false;
 
   const container = comp.panel({
+    eyebrow: 'Sanction',
     title,
     body,
     fields,
-    footer: `VORTEX AGENT - ${ctx.guild.name}`,
+    footer: ctx.guild.name,
     color: COLORS.primary,
   });
 
@@ -101,20 +115,23 @@ async function notifyUser(ctx, userId, { title, body, fields = [] }) {
 }
 
 function shortCase(entry) {
-  return `**Cas #${entry.id}** - ${cases.labelFor(entry.type)} - ${formatTimestamp(entry.createdAt, 'R')}\nMembre : ${entry.userId ? `<@${entry.userId}>` : 'Inconnu'} - ${cut(entry.reason, 100)}`;
+  return [
+    `**Cas #${entry.id}** ${cases.labelFor(entry.type)} ${comp.note(formatTimestamp(entry.createdAt, 'R'))}`,
+    `-# ${entry.userId ? `<@${entry.userId}>` : 'Inconnu'} ${comp.note('·')} ${cut(entry.reason, 100)}`,
+  ].join('\n');
 }
 
 function caseFields(entry) {
   const fields = [
-    { name: 'Type', value: cases.labelFor(entry.type) },
     { name: 'Membre', value: entry.userId ? `<@${entry.userId}> (${entry.userTag ?? entry.userId})` : 'Inconnu' },
+    { name: 'Type', value: cases.labelFor(entry.type) },
     { name: 'Modérateur', value: entry.moderatorId ? `<@${entry.moderatorId}>` : 'Automatique' },
     { name: 'Date', value: formatTimestamp(entry.createdAt) },
     { name: 'Raison', value: cut(entry.reason, 300) },
     { name: 'Statut', value: entry.active ? 'Active' : 'Clôturée' },
   ];
 
-  if (entry.duration) fields.push({ name: 'Durée', value: formatDuration(entry.duration) });
+  if (entry.duration) fields.splice(5, 0, { name: 'Durée', value: formatDuration(entry.duration) });
   return fields;
 }
 
@@ -151,7 +168,7 @@ const moderation = [
     botPerms: ['BanMembers'],
     async execute(ctx) {
       if (!ctx.args.length) {
-        return ctx.info('Bannissement', `Bannis un membre et enregistre un cas.\n\`${ctx.command.usage}\``, [
+        return infoPanel(ctx, 'Bannissement', `Bannis un membre et enregistre un cas.\n\`${ctx.command.usage}\``, [
           { name: 'Options', value: '`--supprimer 0-7` : jours de messages à effacer\n`--silencieux` : aucune notification privée' },
           { name: 'Exemple', value: '`+ban @membre --supprimer 1 Publicité répétée`' },
         ]);
@@ -191,7 +208,7 @@ const moderation = [
         reason,
       });
 
-      return ctx.ok('Membre banni', null, [
+      return ctx.ok('Membre banni', `${target.user?.tag ?? `<@${target.id}>`} ne peut plus rejoindre le serveur. Cas #${entry.id}.`, [
         { name: 'Membre', value: `<@${target.id}>${target.user?.tag ? ` (${target.user.tag})` : ''}` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: cut(reason, 300) },
@@ -215,7 +232,7 @@ const moderation = [
           return ctx.fail('Liste indisponible', 'Je n’ai pas pu récupérer les bannissements. Vérifie ma permission Bannir des membres.');
         }
         if (!bans.size) {
-          return ctx.info('Aucun bannissement', 'Personne n’est actuellement banni de ce serveur.');
+          return infoPanel(ctx, 'Aucun bannissement', 'Personne n’est actuellement banni de ce serveur.');
         }
 
         const list = [...bans.values()]
@@ -223,7 +240,7 @@ const moderation = [
           .map((ban) => `**${ban.user.tag}** - \`${ban.user.id}\`\n${cut(ban.reason ?? 'Aucune raison fournie', 120)}`)
           .join('\n\n');
 
-        return ctx.info('Bannis du serveur', list, [
+        return infoPanel(ctx, 'Bannis du serveur', list, [
           { name: 'Total', value: `${bans.size}` },
           { name: 'Affichés', value: `${Math.min(20, bans.size)}` },
           { name: 'Débannir', value: '`+unban <id|tag> [raison]`' },
@@ -267,7 +284,7 @@ const moderation = [
         reason,
       });
 
-      return ctx.ok('Utilisateur débanni', null, [
+      return ctx.ok('Utilisateur débanni', `${ban.user.tag} peut de nouveau rejoindre le serveur. Cas #${entry.id}.`, [
         { name: 'Utilisateur', value: `<@${userId}> (${ban.user.tag})` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: cut(reason, 300) },
@@ -284,7 +301,7 @@ const moderation = [
     botPerms: ['KickMembers'],
     async execute(ctx) {
       if (!ctx.args.length) {
-        return ctx.info('Expulsion', `Expulse un membre et enregistre un cas.\n\`${ctx.command.usage}\``, [
+        return infoPanel(ctx, 'Expulsion', `Expulse un membre et enregistre un cas.\n\`${ctx.command.usage}\``, [
           { name: 'Option', value: '`--silencieux` : aucune notification privée' },
           { name: 'Exemple', value: '`+kick @membre Comportement irrespectueux`' },
         ]);
@@ -319,7 +336,7 @@ const moderation = [
         reason,
       });
 
-      return ctx.ok('Membre expulsé', null, [
+      return ctx.ok('Membre expulsé', `${target.member.user.tag} a été retiré du serveur. Cas #${entry.id}.`, [
         { name: 'Membre', value: `<@${target.id}> (${target.member.user.tag})` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: cut(reason, 300) },
@@ -339,7 +356,7 @@ const moderation = [
       const sub = (ctx.args[0] || '').toLowerCase();
 
       if (!ctx.args.length) {
-        return ctx.info('Exclusion temporaire', `\`${ctx.command.usage}\``, [
+        return infoPanel(ctx, 'Exclusion temporaire', `\`${ctx.command.usage}\``, [
           { name: 'Durées', value: '`10m`, `1h30m`, `2j` - maximum 28 jours' },
           { name: 'Lister', value: '`+timeout list` affiche les membres actuellement exclus' },
           { name: 'Exemple', value: '`+timeout @membre 1h Flood`' },
@@ -352,7 +369,7 @@ const moderation = [
           .sort((a, b) => (b.communicationDisabledUntilTimestamp ?? 0) - (a.communicationDisabledUntilTimestamp ?? 0));
 
         if (!members.length) {
-          return ctx.info('Aucune exclusion active', 'Aucun membre n’est actuellement exclu temporairement.');
+          return infoPanel(ctx, 'Aucune exclusion active', 'Aucun membre n’est actuellement exclu temporairement.');
         }
 
         const list = members
@@ -360,7 +377,7 @@ const moderation = [
           .map((member) => `<@${member.id}> - fin ${formatTimestamp(member.communicationDisabledUntilTimestamp, 'R')}`)
           .join('\n');
 
-        return ctx.info('Membres exclus temporairement', list, [
+        return infoPanel(ctx, 'Membres exclus temporairement', list, [
           { name: 'Total', value: `${members.length}` },
           { name: 'Affichés', value: `${Math.min(20, members.length)}` },
         ]);
@@ -401,7 +418,7 @@ const moderation = [
         duration,
       });
 
-      return ctx.ok('Membre exclu temporairement', null, [
+      return ctx.ok('Membre exclu temporairement', `${target.member.user.tag} ne peut plus écrire pendant ${formatDuration(duration)}. Cas #${entry.id}.`, [
         { name: 'Membre', value: `<@${target.id}>` },
         { name: 'Durée', value: formatDuration(duration) },
         { name: 'Fin', value: formatTimestamp(Date.now() + duration, 'R') },
@@ -419,14 +436,14 @@ const moderation = [
     botPerms: ['ModerateMembers'],
     async execute(ctx) {
       if (!ctx.args.length) {
-        return ctx.info('Retrait d’exclusion', `Retire l’exclusion temporaire d’un membre.\n\`${ctx.command.usage}\``);
+        return infoPanel(ctx, 'Retrait d’exclusion', `Retire l’exclusion temporaire d’un membre.\n\`${ctx.command.usage}\``);
       }
 
       const target = resolveTarget(ctx.message, ctx.args);
       if (!target.member) return ctx.fail('Membre introuvable', 'Mentionne un membre présent sur le serveur.');
 
       if (!target.member.isCommunicationDisabled()) {
-        return ctx.info('Aucune exclusion active', 'Ce membre n’est pas actuellement exclu temporairement.');
+        return infoPanel(ctx, 'Aucune exclusion active', 'Ce membre n’est pas actuellement exclu temporairement.');
       }
 
       const reason = target.reason || 'Aucune raison fournie';
@@ -446,7 +463,7 @@ const moderation = [
         reason,
       });
 
-      return ctx.ok('Exclusion retirée', null, [
+      return ctx.ok('Exclusion retirée', `<@${target.id}> peut de nouveau écrire. Cas #${entry.id}.`, [
         { name: 'Membre', value: `<@${target.id}>` },
         { name: 'Raison', value: cut(reason, 300) },
         { name: 'Sanction', value: `Cas #${entry.id}` },
@@ -464,7 +481,7 @@ const moderation = [
       const total = ctx.cfg.cases.entries.filter((entry) => entry.type === 'warn').length;
 
       if (!ctx.args.length) {
-        return ctx.info('Avertissements', `\`${ctx.prefix}warn <membre> [raison]\``, [
+        return infoPanel(ctx, 'Avertissements', `\`${ctx.prefix}warn <membre> [raison]\``, [
           { name: 'Sous-commandes', value: '`list <membre> [page]`, `remove <cas>`, `clear <membre>`' },
           { name: 'Total serveur', value: `${total}` },
           { name: 'Exemple', value: '`+warn @membre Langage irrespectueux`' },
@@ -477,7 +494,7 @@ const moderation = [
 
         const entries = warnEntries(ctx, target.id);
         if (!entries.length) {
-          return ctx.info('Aucun avertissement', `Aucun avertissement enregistré pour <@${target.id}>.`);
+          return infoPanel(ctx, 'Aucun avertissement', `Aucun avertissement enregistré pour <@${target.id}>.`);
         }
 
         const page = paginate(entries, pageFrom(ctx.args[1 + target.consumed]));
@@ -499,7 +516,7 @@ const moderation = [
         ctx.cfg.cases.entries = ctx.cfg.cases.entries.filter((item) => item.id !== id);
         db.save();
 
-        return ctx.ok('Avertissement retiré', null, [
+        return ctx.ok('Avertissement retiré', `Le cas #${id} a été supprimé de l’historique.`, [
           { name: 'Cas', value: `#${id}` },
           { name: 'Membre', value: entry.userId ? `<@${entry.userId}>` : 'Inconnu' },
           { name: 'Restants', value: `${warnEntries(ctx, entry.userId ?? '').length}` },
@@ -511,12 +528,12 @@ const moderation = [
         if (!target.id) return ctx.fail('Membre introuvable', 'Mentionne un membre ou fournis son identifiant.');
 
         const entries = warnEntries(ctx, target.id);
-        if (!entries.length) return ctx.info('Aucun avertissement', `Rien à effacer pour <@${target.id}>.`);
+        if (!entries.length)         return infoPanel(ctx, 'Aucun avertissement', `Rien à effacer pour <@${target.id}>.`);
 
         ctx.cfg.cases.entries = ctx.cfg.cases.entries.filter((entry) => !(entry.type === 'warn' && entry.userId === target.id));
         db.save();
 
-        return ctx.ok('Avertissements effacés', null, [
+        return ctx.ok('Avertissements effacés', `${entries.length} avertissement(s) retiré(s) pour <@${target.id}>.`, [
           { name: 'Membre', value: `<@${target.id}>` },
           { name: 'Effacés', value: `${entries.length}` },
         ]);
@@ -540,7 +557,7 @@ const moderation = [
 
       const entries = warnEntries(ctx, target.id);
 
-      return ctx.warn('Avertissement enregistré', null, [
+      return ctx.warn('Avertissement enregistré', `<@${target.id}> totalise maintenant ${entries.length} avertissement(s).`, [
         { name: 'Membre', value: `<@${target.id}>` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: cut(reason, 300) },
@@ -557,7 +574,7 @@ const moderation = [
     userPerms: ['ManageMessages'],
     async execute(ctx) {
       if (!ctx.args.length) {
-        return ctx.info('Avertissements d’un membre', `Consulte les avertissements avec pagination.\n\`${ctx.command.usage}\``, [
+        return infoPanel(ctx, 'Avertissements d’un membre', `Consulte les avertissements avec pagination.\n\`${ctx.command.usage}\``, [
           { name: 'Exemple', value: '`+warnings @membre 2`' },
           { name: 'Retirer', value: '`+warn remove <cas>`' },
         ]);
@@ -568,7 +585,7 @@ const moderation = [
 
       const entries = warnEntries(ctx, target.id);
       if (!entries.length) {
-        return ctx.info('Aucun avertissement', `Aucun avertissement enregistré pour <@${target.id}>.`);
+        return infoPanel(ctx, 'Aucun avertissement', `Aucun avertissement enregistré pour <@${target.id}>.`);
       }
 
       const page = paginate(entries, pageFrom(ctx.args[target.consumed]));
@@ -589,7 +606,7 @@ const moderation = [
     botPerms: ['ManageMessages'],
     async execute(ctx) {
       if (!ctx.args.length) {
-        return ctx.info('Nettoyage', `Supprime jusqu’à ${MAX_CLEAR} messages récents.\n\`${ctx.command.usage}\``, [
+        return infoPanel(ctx, 'Nettoyage', `Supprime jusqu’à ${MAX_CLEAR} messages récents.\n\`${ctx.command.usage}\``, [
           { name: 'Filtres', value: '`membre`, `bots`, `humains`, `liens`, `fichiers`, `embeds`' },
           { name: 'Simulation', value: '`--simuler` compte les messages sans les supprimer' },
         ]);
@@ -622,7 +639,7 @@ const moderation = [
       if (!messages.size) return ctx.fail('Aucun message', 'Aucun message ne correspond à ce filtre.');
 
       if (dryRun) {
-        return ctx.info('Simulation de nettoyage', `Aucun message n’a été supprimé.`, [
+        return infoPanel(ctx, 'Simulation de nettoyage', `Aucun message n’a été supprimé.`, [
           { name: 'Salon', value: `<#${ctx.channel.id}>` },
           { name: 'Filtre', value: filterKey },
           { name: 'Correspondants', value: `${messages.size} sur ${fetched.size} analysés` },
@@ -636,7 +653,7 @@ const moderation = [
         return ctx.fail('Suppression impossible', `Discord a refusé l’action.\n\`\`\`${deleted.error.message.slice(0, 300)}\`\`\``);
       }
 
-      return ctx.ok('Messages supprimés', null, [
+      return ctx.ok('Messages supprimés', `${deleted.size} message(s) retiré(s) de <#${ctx.channel.id}>.`, [
         { name: 'Salon', value: `<#${ctx.channel.id}>` },
         { name: 'Supprimés', value: `${deleted.size}` },
         { name: 'Filtre', value: filterKey === 'membre' ? `<@${mentionId}>` : filterKey },
@@ -746,7 +763,7 @@ const moderation = [
     async execute(ctx) {
       if (!ctx.args.length) {
         const current = ctx.channel.rateLimitPerUser ?? 0;
-        return ctx.info('Mode lent', `\`${ctx.command.usage}\``, [
+        return infoPanel(ctx, 'Mode lent', `\`${ctx.command.usage}\``, [
           { name: 'Salon', value: `<#${ctx.channel.id}>` },
           { name: 'Délai actuel', value: current ? formatDuration(current * 1000) : 'Désactivé' },
           { name: 'Exemples', value: '`+slowmode 10s`, `+slowmode 2m #salon`, `+slowmode off`' },
@@ -777,7 +794,7 @@ const moderation = [
         return ctx.fail('Configuration impossible', `Discord a refusé l’action.\n\`\`\`${error.message.slice(0, 300)}\`\`\``);
       }
 
-      return ctx.ok('Mode lent configuré', null, [
+      return ctx.ok('Mode lent configuré', seconds ? `Un délai de ${formatDuration(seconds * 1000)} s’applique dans <#${channel.id}>.` : `Le mode lent est désactivé dans <#${channel.id}>.`, [
         { name: 'Salon', value: `<#${channel.id}>` },
         { name: 'Délai', value: seconds ? formatDuration(seconds * 1000) : 'Désactivé' },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
@@ -838,7 +855,7 @@ const moderation = [
         .sort((a, b) => b.id - a.id);
 
       if (!entries.length) {
-        return ctx.info('Historique vide', userId ? `Aucune sanction pour <@${userId}>.` : 'Aucune sanction enregistrée pour ces filtres.');
+        return infoPanel(ctx, 'Historique vide', userId ? `Aucune sanction pour <@${userId}>.` : 'Aucune sanction enregistrée pour ces filtres.');
       }
 
       const counts = entries.reduce((accumulator, entry) => {
@@ -852,7 +869,7 @@ const moderation = [
 
       const page = paginate(entries, pageNumber);
 
-      return ctx.info('Historique des sanctions', page.items.map(shortCase).join('\n\n'), [
+      return infoPanel(ctx, 'Historique des sanctions', page.items.map(shortCase).join('\n\n'), [
         { name: 'Total', value: `${entries.length}` },
         { name: 'Page', value: `${page.page}/${page.totalPages}` },
         { name: 'Répartition', value: cut(summary, 300) },
@@ -879,7 +896,7 @@ const moderation = [
 
       if (!ctx.args.length) {
         const recent = cases.listCases(ctx.guild.id, { limit: 5 });
-        return ctx.info('Sanctions enregistrées', recent.length ? recent.map(shortCase).join('\n\n') : 'Aucune sanction enregistrée.', [
+        return infoPanel(ctx, 'Sanctions enregistrées', recent.length ? recent.map(shortCase).join('\n\n') : 'Aucune sanction enregistrée.', [
           { name: 'Total', value: `${total}` },
           { name: 'Commandes', value: '`+case <id>`, `+case delete <id>`, `+case reason <id> <texte>`, `+case search <texte>`, `+case user <membre>`' },
         ]);
@@ -896,7 +913,7 @@ const moderation = [
           ctx.cfg.cases.entries = ctx.cfg.cases.entries.filter((item) => item.id !== id);
           db.save();
 
-          return ctx.ok('Sanction supprimée', null, [
+          return ctx.ok('Sanction supprimée', `Le cas #${id} a été retiré de l’historique.`, [
             { name: 'Cas', value: `#${id}` },
             { name: 'Type', value: cases.labelFor(entry.type) },
             { name: 'Restantes', value: `${ctx.cfg.cases.entries.length}` },
@@ -916,7 +933,7 @@ const moderation = [
           entry.reason = text;
           db.save();
 
-          return ctx.ok('Raison modifiée', null, [
+          return ctx.ok('Raison modifiée', `Le cas #${id} garde la même sanction, seule la raison change.`, [
             { name: 'Cas', value: `#${id}` },
             { name: 'Ancienne raison', value: cut(previous, 300) },
             { name: 'Nouvelle raison', value: cut(text, 300) },
@@ -932,9 +949,9 @@ const moderation = [
             .slice(-10)
             .reverse();
 
-          if (!found.length) return ctx.info('Aucun résultat', `Aucune sanction ne contient « ${cut(query, 100)} ».`);
+          if (!found.length)         return infoPanel(ctx, 'Aucun résultat', `Aucune sanction ne contient « ${cut(query, 100)} ».`);
 
-          return ctx.info('Résultats de recherche', found.map(shortCase).join('\n\n'), [
+          return infoPanel(ctx, 'Résultats de recherche', found.map(shortCase).join('\n\n'), [
             { name: 'Recherche', value: cut(query, 100) },
             { name: 'Affichées', value: `${found.length}` },
             { name: 'Total', value: `${total}` },
@@ -949,9 +966,9 @@ const moderation = [
           .sort((a, b) => b.id - a.id)
           .slice(0, 10);
 
-        if (!entries.length) return ctx.info('Aucune sanction', `Aucune sanction pour <@${target.id}>.`);
+        if (!entries.length)         return infoPanel(ctx, 'Aucune sanction', `Aucune sanction pour <@${target.id}>.`);
 
-        return ctx.info(`Sanctions de ${target.user?.tag ?? target.id}`, entries.map(shortCase).join('\n\n'), [
+        return infoPanel(ctx, `Sanctions de ${target.user?.tag ?? target.id}`, entries.map(shortCase).join('\n\n'), [
           { name: 'Affichées', value: `${entries.length}` },
           { name: 'Détail', value: '`+case <id>`' },
         ]);
@@ -965,7 +982,12 @@ const moderation = [
       const entry = cases.findCase(ctx.guild.id, id);
       if (!entry) return ctx.fail('Sanction introuvable', `Aucune sanction portant le numéro ${id}.`);
 
-      return ctx.info(`Sanction #${entry.id}`, cases.describeCase(entry), caseFields(entry));
+      return infoPanel(
+        ctx,
+        `Sanction #${entry.id}`,
+        `${cases.labelFor(entry.type)} ${comp.note(formatTimestamp(entry.createdAt, 'R'))}`,
+        caseFields(entry),
+      );
     },
   },
   {
@@ -977,7 +999,7 @@ const moderation = [
     botPerms: ['ManageMessages'],
     async execute(ctx) {
       if (!ctx.args.length) {
-        return ctx.info('Nettoyage filtré', `Supprime des messages selon un filtre, avec aperçu obligatoire.\n\`${ctx.command.usage}\``, [
+        return infoPanel(ctx, 'Nettoyage filtré', `Supprime des messages selon un filtre, avec aperçu obligatoire.\n\`${ctx.command.usage}\``, [
           { name: 'Filtres', value: '`membre`, `humains`, `bots`, `liens`, `fichiers`, `embeds`, `tous`' },
           { name: 'Aperçu', value: 'Sans `confirmer`, la commande affiche seulement le nombre de messages concernés' },
           { name: 'Exemple', value: '`+purge 50 bots confirmer`' },
@@ -1012,7 +1034,7 @@ const moderation = [
       if (!messages.size) return ctx.fail('Aucun message', 'Aucun message ne correspond à ce filtre.');
 
       if (dryRun) {
-        return ctx.info('Aperçu du nettoyage', 'Aucun message n’a été supprimé.', [
+        return infoPanel(ctx, 'Aperçu du nettoyage', 'Aucun message n’a été supprimé.', [
           { name: 'Salon', value: `<#${ctx.channel.id}>` },
           { name: 'Filtre', value: filterKey === 'membre' ? `<@${mentionId}>` : filterKey },
           { name: 'Concernés', value: `${messages.size} sur ${fetched.size} analysés` },
@@ -1025,7 +1047,7 @@ const moderation = [
         return ctx.fail('Suppression impossible', `Discord a refusé l’action.\n\`\`\`${deleted.error.message.slice(0, 300)}\`\`\``);
       }
 
-      return ctx.ok('Salon nettoyé', null, [
+      return ctx.ok('Salon nettoyé', `${deleted.size} message(s) supprimé(s) dans <#${ctx.channel.id}>.`, [
         { name: 'Salon', value: `<#${ctx.channel.id}>` },
         { name: 'Filtre', value: filterKey === 'membre' ? `<@${mentionId}>` : filterKey },
         { name: 'Supprimés', value: `${deleted.size}` },

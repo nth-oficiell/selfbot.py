@@ -3,6 +3,9 @@
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const db = require('../core/database');
 const comp = require('../core/components');
+const logs = require('../core/logs');
+const ratings = require('../core/ratings');
+const { COLORS } = require('../core/constants');
 const { buildTranscript } = require('../utils/transcript');
 
 function sanitize(value) {
@@ -111,9 +114,24 @@ async function createTicket(guild, user, config) {
   };
 
   config.tickets.open[channel.id] = ticket;
+  config.tickets.lastActivity = config.tickets.lastActivity ?? {};
+  config.tickets.lastActivity[channel.id] = Date.now();
   db.save();
 
   await channel.send(comp.payload(buildTicketWelcome(ticket), { mentions: { users: [user.id] } })).catch(() => null);
+
+  await logs
+    .emit(guild, config, 'tickets', {
+      title: 'Ticket ouvert',
+      body: `<@${user.id}> a ouvert un ticket.`,
+      fields: [
+        { name: 'Ticket', value: `#${ticket.id}` },
+        { name: 'Salon', value: `<#${channel.id}>` },
+        { name: 'Membre', value: user.tag },
+      ],
+      color: COLORS.ticket,
+    })
+    .catch(() => null);
 
   return { channel, ticket };
 }
@@ -185,7 +203,25 @@ async function closeTicket({ channel, ticket, config, closedBy, reason }) {
     }
   }
 
+  await logs
+    .emit(channel.guild, config, 'tickets', {
+      title: 'Ticket fermé',
+      fields: [
+        { name: 'Ticket', value: `#${ticket.id}` },
+        { name: 'Membre', value: `<@${ticket.userId}>` },
+        { name: 'Fermé par', value: closedBy ? `<@${closedBy.id}>` : 'Automatique' },
+        { name: 'Raison', value: reason || 'Aucune raison fournie' },
+      ],
+      color: COLORS.muted,
+    })
+    .catch(() => null);
+
+  const guildId = channel.guild.id;
+  const client = channel.client;
   await channel.delete(`Ticket fermé par ${closedBy?.tag ?? 'système'} - ${reason || 'aucune raison'}`).catch(() => null);
+
+  // Le membre reçoit la demande de note en message privé.
+  await ratings.request(client, guildId, ticket).catch(() => null);
 
   return transcript;
 }

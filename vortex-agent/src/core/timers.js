@@ -3,6 +3,7 @@
 const db = require('./database');
 const comp = require('./components');
 const giveaways = require('./giveaways');
+const reminders = require('./reminders');
 
 let interval = null;
 
@@ -49,6 +50,12 @@ async function tick(client) {
     await runSchedules(client);
   } catch (error) {
     console.error('[MINUTEUR] Erreur planification :', error.message);
+  }
+
+  try {
+    await reminders.run(client);
+  } catch (error) {
+    console.error('[MINUTEUR] Erreur rappels :', error.message);
   }
 }
 

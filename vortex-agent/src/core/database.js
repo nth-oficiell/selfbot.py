@@ -11,6 +11,10 @@ function defaultGuildConfig() {
     logs: {
       channelId: null,
       securityChannelId: null,
+      categoryId: null,
+      // Un salon par type d'événement (voir LOG_TYPES).
+      channels: {},
+      disabled: [],
     },
     security: {
       antiraid: { enabled: false, threshold: 10, windowSeconds: 20 },
@@ -18,6 +22,15 @@ function defaultGuildConfig() {
       antilink: { enabled: false, action: 'delete', whitelist: [] },
       antiinvite: { enabled: false, action: 'delete', whitelist: [] },
       automod: { enabled: false, rules: [] },
+      // Filtres de mots personnalisés, gérés par +filter.
+      words: {
+        enabled: false,
+        action: 'timeout',
+        timeoutSeconds: 600,
+        entries: [],
+        exemptRoles: [],
+        exemptChannels: [],
+      },
       raidmode: { enabled: false, kick: true },
       honeypot: { enabled: false, channelId: null, action: 'timeout', durationSeconds: 3600 },
     },
@@ -33,6 +46,10 @@ function defaultGuildConfig() {
       panelMessageId: null,
       counter: 0,
       open: {},
+      // Dernière activité par salon de ticket, pour les rappels.
+      lastActivity: {},
+      reminders: { enabled: true, hours: 12 },
+      ratings: { enabled: true, counter: 0, entries: [], pending: {} },
     },
     cases: {
       counter: 0,

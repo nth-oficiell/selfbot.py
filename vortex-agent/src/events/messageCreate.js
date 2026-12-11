@@ -5,6 +5,8 @@ const db = require('../core/database');
 const { PREFIX } = require('../core/constants');
 const { missingPermissions } = require('../core/guards');
 const filters = require('../security/filters');
+const automod = require('../core/automod');
+const logs = require('../core/logs');
 const presence = require('./presenceUpdate');
 
 const statusChecks = new Map();
@@ -80,8 +82,21 @@ module.exports = {
 
     const config = db.getGuild(message.guild.id);
 
+    // Une réponse dans un ticket remet le compteur de rappel à zéro.
+    if (config.tickets.open[message.channel.id]) {
+      const ticketNow = Date.now();
+      config.tickets.lastActivity = config.tickets.lastActivity ?? {};
+      if (ticketNow - (config.tickets.lastActivity[message.channel.id] ?? 0) > 60_000) {
+        config.tickets.lastActivity[message.channel.id] = ticketNow;
+        db.save();
+      }
+    }
+
     const filtered = await filters.handleMessage({ message, member, config }).catch(() => false);
     if (filtered) return;
+
+    const wordBlocked = await automod.handleMessage({ message, member, config }).catch(() => false);
+    if (wordBlocked) return;
 
     await refreshStatusRoles(member, config);
 
@@ -129,6 +144,20 @@ module.exports = {
 
     try {
       await command.execute(context);
+
+      if (!command.silent) {
+        logs
+          .emit(message.guild, config, 'commands', {
+            title: 'Commande utilisée',
+            body: `\`${PREFIX}${command.name}\``,
+            fields: [
+              { name: 'Membre', value: `<@${message.author.id}> (${message.author.tag})` },
+              { name: 'Salon', value: `<#${message.channel.id}>` },
+              { name: 'Arguments', value: rawArgs ? `\`${rawArgs.slice(0, 300).replace(/`/g, '’')}\`` : 'Aucun' },
+            ],
+          })
+          .catch(() => null);
+      }
     } catch (error) {
       console.error(`[COMMANDE] ${command.name} :`, error);
       await message
