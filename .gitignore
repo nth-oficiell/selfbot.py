@@ -1,3 +1,7 @@
 
 vortex-site/screenshots/
 vortex-site/.secret-token
+
+# Installation locale et dépendances
+.runtime/
+node_modules/
