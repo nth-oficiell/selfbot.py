@@ -198,6 +198,10 @@ module.exports = {
   success,
   failure,
   warning,
+  // Alias courts utilisés par les interactions.
+  ok: success,
+  fail: failure,
+  warn: warning,
   info,
   secure,
   payload,
