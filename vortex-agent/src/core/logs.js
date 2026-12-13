@@ -40,6 +40,7 @@ async function emit(guild, config, type, { title, body, fields = [], footer, col
     rows,
     footer: footer ?? `Journal ${meta.label}`,
     color: color ?? COLORS.base,
+    humor: false,
   });
 
   return channel.send(comp.payload(container)).then(() => true).catch(() => false);
@@ -125,6 +126,7 @@ function buildOverview(guild, config) {
     ],
     footer: '+logs setup pour créer tous les salons',
     color: COLORS.base,
+    humor: false,
   });
 }
 
@@ -146,6 +148,7 @@ function buildTypePanel(guild, config, typeId) {
     rows: [comp.channelSelect(`logs:set:${typeId}`, 'Choisir le salon de ce journal')],
     footer: 'Sélectionne un salon dans le menu',
     color: COLORS.base,
+    humor: false,
   });
 }
 

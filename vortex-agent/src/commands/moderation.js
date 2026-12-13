@@ -108,6 +108,7 @@ async function notifyUser(ctx, userId, { title, body, fields = [] }) {
     fields,
     footer: ctx.guild.name,
     color: COLORS.primary,
+    humor: false,
   });
 
   const sent = await user.send(comp.payload(container)).catch(() => null);

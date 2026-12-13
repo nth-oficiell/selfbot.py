@@ -11,7 +11,7 @@ const db = require('../core/database');
 const comp = require('../core/components');
 const { isOwner } = require('../core/owners');
 const cases = require('../core/cases');
-const { INVITE_PATTERN, LINK_PATTERN } = require('../core/constants');
+const { COLORS, INVITE_PATTERN, LINK_PATTERN, PREFIX } = require('../core/constants');
 const { cut } = require('../core/helpers');
 
 const spamTracker = new Map();
@@ -37,7 +37,22 @@ async function resolveLogChannel(guild, config, channelId = config.logs.channelI
 async function logSecurity(guild, config, title, body, fields = []) {
   const channel = await resolveLogChannel(guild, config, config.logs.securityChannelId ?? config.logs.channelId);
   if (!channel) return;
-  await channel.send(comp.payload(comp.secure(title, body, fields))).catch(() => null);
+  // Un journal reste sobre : pas de phrase d’humour.
+  const container = comp.panel({
+    eyebrow: 'Sécurité',
+    title,
+    body,
+    fields,
+    footer: 'Protection automatique',
+    color: COLORS.security,
+    humor: false,
+  });
+  await channel.send(comp.payload(container)).catch(() => null);
+}
+
+// La ponctuation collée après un lien ne doit pas bloquer un site autorisé.
+function trimLink(link) {
+  return String(link).replace(/[.,;:!?»«"'’”)\]}]+$/u, '');
 }
 
 function hostOf(link) {
@@ -130,6 +145,8 @@ async function handleMessage({ message, member, config }) {
   }
 
   if (isStaff(member)) return false;
+  // Une commande est lue par le bot, pas par les filtres de chat.
+  if (message.content.startsWith(PREFIX)) return false;
 
   if (security.antispam.enabled) {
     const key = `${message.guild.id}:${message.author.id}`;
@@ -162,7 +179,7 @@ async function handleMessage({ message, member, config }) {
   }
 
   if (security.antilink.enabled) {
-    const links = message.content.match(LINK_PATTERN) ?? [];
+    const links = (message.content.match(LINK_PATTERN) ?? []).map(trimLink).filter(Boolean);
     const blocked = links.filter((link) => !isLinkWhitelisted(link, security.antilink.whitelist));
 
     if (blocked.length) {

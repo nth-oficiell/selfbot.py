@@ -16,7 +16,7 @@ const {
 } = require('discord.js');
 
 const { COLORS, ICONS } = require('./constants');
-const { quip } = require('./humor');
+const { quip, enabled: humorEnabled } = require('./humor');
 
 const COMPONENTS_V2 = MessageFlags.IsComponentsV2;
 const BRAND = 'VORTEX AGENT';
@@ -95,7 +95,7 @@ function panel({
   const foot = cleanFooter(footer);
   container.addSeparatorComponents(separator());
   container.addTextDisplayComponents(display(note(foot ? `${BRAND} ${ICONS.dot} ${foot}` : BRAND)));
-  if (humor) container.addTextDisplayComponents(display(note(quip())));
+  if (humor && humorEnabled()) container.addTextDisplayComponents(display(note(quip())));
 
   // Les composants File restent en dernière position du conteneur.
   for (const file of files) {

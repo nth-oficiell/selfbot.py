@@ -1,56 +1,68 @@
 'use strict';
 
+const db = require('./database');
+
 // Petites phrases d'humour noir, affichées en tout petit dans chaque panneau.
-// Ton sec, jamais insultant, jamais dirigé contre un membre.
+// Ton sec et moqueur, jamais dirigé contre un groupe de personnes.
 const LINES = [
-  'La vie est une maladie mortelle. Ici, on ajoute juste des logs.',
-  'Personne n’a jamais survécu à un serveur Discord. Statistiquement.',
-  'Chaque message supprimé est un petit deuil administratif.',
-  'Le néant ne lit pas les tickets, mais il garde une trace.',
-  'Ton rôle te survivra. Contrairement à toi.',
-  'On garde les logs. La mémoire, c’est plus cher.',
-  'Ce serveur est éternel. Toi, on vérifiera.',
-  'Un ban, c’est juste un départ avec de la documentation.',
-  'Le mode lent ralentit tout, sauf la fin.',
-  'Les permissions protègent de tout, sauf de l’inévitable.',
-  'Chaque ticket fermé est une petite fin du monde.',
-  'Le staff répond vite, pour oublier le reste.',
-  'Les rappels arrivent toujours. Comme la facture finale.',
+  'Tu lis encore. C’est courageux pour quelqu’un qui n’a rien à faire.',
+  'Ton ticket a été fermé. Ta solitude, non.',
+  'Bravo, tu as cliqué. Ta journée est un succès.',
+  'Ce message ne changera rien. Comme les précédents.',
+  'Le staff a lu ton message. Il a survécu.',
+  'Ton rôle ne te donne aucun talent. Juste des permissions.',
+  'La modération t’écoute. En diagonale.',
+  'Personne ne t’a demandé de revenir. Mais bon.',
+  'Un jour tes messages seront supprimés. Personne ne verra la différence.',
+  'Le néant ne répond pas. Comme le support, parfois.',
+  'Ton activité ici restera confidentielle. Personne ne s’y intéresse.',
+  'Le serveur va bien. Toi, on ne sait pas.',
+  'Personne ne relira ce panneau. Toi non plus, sans doute.',
+  'Le temps que tu passes ici est pris sur quelque chose d’important. Ou pas.',
+  'Les logs gardent tout. Toi, tu oublieras.',
+  'Un ban n’est qu’un au revoir plus rapide.',
+  'Ton avertissement est là pour toujours. Lui au moins.',
+  'La file d’attente avance. Toi, moins.',
+  'C’est écrit en petit pour que tu ne puisses pas le nier.',
+  'Bienvenue. Le compte à rebours ne s’affiche pas, mais il tourne.',
+  'Ta note a été enregistrée. Ton avis, lui, non.',
+  'Le serveur s’en remettra. C’est le principe.',
+  'On ne peut pas bannir la tristesse. On a essayé.',
+  'Ton pseudo a changé. Le problème, non.',
+  'Chaque tick de ce serveur te rapproche de la fin. Bonne journée.',
+  'Le vide a aussi un salon. Personne n’y écrit.',
+  'Tu peux partir. Personne ne remarquera tout de suite.',
+  'Tu tiens à tes rôles. Eux, pas.',
+  'Le staff est bénévole. Ses regrets aussi.',
+  'Un jour ce serveur sera supprimé. Ce message partira avec.',
+  'Tes données sont en sécurité. Ton âme, on verra.',
   'Les statistiques sont immortelles. Les membres, moins.',
-  'Chaque départ rapproche le serveur du silence.',
-  'Un jour ce salon sera archivé. Comme nous tous.',
+  'Personne n’a demandé ton avis. Tu l’as donné quand même.',
+  'Le mode lent protège le serveur. Pas toi.',
+  'Ton message a été lu. C’est déjà beaucoup.',
+  'On a survécu à pire. On te remercie quand même.',
+  'La vie n’a pas de mode lent.',
+  'Le support a des horaires. La mort, pas.',
+  'Tu as lu tout ça ? Bravo. Ça ne t’a rien apporté.',
+  'Bonne chance. Tu en auras besoin, statistiquement.',
+  'Ton absence nous manquera. Surtout le silence.',
+  'Ce panneau est le point culminant de ta journée. Désolé.',
+  'Tout finit par un ban ou une démission. Parfois les deux.',
+  'Ton message est enregistré quelque part. Pour rien.',
   'Le serveur a des sauvegardes. Toi, non.',
-  'Les sanctions sont temporaires. Le souvenir, moins.',
-  'Chaque minute ici est une minute de moins ailleurs.',
-  'Personne ne lit les logs. Sauf l’avenir.',
-  'L’humour noir est le seul qui tienne la distance.',
-  'Ici, même les robots ont des regrets.',
-  'On a tout prévu, sauf l’inévitable. Et encore.',
-  'Ton pseudo changera. Ton destin, moins.',
-  'Le silence est la seule réponse vraiment honnête.',
   'Les étoiles brillent. Le reste s’éteint.',
-  'Un serveur propre est un serveur où tout le monde est parti.',
-  'La modération, c’est choisir qui souffre en silence.',
-  'Ton activité ici ne compte pas dans ta durée de vie.',
-  'Bienvenue. Le compte à rebours a déjà commencé.',
-  'Les fichiers joints partent avec toi. Un jour.',
-  'Ce panneau est plus solide que tes projets.',
-  'Les impôts aussi attendent une réponse.',
-  'Le support est humain. Enfin, presque.',
-  'Chaque avertissement est un souvenir qu’on garde pour toi.',
-  'Le vide a aussi un salon vocal. Il est complet.',
-  'Discord a survécu à pire. Toi, probablement.',
-  'Une note sur cinq pour l’éternité.',
-  'Le temps perdu ici ne revient pas. Les logs, si.',
-  'Ton compte sera supprimé un jour. Pas par nous.',
-  'On n’a pas prévu de sauvegarde de ton âme.',
-  'La file d’attente du support ressemble à la vie : longue.',
-  'Tout finit par être supprimé. Sauf ce message.',
-  'Le serveur mourra un jour. Tes logs seront là.',
-  'Aucun ticket ne survit à sa clôture. Aucun.',
+  'Chaque connexion est un petit pas vers la sortie.',
+  'Le vide ne fait pas de ticket. Il attend.',
+  'Ton sérieux ici impressionne. Personne ne le verra.',
+  'Le bot travaille. Toi, tu regardes.',
+  'La mort est gratuite. Le premium, non.',
 ];
 
 let last = -1;
+
+function enabled() {
+  return db.getSettings().humor !== false;
+}
 
 function quip() {
   if (LINES.length === 1) return LINES[0];
@@ -62,4 +74,4 @@ function quip() {
   return LINES[index];
 }
 
-module.exports = { quip, LINES };
+module.exports = { quip, enabled, LINES };

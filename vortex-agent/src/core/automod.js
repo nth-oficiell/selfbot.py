@@ -6,10 +6,12 @@ const db = require('./database');
 const cases = require('./cases');
 const logs = require('./logs');
 const { isOwner } = require('./owners');
-const { COLORS } = require('./constants');
+const { COLORS, PREFIX } = require('./constants');
 const { cut } = require('./helpers');
 
 const LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '€': 'e' };
+const LINK_PATTERN = /https?:\/\/[^\s<>]+|www\.[^\s<>]+/gi;
+const MENTION_PATTERN = /<[@#!&:][^>]*>/g;
 
 function normalize(value) {
   return String(value ?? '')
@@ -33,16 +35,29 @@ function isExempt(member, config, message) {
   return roles.length > 0 && member.roles.cache.some((role) => roles.includes(role.id));
 }
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Les liens et les mentions ne comptent pas : un site ou un pseudo ne doit
+// pas déclencher le filtre.
+function readable(content) {
+  return normalize(String(content ?? '')
+    .replace(LINK_PATTERN, ' ')
+    .replace(MENTION_PATTERN, ' '));
+}
+
 function findMatch(content, entries = []) {
-  const text = normalize(content);
+  const text = readable(content);
   if (!text) return null;
 
   for (const entry of entries) {
     const word = normalize(entry.word ?? entry);
     if (!word) continue;
-    if (text.split(' ').includes(word) || text.includes(` ${word} `) || text === word) {
-      return entry;
-    }
+
+    // Mot entier seulement : « con » ne doit pas sortir de « connexion ».
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(word)}(?![\\p{L}\\p{N}])`, 'u');
+    if (pattern.test(text)) return entry;
   }
 
   return null;
@@ -76,6 +91,8 @@ async function handleMessage({ message, member, config }) {
   const words = config.security?.words;
   if (!words?.enabled || !(words.entries ?? []).length) return false;
   if (!message.guild || message.author?.bot) return false;
+  // Une commande n’est pas un message de membre : pas de faux positif.
+  if (message.content.startsWith(PREFIX)) return false;
   if (isExempt(member, config, message)) return false;
 
   const match = findMatch(message.content, words.entries);

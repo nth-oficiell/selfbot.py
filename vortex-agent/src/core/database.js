@@ -90,7 +90,7 @@ function defaultGuildConfig() {
   };
 }
 
-let state = { guilds: {} };
+let state = { settings: { humor: true }, guilds: {} };
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -122,6 +122,9 @@ function load() {
   for (const config of Object.values(state.guilds)) {
     applyDefaults(config, defaultGuildConfig());
   }
+
+  if (!isPlainObject(state.settings)) state.settings = { humor: true };
+  if (typeof state.settings.humor !== 'boolean') state.settings.humor = true;
 }
 
 function save() {
@@ -144,6 +147,10 @@ function getGuild(guildId) {
   return applyDefaults(state.guilds[guildId], defaultGuildConfig());
 }
 
+function getSettings() {
+  return state.settings;
+}
+
 function getSnapshot() {
   return JSON.parse(JSON.stringify(state));
 }
@@ -152,6 +159,7 @@ load();
 
 module.exports = {
   getGuild,
+  getSettings,
   save,
   reload: load,
   getSnapshot,
