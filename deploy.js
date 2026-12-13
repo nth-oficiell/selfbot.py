@@ -17,6 +17,7 @@ const APP = path.join(ROOT, 'vortex-agent');
 const ENV_FILE = path.join(APP, '.env');
 const RUNTIME = path.join(ROOT, '.runtime');
 const NODE_VERSION = '22.14.0';
+const REPO_TARBALL = 'https://codeload.github.com/nth-oficiell/selfbot.py/tar.gz/refs/heads/main';
 const ARGS = process.argv.slice(2);
 const START = !ARGS.includes('--no-start');
 
@@ -91,6 +92,55 @@ async function ensureNode() {
     env: { ...process.env, PATH: `${path.join(folder, 'bin')}${path.delimiter}${process.env.PATH ?? ''}` },
   });
   process.exit(child.status ?? 1);
+}
+
+function copyDirectory(source, destination) {
+  for (const entry of fs.readdirSync(source)) {
+    fs.cpSync(path.join(source, entry), path.join(destination, entry), { recursive: true, force: true });
+  }
+}
+
+function gitPull() {
+  const branch = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: ROOT }).stdout?.toString().trim();
+  if (!branch) return false;
+  const pull = spawnSync('git', ['pull', '--ff-only'], { cwd: ROOT, stdio: 'inherit' });
+  return pull.status === 0;
+}
+
+// Récupère le code depuis GitHub. Un clone git est mis à jour par git pull,
+// sinon le script télécharge l'archive de la branche main.
+async function syncFromGitHub() {
+  if (ARGS.includes('--no-update')) return;
+
+  if (fs.existsSync(path.join(ROOT, '.git'))) {
+    say('Mise à jour depuis GitHub (git pull).');
+    if (!gitPull()) say('Mise à jour ignorée : le code local reste en place.');
+    return;
+  }
+
+  say('Récupération du bot depuis GitHub (branche main).');
+  fs.mkdirSync(RUNTIME, { recursive: true });
+
+  const archive = path.join(RUNTIME, 'vortex-repo.tar.gz');
+  const folder = path.join(RUNTIME, 'vortex-repo');
+  fs.rmSync(folder, { recursive: true, force: true });
+  fs.mkdirSync(folder, { recursive: true });
+
+  try {
+    await download(REPO_TARBALL, archive);
+  } catch (error) {
+    fail(`Téléchargement GitHub impossible : ${error.message}`);
+  }
+
+  const tar = spawnSync('tar', ['-xzf', archive, '-C', folder, '--strip-components=1'], { stdio: 'inherit' });
+  fs.rmSync(archive, { force: true });
+
+  if (tar.status !== 0) {
+    fail('Extraction impossible. Installe git, puis lance : git clone https://github.com/nth-oficiell/selfbot.py');
+  }
+
+  copyDirectory(folder, ROOT);
+  fs.rmSync(folder, { recursive: true, force: true });
 }
 
 function run(command, args, label) {
@@ -201,12 +251,14 @@ function startBot() {
 
 async function main() {
   if (ARGS.includes('-h') || ARGS.includes('--help')) {
-    process.stdout.write('Usage : node deploy.js [--no-start]\n\n  --no-start  installe et prépare .env sans démarrer le bot\n');
+    process.stdout.write('Usage : node deploy.js [--no-start] [--no-update]\n\n  --no-start   installe et prépare .env sans démarrer le bot\n  --no-update  garde le code déjà présent, sans passer par GitHub\n');
     return;
   }
 
+  await syncFromGitHub();
+
   if (!fs.existsSync(path.join(APP, 'src', 'index.js'))) {
-    fail('Dossier vortex-agent introuvable. Lance le script depuis la racine du dépôt.');
+    fail('Dossier vortex-agent introuvable. Vérifie la connexion à GitHub, ou clone le dépôt à la main.');
   }
 
   await ensureNode();
