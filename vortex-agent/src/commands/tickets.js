@@ -6,6 +6,7 @@ const tickets = require('../core/tickets');
 const ratings = require('../core/ratings');
 const db = require('../core/database');
 const { resolveChannel, cut } = require('../core/helpers');
+const { isOwner } = require('../core/owners');
 const { COLORS } = require('../core/constants');
 
 const TICKET_HELP = [
@@ -20,6 +21,7 @@ const TICKET_HELP = [
 ].join('\n');
 
 function isManager(member) {
+  if (isOwner(member)) return true;
   return Boolean(member?.permissions?.has('ManageChannels') || member?.permissions?.has('Administrator'));
 }
 
