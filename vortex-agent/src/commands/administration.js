@@ -205,12 +205,12 @@ async function verifySetup(ctx) {
   push('Journal de sécurité accessible en écriture', Boolean(securityLogs?.isSendable?.()), 'Donner au bot le droit d’écrire dans le salon vortex-securite.');
 
   const category = config.tickets.categoryId ? ctx.guild.channels.cache.get(config.tickets.categoryId) : null;
-  push('Catégorie des tickets présente', Boolean(category), 'Lancer `+setup` ou définir `+config set tickets.categorie #catégorie`.');
+  push('Catégorie des tickets présente', Boolean(category), 'Lancer `+ticket categorie` ou définir `+config set tickets.categorie #catégorie`.');
 
   const panelChannel = config.tickets.panelChannelId
     ? ctx.guild.channels.cache.get(config.tickets.panelChannelId)
     : null;
-  push('Salon du panneau de tickets', Boolean(panelChannel), 'Lancer `+setup` ou `+ticketpanel #salon`.');
+  push('Salon du panneau de tickets', Boolean(panelChannel), 'Lancer `+ticket salon #salon`.');
 
   let panelPresent = false;
   if (panelChannel && config.tickets.panelMessageId) {

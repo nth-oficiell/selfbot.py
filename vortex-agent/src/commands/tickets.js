@@ -1,5 +1,6 @@
 'use strict';
 
+const { ChannelType } = require('discord.js');
 const comp = require('../core/components');
 const tickets = require('../core/tickets');
 const ratings = require('../core/ratings');
@@ -9,6 +10,9 @@ const { COLORS } = require('../core/constants');
 
 const TICKET_HELP = [
   '`+ticket` · ouvre un ticket',
+  '`+ticket categorie [#catégorie]` · catégorie des salons de ticket (staff)',
+  '`+ticket salon [#salon]` · publie le panneau de tickets (staff)',
+  '`+ticket logs [#salon]` · journal des tickets (staff)',
   '`+ticket list` · tickets ouverts (staff)',
   '`+ticket stats` · activité et notes du support',
   '`+ticket info` · détail du ticket courant',
@@ -75,6 +79,140 @@ function collectMembers(ctx) {
   return [...members.values()];
 }
 
+function findCategory(ctx, token) {
+  const raw = String(token ?? '').trim();
+  const id = raw.replace(/[<#>]/g, '');
+  const name = raw.replace(/^#/, '').toLowerCase();
+
+  return (
+    [...ctx.guild.channels.cache.values()].find(
+      (channel) =>
+        channel.type === ChannelType.GuildCategory &&
+        (channel.id === id || channel.name.toLowerCase() === name),
+    ) ?? null
+  );
+}
+
+// +ticket categorie : sans argument, crée la catégorie si elle manque.
+async function configureCategory(ctx) {
+  const config = ctx.cfg;
+  const token = ctx.args[1];
+
+  if (token) {
+    const category = findCategory(ctx, token);
+    if (!category) {
+      return ctx.fail('Catégorie introuvable', 'Mentionne une catégorie existante.\n`+ticket categorie #TICKETS`');
+    }
+
+    config.tickets.categoryId = category.id;
+    db.save();
+    return ctx.ok('Catégorie des tickets définie', `Les nouveaux tickets iront dans **${category.name}**.`, [
+      { name: 'Catégorie', value: `<#${category.id}>` },
+    ]);
+  }
+
+  const current = config.tickets.categoryId ? ctx.guild.channels.cache.get(config.tickets.categoryId) : null;
+  if (current) {
+    return ctx.info('Catégorie déjà définie', `Les tickets sont créés dans **${current.name}**.`, [
+      { name: 'Catégorie', value: `<#${current.id}>` },
+      { name: 'Pour changer', value: '`+ticket categorie #autre-categorie`' },
+    ]);
+  }
+
+  let category;
+  try {
+    category = await ctx.guild.channels.create({
+      name: 'TICKETS',
+      type: ChannelType.GuildCategory,
+      reason: `Configuration des tickets par ${ctx.author.tag}`,
+    });
+  } catch (error) {
+    return ctx.fail('Création impossible', `Discord a refusé la catégorie.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+  }
+
+  config.tickets.categoryId = category.id;
+  db.save();
+  return ctx.ok('Catégorie des tickets créée', `Les nouveaux tickets iront dans **${category.name}**.`, [
+    { name: 'Catégorie', value: `<#${category.id}>` },
+    { name: 'Étape suivante', value: '`+ticket salon #salon` pour publier le panneau' },
+  ]);
+}
+
+// +ticket salon : publie le panneau dans le salon indiqué, sinon le salon courant.
+async function configurePanelChannel(ctx) {
+  const config = ctx.cfg;
+  let target = ctx.channel;
+
+  if (ctx.args[1]) {
+    target = resolveChannel(ctx.message, ctx.args[1]);
+    if (!target?.isSendable?.()) {
+      return ctx.fail('Salon introuvable', 'Mentionne un salon textuel où je peux écrire.\n`+ticket salon #support`');
+    }
+  }
+
+  if (config.tickets.panelChannelId === target.id && config.tickets.panelMessageId) {
+    return ctx.info('Panneau déjà en place', `Le panneau est dans <#${target.id}>.`, [
+      { name: 'Pour le refaire', value: '`+ticketpanel update`' },
+    ]);
+  }
+
+  let message;
+  try {
+    message = await target.send(
+      comp.payload(buildPanelContainer({ title: config.tickets.panelTitle || 'Support', description: config.tickets.panelDescription })),
+    );
+  } catch (error) {
+    return ctx.fail('Envoi impossible', `Discord a refusé l’envoi du panneau.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+  }
+
+  config.tickets.panelChannelId = target.id;
+  config.tickets.panelMessageId = message.id;
+  db.save();
+
+  return ctx.ok('Panneau de tickets publié', null, [
+    { name: 'Salon', value: `<#${target.id}>` },
+    { name: 'Ouvrir', value: 'Le bouton **Ouvrir un ticket** est actif.' },
+  ]);
+}
+
+// +ticket logs : sans argument, crée le salon de journal.
+async function configureLogChannel(ctx) {
+  const config = ctx.cfg;
+  let channel = null;
+
+  if (ctx.args[1]) {
+    channel = resolveChannel(ctx.message, ctx.args[1]);
+    if (!channel?.isSendable?.()) {
+      return ctx.fail('Salon introuvable', 'Mentionne un salon textuel où je peux écrire.\n`+ticket logs #vortex-tickets`');
+    }
+  } else if (config.tickets.logChannelId) {
+    const current = ctx.guild.channels.cache.get(config.tickets.logChannelId);
+    if (current) {
+      return ctx.info('Journal déjà défini', `Les transcriptions vont dans <#${current.id}>.`, [
+        { name: 'Pour changer', value: '`+ticket logs #autre-salon`' },
+      ]);
+    }
+  }
+
+  if (!channel) {
+    try {
+      channel = await ctx.guild.channels.create({
+        name: 'vortex-tickets',
+        type: ChannelType.GuildText,
+        topic: 'Transcriptions et fermetures de tickets',
+        reason: `Configuration des tickets par ${ctx.author.tag}`,
+      });
+    } catch (error) {
+      return ctx.fail('Création impossible', `Discord a refusé le salon.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+    }
+  }
+
+  config.tickets.logChannelId = channel.id;
+  db.save();
+
+  return ctx.ok('Journal des tickets configuré', `Transcriptions et fermetures iront dans <#${channel.id}>.`);
+}
+
 function sanitizeChannelName(input) {
   return String(input || '')
     .toLowerCase()
@@ -108,7 +246,7 @@ async function openTicket(ctx) {
   }
 
   if (!config.tickets.categoryId) {
-    return ctx.fail('Configuration manquante', 'Aucune catégorie de tickets définie. Lance `+setup` ou `+ticketpanel`.');
+    return ctx.fail('Configuration manquante', 'Aucune catégorie de tickets définie. Lance `+ticket categorie`.');
   }
 
   try {
@@ -129,10 +267,31 @@ const commands = [
     name: 'ticket',
     category: 'tickets',
     description: 'Ouvrir un ticket de support et suivre les tickets ouverts',
-    usage: '+ticket [open|list|stats|info|rename <nom>]',
+    usage: '+ticket [categorie [#catégorie]|salon [#salon]|logs [#salon]|list|stats|info|rename <nom>]',
     async execute(ctx) {
       const sub = (ctx.args[0] || '').toLowerCase();
       const config = ctx.cfg;
+
+      if (['categorie', 'catégorie', 'category', 'cat'].includes(sub)) {
+        if (!isManager(ctx.member)) {
+          return ctx.fail('Permission refusée', 'Seul le staff peut configurer la catégorie des tickets.');
+        }
+        return configureCategory(ctx);
+      }
+
+      if (['salon', 'panneau', 'panel', 'channel'].includes(sub)) {
+        if (!isManager(ctx.member)) {
+          return ctx.fail('Permission refusée', 'Seul le staff peut publier le panneau de tickets.');
+        }
+        return configurePanelChannel(ctx);
+      }
+
+      if (['logs', 'journal', 'transcriptions'].includes(sub)) {
+        if (!isManager(ctx.member)) {
+          return ctx.fail('Permission refusée', 'Seul le staff peut configurer le journal des tickets.');
+        }
+        return configureLogChannel(ctx);
+      }
 
       if (!sub || sub === 'open' || sub === 'ouvrir') {
         return openTicket(ctx);

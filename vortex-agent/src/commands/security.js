@@ -857,7 +857,7 @@ const security = [
       add('Journal de sécurité accessible', Boolean(securityLogChannel?.isSendable?.()), 'Vérifie que le salon vortex-securite existe et que je peux y écrire.');
 
       const ticketCategory = config.tickets.categoryId ? ctx.guild.channels.cache.get(config.tickets.categoryId) : null;
-      add('Catégorie de tickets prête', Boolean(ticketCategory), 'Lance `+setup` ou `+ticketpanel` pour configurer les tickets.');
+      add('Catégorie de tickets prête', Boolean(ticketCategory), 'Lance `+ticket categorie` pour configurer les tickets.');
 
       add('Anti-raid actif', config.security.antiraid.enabled, 'Active-le avec `+antiraid on`.');
       add('Anti-spam actif', config.security.antispam.enabled, 'Active-le avec `+antispam on`.');
