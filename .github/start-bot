@@ -45,3 +45,4 @@ Relance 2026-12-14 16:05 UTC - +ai prompt (voir/changer/reset), cache de 10 min,
 Relance 2026-12-14 16:35 UTC - +ai en texte simple, prompt insolent, +ai test des cles
 Relance 2026-12-14 17:05 UTC - Gemini passe a gemini-3.8-flash (2.5 retire le 1er decembre 2026)
 Relance 2026-12-14 18:45 UTC - bot complet restaure sur main, LIA avec memoire et nouveaux serveurs IA
+Relance 2026-12-14 18:58 UTC - LIA : cle locale isolee, Pollinations sans cle, memoire par serveur

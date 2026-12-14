@@ -100,6 +100,8 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY || vars.XAI_API_KEY }}
           GROK_API_KEY: ${{ secrets.GROK_API_KEY || vars.GROK_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY || vars.GOOGLE_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY || vars.MISTRAL_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || vars.OPENROUTER_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY || vars.CEREBRAS_API_KEY }}
           TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY || vars.TOGETHER_API_KEY }}
@@ -112,6 +114,7 @@ jobs:
           AI_BASE_URL: ${{ secrets.AI_BASE_URL || vars.AI_BASE_URL }}
           AI_MODEL: ${{ secrets.AI_MODEL || vars.AI_MODEL }}
           BASETEN_API_KEY: ${{ secrets.BASETEN_API_KEY || vars.BASETEN_API_KEY }}
+          BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
           BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
           OSU_API_KEY: ${{ secrets.OSU_API_KEY || vars.OSU_API_KEY }}
         # Boucle de relance : +restart quitte avec le code 75, la boucle relance

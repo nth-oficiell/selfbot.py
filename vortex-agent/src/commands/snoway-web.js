@@ -162,8 +162,8 @@ const AI_PROVIDERS = [
     keys: ['AI_API_KEY'],
     prefixes: [],
     strictVars: true,
-    url: process.env.AI_BASE_URL,
-    model: process.env.AI_MODEL,
+    envUrl: 'AI_BASE_URL',
+    envModel: 'AI_MODEL',
   },
   // Une clé Baseten ne part que si son modèle est connu.
   {
@@ -172,7 +172,7 @@ const AI_PROVIDERS = [
     prefixes: [],
     strictVars: true,
     url: 'https://inference.baseten.co/v1/chat/completions',
-    model: process.env.BASETEN_MODEL_ID,
+    envModel: 'BASETEN_MODEL_ID',
   },
   // Dernier recours : service gratuit sans clé. Il répond même quand aucune
   // clé n'est valide, donc +ai ne reste jamais muet.
@@ -212,7 +212,6 @@ const KEY_PATTERNS = [
   /AIza[0-9A-Za-z_-]{20,}/,
   /sk-or-v1-[A-Za-z0-9]{16,}/,
   /sk-(?:proj-)?[A-Za-z0-9_-]{16,}/,
-  /[0-9a-f]{32}/i,
 ];
 
 function cleanKey(value) {
@@ -262,6 +261,19 @@ function aiKeys() {
     keys.push(key);
   }
   return keys;
+}
+
+// Une clé lue dans la variable d’un fournisseur ne part que chez lui : un
+// secret privé (serveur maison, Baseten) ne fuit jamais vers un autre serveur.
+// Une clé sans nom d’origine (API_MISTRAL) est essayée seulement si sa forme
+// correspond au fournisseur.
+function keysFor(provider) {
+  const own = (provider.keys ?? []).map((name) => cleanKey(process.env[name])).filter(Boolean);
+  if (own.length) return [...new Set(own)];
+
+  const legacy = cleanKey(process.env.API_MISTRAL);
+  if (!legacy || (provider.keys ?? []).includes('API_MISTRAL')) return [];
+  return fits(provider, legacy) ? [legacy] : [];
 }
 
 // Consigne par défaut. Le propriétaire peut la remplacer avec « +ai prompt ».
@@ -331,6 +343,13 @@ function clearMemory(userId) {
   saveMemoryFile();
 }
 
+function clearUserCache(scope) {
+  const prefix = `${scope ?? 'anon'}:`;
+  for (const key of AI_ANSWER_CACHE.keys()) {
+    if (key.startsWith(prefix)) AI_ANSWER_CACHE.delete(key);
+  }
+}
+
 function buildMessages(prompt, history, question) {
   return [
     { role: 'system', content: prompt },
@@ -371,17 +390,27 @@ function chooseModel(provider, ids) {
   return usable[0] ?? null;
 }
 
+// Un serveur maison lit son URL et son modèle dans les variables au moment de
+// l'appel : une variable ajoutée après le démarrage marche aussi.
+function providerUrl(provider) {
+  return String((provider.envUrl ? process.env[provider.envUrl] : provider.url) ?? '');
+}
+
+function providerDefaultModel(provider) {
+  return (provider.envModel ? process.env[provider.envModel] : provider.model) ?? null;
+}
+
 // Accepte une URL complète ou une simple base : « …/v1 » devient
 // « …/v1/chat/completions ».
 function chatUrl(provider) {
-  const raw = String(provider.url ?? '').replace(/\/+$/, '');
+  const raw = providerUrl(provider).replace(/\/+$/, '');
   if (!raw) return '';
   if (provider.fullUrl) return raw;
   return /\/chat\/completions$/.test(raw) ? raw : `${raw}/chat/completions`;
 }
 
 async function providerModel(provider, key) {
-  if (!(provider.prefer ?? []).length) return provider.model || null;
+  if (!(provider.prefer ?? []).length) return providerDefaultModel(provider);
   if (AI_MODEL_CACHE.has(provider.label)) return AI_MODEL_CACHE.get(provider.label);
 
   let model = null;
@@ -416,7 +445,7 @@ function shortError(text) {
 }
 
 function providerModels(provider, discovered) {
-  const list = [discovered, ...(provider.fallbacks ?? []), provider.model].filter(Boolean);
+  const list = [discovered, ...(provider.fallbacks ?? []), providerDefaultModel(provider)].filter(Boolean);
   return [...new Set(list)].slice(0, 3);
 }
 
@@ -602,42 +631,40 @@ function remember(cacheKey, result) {
   }
 }
 
-async function askAI(question, prompt = AI_DEFAULT_PROMPT, userId = null) {
-  // La mémoire fait partie de la réponse : le cache est propre à chaque membre.
-  const cacheKey = `${userId ?? 'anon'}:${question.trim().toLowerCase()}`;
+async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null) {
+  // La mémoire fait partie de la réponse : le cache est propre à chaque membre
+  // et à chaque serveur Discord.
+  const cacheKey = `${scope ?? 'anon'}:${question.trim().toLowerCase()}`;
   const cached = AI_ANSWER_CACHE.get(cacheKey);
   if (cached && Date.now() - cached.at < AI_ANSWER_TTL) {
     return { answer: cached.answer, provider: cached.provider, model: cached.model, cached: true };
   }
 
   const errors = [];
-  const keys = aiKeys();
   const tried = new Set();
-  const history = memoryFor(userId);
+  const history = memoryFor(scope);
   const deadline = Date.now() + 25000;
 
   // Gemini d'abord, puis le dernier fournisseur qui a répondu, puis les
   // fournisseurs avec clé, et le service gratuit sans clé en dernier.
   const rank = (provider) =>
-    provider.label === 'Gemini' ? -2 : provider.label === AI_LAST_OK?.label ? -1 : provider.keyless ? 1 : 0;
+    provider.keyless ? 1 : provider.label === 'Gemini' ? -2 : provider.label === AI_LAST_OK?.label ? -1 : 0;
 
   for (const provider of [...AI_PROVIDERS].sort((a, b) => rank(a) - rank(b))) {
-    if (!provider.model || !provider.url) continue;
+    if (!providerDefaultModel(provider) || !providerUrl(provider)) continue;
     if ((AI_COOLDOWN.get(provider.label) ?? 0) > Date.now()) continue;
     if (provider.keyless) {
       const result = await askProvider(provider, '', question, deadline, prompt, history);
       if (result.answer) {
         remember(cacheKey, result);
-        rememberTurn(userId, question, result.answer);
+        rememberTurn(scope, question, result.answer);
         return result;
       }
       errors.push({ provider: provider.label, ...result });
       continue;
     }
 
-    const own = provider.keys.map((name) => cleanKey(process.env[name])).filter(Boolean);
-    if (provider.strictVars && !own.length) continue;
-    const candidates = (own.length ? own : keys).filter((key) => fits(provider, key));
+    const candidates = keysFor(provider);
     let refused = candidates.length > 0;
 
     for (const key of candidates) {
@@ -656,7 +683,7 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, userId = null) {
       );
       if (result.answer) {
         remember(cacheKey, result);
-        rememberTurn(userId, question, result.answer);
+        rememberTurn(scope, question, result.answer);
         return result;
       }
       if (result.status !== 401 && result.status !== 403) refused = false;
@@ -869,9 +896,13 @@ module.exports = [
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
 
+      // Un membre dans deux serveurs garde deux historiques séparés.
+      const scope = `${ctx.guild?.id ?? 'dm'}:${ctx.author?.id ?? 'anon'}`;
+
       // « +ai oublie » : LIA repart sans souvenir de la conversation.
       if (/^(oublie|oubli|mémoire|memoire|reset memoire|reset mémoire)$/i.test(question)) {
-        clearMemory(ctx.author?.id);
+        clearMemory(scope);
+        clearUserCache(scope);
         return ctx.ok('Mémoire effacée', 'LIA a oublié tes messages. La conversation repart de zéro.');
       }
 
@@ -914,14 +945,11 @@ module.exports = [
         const lines = [];
         for (const provider of AI_PROVIDERS) {
           if (provider.keyless) continue;
-          if (!provider.model || !provider.url) {
+          if (!providerDefaultModel(provider) || !providerUrl(provider)) {
             lines.push(`⚪ **${provider.label}** : pas de modèle`);
             continue;
           }
-          const own = provider.keys.map((name) => cleanKey(process.env[name])).filter(Boolean);
-          const key =
-            own.find((entry) => fits(provider, entry)) ??
-            (provider.strictVars ? null : aiKeys().find((entry) => fits(provider, entry)));
+          const key = keysFor(provider)[0] ?? null;
           if (!key) {
             lines.push(`⚪ **${provider.label}** : pas de clé`);
             continue;
@@ -967,20 +995,8 @@ module.exports = [
         );
       }
 
-      if (!aiKeys().length) {
-        return ctx.info(
-          'Clé IA manquante',
-          'Ajoute une clé IA dans GitHub, puis relance le bot. Sans clé, `+ai` utilise un service gratuit lent et limité, qui répond parfois faux. Le nom du secret n’a pas d’importance : `GEMINI_API_KEY` donne les meilleures réponses.',
-          [
-            { name: 'Gemini', value: `[aistudio.google.com](${GEMINI_KEY_URL})` },
-            { name: 'Groq', value: `[console.groq.com](${GROQ_KEY_URL})` },
-          ],
-          'Gemini est essayé en premier, puis Groq, Cerebras, Mistral, OpenRouter, Together, HuggingFace, Nvidia, un serveur maison et le service gratuit.',
-        );
-      }
-
       const custom = String(db.getSettings().aiPrompt ?? '').trim();
-      const { answer, errors = [] } = await askAI(question, custom || AI_DEFAULT_PROMPT, ctx.author?.id);
+      const { answer, errors = [] } = await askAI(question, custom || AI_DEFAULT_PROMPT, scope);
       if (answer) {
         // Réponse en texte simple, sans embed.
         return ctx.message.reply({
