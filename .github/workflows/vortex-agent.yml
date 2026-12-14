@@ -115,7 +115,6 @@ jobs:
           AI_MODEL: ${{ secrets.AI_MODEL || vars.AI_MODEL }}
           BASETEN_API_KEY: ${{ secrets.BASETEN_API_KEY || vars.BASETEN_API_KEY }}
           BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
-          BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
           OSU_API_KEY: ${{ secrets.OSU_API_KEY || vars.OSU_API_KEY }}
         # Boucle de relance : +restart quitte avec le code 75, la boucle relance
         # node sur place. Le cycle complet reste limite a 5 h 30.
