@@ -44,8 +44,10 @@ jobs:
       - name: Diagnostic token
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
+          API_MISTRAL: ${{ secrets.API_MISTRAL || vars.API_MISTRAL }}
         run: |
           echo "::notice::longueur du token recu = ${#DISCORD_TOKEN}"
+          echo "::notice::cle Mistral recue = ${#API_MISTRAL} caractere(s)"
           if [ -z "$DISCORD_TOKEN" ]; then
             echo "::error::Aucun token recu. Ajoute le secret DISCORD_TOKEN dans Settings > Secrets and variables > Actions."
             exit 1
@@ -60,6 +62,9 @@ jobs:
       - name: Lancer le bot (5 h 30)
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
+          # Clés lues par +chatgpt et +osu.
+          API_MISTRAL: ${{ secrets.API_MISTRAL || vars.API_MISTRAL }}
+          OSU_API_KEY: ${{ secrets.OSU_API_KEY || vars.OSU_API_KEY }}
         # Arret propre avant la limite de 6 h, pour que la sauvegarde s'execute.
         run: |
           set +e
