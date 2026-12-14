@@ -81,5 +81,8 @@ module.exports = {
     });
 
     timers.start(client);
+
+    // Relance les rappels enregistrés après un redémarrage.
+    require('../commands/reminder').resume(client);
   },
 };

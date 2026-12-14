@@ -92,7 +92,7 @@ async function handleMessage({ message, member, config }) {
   if (!words?.enabled || !(words.entries ?? []).length) return false;
   if (!message.guild || message.author?.bot) return false;
   // Une commande n’est pas un message de membre : pas de faux positif.
-  if (message.content.startsWith(PREFIX)) return false;
+  if (message.content.startsWith(config.prefix || PREFIX)) return false;
   if (isExempt(member, config, message)) return false;
 
   const match = findMatch(message.content, words.entries);

@@ -8,6 +8,9 @@ const DATABASE_FILE = path.join(DATA_DIR, 'database.json');
 
 function defaultGuildConfig() {
   return {
+    // Préfixe propre à chaque serveur, modifiable avec +prefix.
+    prefix: '+',
+    permissionGrants: {},
     logs: {
       channelId: null,
       securityChannelId: null,

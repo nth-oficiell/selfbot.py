@@ -146,7 +146,7 @@ async function handleMessage({ message, member, config }) {
 
   if (isStaff(member)) return false;
   // Une commande est lue par le bot, pas par les filtres de chat.
-  if (message.content.startsWith(PREFIX)) return false;
+  if (message.content.startsWith(config.prefix || PREFIX)) return false;
 
   if (security.antispam.enabled) {
     const key = `${message.guild.id}:${message.author.id}`;

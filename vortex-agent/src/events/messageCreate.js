@@ -28,7 +28,7 @@ async function refreshStatusRoles(member, config) {
   await presence.syncMember(member.guild, member, config).catch(() => 0);
 }
 
-function createContext({ client, message, command, args, rawArgs, config }) {
+function createContext({ client, message, command, args, rawArgs, config, prefix }) {
   const reply = (container, options) => message.reply(comp.payload(container, options));
 
   return {
@@ -38,7 +38,7 @@ function createContext({ client, message, command, args, rawArgs, config }) {
     args,
     rawArgs,
     raw: message.content,
-    prefix: PREFIX,
+    prefix,
     guild: message.guild,
     channel: message.channel,
     member: message.member,
@@ -87,6 +87,9 @@ module.exports = {
     const blacklist = db.getSettings().blacklist ?? [];
     if (blacklist.includes(member.id) && !isOwner(member)) return;
 
+    // Préfixe du serveur, '+' par défaut.
+    const prefix = config.prefix || PREFIX;
+
     // Une réponse dans un ticket remet le compteur de rappel à zéro.
     if (config.tickets.open[message.channel.id]) {
       const ticketNow = Date.now();
@@ -105,19 +108,28 @@ module.exports = {
 
     await refreshStatusRoles(member, config);
 
-    if (!message.content.startsWith(PREFIX)) {
+    if (!message.content.startsWith(prefix)) {
       await runAutoresponders(message, config);
       return;
     }
 
-    const withoutPrefix = message.content.slice(PREFIX.length).trim();
+    const withoutPrefix = message.content.slice(prefix.length).trim();
     if (!withoutPrefix) return;
 
     const [name, ...args] = withoutPrefix.split(/\s+/);
     const command = client.commands.get(name.toLowerCase());
     if (!command) return;
 
-    const userMissing = missingPermissions(member, command.userPerms ?? []);
+    // Autorisations spéciales : rôle ou membre ajouté avec +setperm.
+    const grant = config.permissionGrants?.[command.name];
+    const granted = Boolean(
+      grant && (
+        (grant.users ?? []).includes(member.id)
+        || [...(member.roles?.cache?.keys?.() ?? [])].some((roleId) => (grant.roles ?? []).includes(roleId))
+      ),
+    );
+
+    const userMissing = granted ? [] : missingPermissions(member, command.userPerms ?? []);
     if (userMissing.length) {
       await message.reply(
         comp.payload(
@@ -145,7 +157,7 @@ module.exports = {
 
     // Texte après le nom de la commande, retours à la ligne conservés.
     const rawArgs = withoutPrefix.slice(name.length).trim();
-    const context = createContext({ client, message, command, args, rawArgs, config });
+    const context = createContext({ client, message, command, args, rawArgs, config, prefix });
 
     try {
       await command.execute(context);
@@ -154,7 +166,7 @@ module.exports = {
         logs
           .emit(message.guild, config, 'commands', {
             title: 'Commande utilisée',
-            body: `\`${PREFIX}${command.name}\``,
+            body: `\`${prefix}${command.name}\``,
             fields: [
               { name: 'Membre', value: `<@${message.author.id}> (${message.author.tag})` },
               { name: 'Salon', value: `<#${message.channel.id}>` },

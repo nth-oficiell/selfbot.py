@@ -340,7 +340,9 @@ module.exports = {
   async execute(client, interaction) {
     try {
       if (interaction.isStringSelectMenu() && interaction.customId === 'help:select') {
-        return interaction.update({ components: [buildHelp(client, interaction.values[0], PREFIX)] });
+        return interaction.update({
+          components: [buildHelp(client, interaction.values[0], require('../core/database').getGuild(interaction.guildId)?.prefix || PREFIX)],
+        });
       }
 
       if (interaction.isStringSelectMenu() && interaction.customId === 'logs:menu') {
