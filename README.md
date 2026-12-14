@@ -41,9 +41,13 @@ Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et apr�
 
 ## <a id="commandes"></a>🧩 〢 Commandes
 
-165 commandes à préfixe `+` (préfixe modifiable avec `+prefix`), dont les fonctionnalités de **Snoway Bot** et **Snoway V3** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank, clearallwars), journaux dédiés, snipe et snipedit, musique (play, queue, skip, volume, loop, lyrics), captcha à boutons, modèles de messages, outils propriétaire, utilitaires et commandes amusantes.
+172 commandes à préfixe `+` (préfixe modifiable avec `+prefix`), dont les fonctionnalités de **Snoway Bot** et **Snoway V3** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank, clearallwars), journaux dédiés, snipe et snipedit, musique (play, queue, skip, volume, loop, lyrics), captcha à boutons, modèles de messages, outils propriétaire, utilitaires et commandes amusantes.
 
 La configuration se fait par menus de sélection : `+config` ouvre les sections, puis un menu pour le réglage et un menu pour la valeur (salon, rôle, on/off, nombre). `+captcha`, `+logs` et `+ticket` utilisent aussi des sélecteurs.
+
+Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `+kick`, `+m` pour `+mute`, `+w` pour `+warn`, `+c` pour `+clear`, `+t` pour `+ticket`, `+cfg` pour `+config`, `+av` pour `+avatar`, `+si` pour `+serverinfo`, `+ui` pour `+userinfo`, `+ai` pour `+chatgpt`, et d'autres dans `src/core/aliases.js`.
+
+`+chatgpt` (ou `+ai`) utilise l’API Mistral : ajoute le secret `API_MISTRAL` dans GitHub Actions. `+osu` attend `OSU_API_KEY`.
 
 ```text
 +help            liste des catégories

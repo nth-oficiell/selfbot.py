@@ -74,20 +74,34 @@ function panel({
 } = {}) {
   const container = new ContainerBuilder().setAccentColor(Number(color) || COLORS.base);
 
-  // Le plus court possible : une phrase, puis les champs. Pas d'en-tête ni de pied.
+  // Le plus court possible : une phrase, puis les champs et les boutons.
   const text = body || title || subtitle || eyebrow;
+  const visibleFields = fields.filter((entry) => entry && entry.name);
+  const visibleRows = rows.filter(Boolean);
+
   if (text) container.addTextDisplayComponents(display(text));
 
-  for (const field of fields.filter((entry) => entry && entry.name)) {
-    const rawValue = Array.isArray(field.value) ? field.value.join('\n') : field.value;
-    const value = rawValue === undefined || rawValue === null || rawValue === '' ? '—' : rawValue;
-    const raw = String(value);
-    const inline = !raw.includes('\n') && raw.length <= 70;
-    container.addTextDisplayComponents(display(inline ? `**${field.name}** ${ICONS.dot} ${raw}` : `**${field.name}**\n${raw}`));
+  if (visibleFields.length) {
+    container.addSeparatorComponents(separator());
+    for (const field of visibleFields) {
+      const rawValue = Array.isArray(field.value) ? field.value.join('\n') : field.value;
+      const value = rawValue === undefined || rawValue === null || rawValue === '' ? '—' : rawValue;
+      const raw = String(value);
+      const inline = !raw.includes('\n') && raw.length <= 70;
+      container.addTextDisplayComponents(display(inline ? `**${field.name}** ${ICONS.dot} ${raw}` : `**${field.name}**\n${raw}`));
+    }
   }
 
-  for (const row of rows) {
-    if (row) container.addActionRowComponents(row);
+  if (visibleRows.length) {
+    container.addSeparatorComponents(separator());
+    for (const row of visibleRows) container.addActionRowComponents(row);
+  }
+
+  // Pied de page discret, seulement si la commande en donne un.
+  const foot = footer ? cleanFooter(footer) : '';
+  if (foot) {
+    container.addSeparatorComponents(separator());
+    container.addTextDisplayComponents(display(note(foot)));
   }
 
   // Les composants File restent en dernière position du conteneur.

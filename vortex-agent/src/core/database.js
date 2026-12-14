@@ -55,6 +55,8 @@ function defaultGuildConfig() {
       panelMessageId: null,
       counter: 0,
       open: {},
+      // Membres bloqués par +ticketblacklist.
+      blacklist: [],
       // Dernière activité par salon de ticket, pour les rappels.
       lastActivity: {},
       reminders: { enabled: true, hours: 12 },

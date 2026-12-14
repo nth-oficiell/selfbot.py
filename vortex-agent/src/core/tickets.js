@@ -52,6 +52,12 @@ function getTicket(guildId, channelId) {
 }
 
 async function createTicket(guild, user, config) {
+  if (Array.isArray(config.tickets.blacklist) && config.tickets.blacklist.includes(user.id)) {
+    const error = new Error('Ce membre est bloqué pour les tickets.');
+    error.code = 'TICKET_BLACKLIST';
+    throw error;
+  }
+
   const everyone = guild.roles.everyone.id;
   const me = guild.members.me;
 

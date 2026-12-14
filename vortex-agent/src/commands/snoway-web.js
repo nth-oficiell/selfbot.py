@@ -210,27 +210,20 @@ module.exports = [
   {
     name: 'chatgpt',
     category: 'utilities',
-    description: 'Poser une question à une IA OpenAI',
+    description: 'Poser une question à l’IA Mistral',
     usage: '+chatgpt <question>',
     async execute(ctx) {
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
 
-      const key = process.env.OPENAI_API_KEY;
+      const key = process.env.API_MISTRAL || process.env.MISTRAL_API_KEY;
       if (!key) {
-        return ctx.info(
-          'Clé OpenAI manquante',
-          'La commande a besoin d’une clé API OpenAI.',
-          [
-            { name: 'Créer la clé', value: `[Portail OpenAI](${OPENAI_KEY_URL})` },
-            { name: 'Ensuite', value: 'Ajoute le secret `OPENAI_API_KEY` dans GitHub, puis relance le bot.' },
-          ],
-        );
+        return ctx.info('Clé Mistral manquante', 'Ajoute le secret `API_MISTRAL` dans GitHub, puis relance le bot.');
       }
 
       let answer;
       try {
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
           method: 'POST',
           signal: timeout(30000),
           headers: {
@@ -238,10 +231,10 @@ module.exports = [
             Authorization: `Bearer ${key}`,
           },
           body: JSON.stringify({
-            model: 'gpt-4o-mini',
+            model: 'mistral-small-latest',
             max_tokens: 400,
             messages: [
-              { role: 'system', content: 'Tu réponds en français, de façon courte et claire.' },
+              { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
               { role: 'user', content: question.slice(0, 2000) },
             ],
           }),
@@ -251,20 +244,12 @@ module.exports = [
         const body = await response.json();
         answer = body?.choices?.[0]?.message?.content ?? null;
       } catch (error) {
-        return ctx.fail('Réponse impossible', `OpenAI a refusé la demande.\n\`\`\`${String(error.message).slice(0, 200)}\`\`\``);
+        return ctx.fail('Réponse impossible', `Mistral a refusé la demande (${String(error.message).slice(0, 120)}).`);
       }
 
       if (!answer) return ctx.fail('Réponse vide', 'L’IA n’a rien renvoyé.');
 
-      return ctx.reply(
-        comp.panel({
-          eyebrow: 'IA',
-          title: cut(question, 80),
-          body: cut(answer, 1500),
-          footer: 'Réponse automatique · vérifie les informations',
-          color: COLORS.primary,
-        }),
-      );
+      return ctx.info(cut(question, 80), cut(answer, 1500));
     },
   },
   {

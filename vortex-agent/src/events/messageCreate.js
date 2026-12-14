@@ -117,7 +117,9 @@ module.exports = {
     if (!withoutPrefix) return;
 
     const [name, ...args] = withoutPrefix.split(/\s+/);
-    const command = client.commands.get(name.toLowerCase());
+    const command =
+      client.commands.get(name.toLowerCase()) ??
+      client.commands.get(require('../core/aliases').resolve(name.toLowerCase()) ?? '');
     if (!command) return;
 
     // Autorisations spéciales : rôle ou membre ajouté avec +setperm.
