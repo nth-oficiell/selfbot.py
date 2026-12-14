@@ -25,6 +25,7 @@ const client = new Client({
     GatewayIntentBits.GuildPresences,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.GuildInvites,
+    GatewayIntentBits.GuildMessageReactions,
   ],
   partials: [Partials.GuildMember, Partials.User, Partials.Message, Partials.Channel],
 });
