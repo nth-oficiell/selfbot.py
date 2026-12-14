@@ -7,6 +7,7 @@ const { ChannelType } = require('discord.js');
 const comp = require('../core/components');
 const db = require('../core/database');
 const cases = require('../core/cases');
+const bulk = require('../core/bulk');
 const { COLORS } = require('../core/constants');
 const { resolveTarget, resolveChannel, cut } = require('../core/helpers');
 const { hierarchyProblem } = require('../core/guards');
@@ -432,7 +433,12 @@ const moderationExtra = [
       if (!entries.length) return infoPanel(ctx, 'Aucun bannissement', 'Il n’y a rien à débannir.');
 
       let done = 0;
+      bulk.unbanAll.running = true;
+      bulk.unbanAll.cancelled = false;
+      bulk.unbanAll.startedAt = Date.now();
+
       for (const ban of entries) {
+        if (bulk.unbanAll.cancelled) break;
         const success = await ctx.guild.members
           .unban(ban.user.id, `Débannissement global par ${ctx.author.tag}`)
           .then(() => true)
@@ -440,7 +446,12 @@ const moderationExtra = [
         if (success) done += 1;
       }
 
-      return ctx.ok('Débannissement global terminé', `${done} membre(s) débanni(s) sur ${entries.length}.`, [
+      bulk.unbanAll.running = false;
+
+      const stopped = bulk.unbanAll.cancelled;
+      bulk.unbanAll.cancelled = false;
+
+      return ctx.ok(stopped ? 'Débannissement global arrêté' : 'Débannissement global terminé', `${done} membre(s) débanni(s) sur ${entries.length}.`, [
         { name: 'Débannis', value: `${done}` },
         { name: 'Échecs', value: `${entries.length - done}` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },

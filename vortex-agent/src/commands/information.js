@@ -2,6 +2,7 @@
 
 const { ChannelType, version } = require('discord.js');
 const comp = require('../core/components');
+const snipes = require('../core/snipes');
 const { COLORS } = require('../core/constants');
 const { resolveTarget, resolveChannel, cut, stripId } = require('../core/helpers');
 const { PERMISSION_LABELS } = require('../core/guards');
@@ -416,17 +417,28 @@ const information = [
   {
     name: 'snipe',
     category: 'utilities',
-    description: 'Rappeler où trouver les messages supprimés',
-    usage: '+snipe [#salon]',
+    description: 'Afficher le dernier message supprimé du salon',
+    usage: '+snipe',
     async execute(ctx) {
-      return ctx.info(
-        'Indisponible',
-        'Le bot ne garde pas le contenu des messages supprimés, donc `+snipe` n’affiche rien.',
-        [
-          { name: 'À la place', value: 'Le journal **Messages** garde une trace des suppressions et des modifications.' },
-          { name: 'Activer le journal', value: '`+logs` puis choisis `Messages`.' },
-          { name: 'Salon', value: `<#${ctx.channel.id}>` },
-        ],
+      const entry = snipes.last(ctx.channel.id, 'delete');
+
+      if (!entry) {
+        return ctx.info('Rien à afficher', 'Aucun message supprimé vu dans ce salon depuis que le bot est en ligne.');
+      }
+
+      return ctx.reply(
+        comp.panel({
+          eyebrow: 'Dernière suppression',
+          title: entry.authorTag ? `Message de ${entry.authorTag}` : 'Message supprimé',
+          subtitle: formatTimestamp(entry.at),
+          body: cut(entry.content, 1500) || '-# Contenu indisponible',
+          fields: [
+            { name: 'Auteur', value: entry.authorId ? `<@${entry.authorId}>` : 'Inconnu' },
+            { name: 'Fichiers', value: `${entry.attachments}` },
+          ],
+          footer: 'Mémoire du bot · effacée au redémarrage',
+          color: COLORS.error,
+        }),
       );
     },
   },

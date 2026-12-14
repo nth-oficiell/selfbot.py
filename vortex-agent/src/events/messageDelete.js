@@ -3,6 +3,7 @@
 const { Events } = require('discord.js');
 const db = require('../core/database');
 const logs = require('../core/logs');
+const snipes = require('../core/snipes');
 const { COLORS } = require('../core/constants');
 const { cut } = require('../core/helpers');
 
@@ -17,6 +18,14 @@ module.exports = {
     if (!config.logs.channels?.messages && !config.logs.channelId) return;
 
     const author = full?.author ?? message.author;
+
+    // Mémoire courte pour +snipe, même quand le journal Messages est coupé.
+    snipes.rememberDelete(message.channelId, {
+      id: message.id,
+      author,
+      content: full?.content ?? '',
+      attachments: full?.attachments?.size ?? message.attachments?.size ?? 0,
+    });
 
     await logs
       .emit(message.guild, config, 'messages', {

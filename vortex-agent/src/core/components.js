@@ -73,9 +73,12 @@ function panel({
 } = {}) {
   const container = new ContainerBuilder().setAccentColor(Number(color) || COLORS.base);
 
-  if (eyebrow) container.addTextDisplayComponents(display(note(String(eyebrow).toUpperCase())));
-  if (title) container.addTextDisplayComponents(display(`## ${title}`));
-  if (subtitle) container.addTextDisplayComponents(display(note(subtitle)));
+  // En-tête compact : titre puis une seule ligne discrète pour le contexte.
+  const head = [];
+  if (title) head.push(`## ${title}`);
+  const small = [eyebrow, subtitle].filter(Boolean).map((value) => String(value)).join(` ${ICONS.dot} `);
+  if (small) head.push(note(small));
+  if (head.length) container.addTextDisplayComponents(display(head.join('\n')));
   if (body) container.addTextDisplayComponents(display(body));
 
   const visibleFields = fields.filter((field) => field && field.name);
@@ -84,7 +87,10 @@ function panel({
     for (const field of visibleFields) {
       const rawValue = Array.isArray(field.value) ? field.value.join('\n') : field.value;
       const value = rawValue === undefined || rawValue === null || rawValue === '' ? '—' : rawValue;
-      container.addTextDisplayComponents(display(`**${field.name}**\n${value}`));
+      const text = String(value);
+      // Une valeur courte tient sur la même ligne que son libellé.
+      const inline = !text.includes('\n') && text.length <= 70;
+      container.addTextDisplayComponents(display(inline ? `**${field.name}** ${ICONS.dot} ${text}` : `**${field.name}**\n${text}`));
     }
   }
 
@@ -93,7 +99,6 @@ function panel({
   }
 
   const foot = cleanFooter(footer);
-  container.addSeparatorComponents(separator());
   container.addTextDisplayComponents(display(note(foot ? `${BRAND} ${ICONS.dot} ${foot}` : BRAND)));
   if (humor && humorEnabled()) container.addTextDisplayComponents(display(note(quip())));
 
