@@ -9,6 +9,7 @@ const filters = require('../security/filters');
 const automod = require('../core/automod');
 const logs = require('../core/logs');
 const presence = require('./presenceUpdate');
+const aiChat = require('../core/ai-chat');
 
 const statusChecks = new Map();
 
@@ -109,6 +110,8 @@ module.exports = {
     await refreshStatusRoles(member, config);
 
     if (!message.content.startsWith(prefix)) {
+      // Mention du bot : LIA lit le salon et répond en texte simple.
+      if (await aiChat.answerMention(client, message, config)) return;
       await runAutoresponders(message, config);
       return;
     }

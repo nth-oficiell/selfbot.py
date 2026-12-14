@@ -10,6 +10,7 @@ const db = require('../core/database');
 const { COLORS } = require('../core/constants');
 const { isOwner } = require('../core/owners');
 const { cut, resolveTarget, stripId } = require('../core/helpers');
+const { buildTranscript } = require('../core/ai-context');
 
 const OSU_KEY_URL = 'https://osu.ppy.sh/home/account/edit#new-oauth-application';
 const OPENAI_KEY_URL = 'https://platform.openai.com/api-keys';
@@ -891,7 +892,7 @@ module.exports = [
     name: 'chatgpt',
     category: 'utilities',
     description: 'Poser une question à l’IA',
-    usage: '+chatgpt <question> | +chatgpt prompt <texte> | +chatgpt oublie',
+    usage: '+chatgpt <question> | +chatgpt analyse | +chatgpt prompt <texte> | +chatgpt oublie',
     async execute(ctx) {
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
@@ -904,6 +905,37 @@ module.exports = [
         clearMemory(scope);
         clearUserCache(scope);
         return ctx.ok('Mémoire effacée', 'LIA a oublié tes messages. La conversation repart de zéro.');
+      }
+
+      // « +ai analyse » : LIA lit les derniers messages du salon et les résume.
+      const analyse = question.match(/^analyse(?:\s+(\d{1,2}))?$/i);
+      if (analyse) {
+        const count = Math.min(Math.max(Number(analyse[1]) || 30, 10), 50);
+        const recent = await ctx.channel.messages.fetch({ limit: count }).catch(() => null);
+        const transcript = recent
+          ? buildTranscript(recent, { prefix: ctx.cfg?.prefix || '+', limit: 40, maxLength: 2400 })
+          : '';
+        if (!transcript) return ctx.fail('Rien à analyser', 'Ce salon n’a pas assez de messages récents.');
+
+        if (typeof ctx.channel.sendTyping === 'function') await ctx.channel.sendTyping().catch(() => null);
+        const prompt =
+          'Tu es LIA, l’IA de VORTEX AGENT. Analyse les messages du salon : sujets, ambiance, tensions, décisions. Réponds en français, en 3 à 5 puces très courtes, avec ton insolent. Pas de titre.';
+        const { answer, errors = [] } = await askAI(
+          `Messages du salon #${ctx.channel.name ?? 'salon'} :\n${transcript}`,
+          prompt,
+          scope,
+        );
+        if (answer) {
+          return ctx.message.reply({
+            content: cut(answer, 1900),
+            allowedMentions: { parse: [], repliedUser: false },
+          });
+        }
+        const first = errors[0];
+        return ctx.fail(
+          'Analyse impossible',
+          `Aucun serveur n’a répondu${first ? ` (${first.provider} ${first.status})` : ''}.`,
+        );
       }
 
       // « +ai prompt » : voir ou changer la consigne donnée au modèle.
@@ -1186,3 +1218,7 @@ module.exports = [
     },
   },
 ];
+
+// LIA dans le chat réutilise le même moteur que +ai.
+module.exports.askAI = askAI;
+module.exports.AI_DEFAULT_PROMPT = AI_DEFAULT_PROMPT;
