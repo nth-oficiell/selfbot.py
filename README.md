@@ -72,6 +72,8 @@ Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle n
 
 `+restart confirmer` (propriétaire) coupe le bot et le relance sur place en une dizaine de secondes : le processus sort avec le code 75, et le workflow GitHub le relance dans la même tâche.
 
+Gemini utilise `gemini-3.8-flash` (Gemini 2.5 Flash est retiré depuis le 1er décembre 2026), avec des modèles de repli 3.6, 3.5 et 3.5 Flash-Lite. Le bot lit aussi la liste des modèles pour prendre le plus récent.
+
 Gemini est appelé au format natif avec l’en-tête `x-goog-api-key` : les nouvelles clés Google (`AQ.…`, créées dans AI Studio) refusent `Authorization: Bearer`.
 
 `+ai cle` montre la clé reçue, masquée au milieu (`xai-…9f2a`), avec sa longueur et son fournisseur probable : c’est le moyen de voir si GitHub a stocké la bonne valeur. En cas d’échec, le panneau affiche le message exact du fournisseur. `+osu` attend `OSU_API_KEY`.

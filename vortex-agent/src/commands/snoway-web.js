@@ -66,8 +66,9 @@ const AI_PROVIDERS = [
     // « Authorization: Bearer » : il faut l'en-tête x-goog-api-key.
     native: 'gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    model: 'gemini-2.5-flash',
-    fallbacks: ['gemini-flash-latest', 'gemini-2.0-flash'],
+    // Gemini 2.5 Flash est retiré depuis le 1er décembre 2026.
+    model: 'gemini-3.8-flash',
+    fallbacks: ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'],
     prefer: [/flash/],
   },
   {
@@ -328,17 +329,24 @@ async function geminiModel(key) {
   if (AI_MODEL_CACHE.has('Gemini')) return AI_MODEL_CACHE.get('Gemini');
 
   try {
-    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
       headers: { 'x-goog-api-key': key },
-      signal: timeout(4000),
+      signal: timeout(6000),
     });
     if (response.ok) {
       const body = await response.json();
       const names = (body?.models ?? [])
-        .filter((model) => (model.supportedGenerationMethods ?? []).includes('generateContent'))
+        .filter((model) => {
+          const methods = model.supportedGenerationMethods;
+          return !Array.isArray(methods) || methods.includes('generateContent');
+        })
         .map((model) => String(model.name ?? '').replace(/^models\//, ''))
-        .filter((id) => /flash/.test(id) && !/thinking|image|tts|embedding|live|audio/i.test(id));
-      const best = names.find((id) => !/lite|8b/i.test(id)) ?? names[0];
+        .filter((id) => /flash/.test(id) && !/image|tts|embedding|live|audio|thinking/i.test(id));
+
+      // Le plus récent d'abord : gemini-3.8-flash avant gemini-3.5-flash.
+      const version = (id) => Number((id.match(/^gemini-(\d+(?:\.\d+)?)/) ?? [])[1] ?? 0);
+      const classic = names.filter((id) => !/lite/i.test(id)).sort((a, b) => version(b) - version(a));
+      const best = classic[0] ?? names[0];
       if (best) {
         AI_MODEL_CACHE.set('Gemini', best);
         return best;
@@ -355,10 +363,10 @@ async function geminiModel(key) {
 // « Authorization: Bearer » : seul l'en-tête x-goog-api-key est accepté.
 async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT) {
   const discovered = AI_LAST_OK?.label === 'Gemini' ? AI_LAST_OK.model : await geminiModel(key);
-  const models = [discovered, AI_MODEL_CACHE.get('Gemini'), ...(provider.fallbacks ?? []), provider.model].filter(Boolean);
+  const models = [discovered, provider.model, ...(provider.fallbacks ?? []), AI_MODEL_CACHE.get('Gemini')].filter(Boolean);
   let last = { status: 'réseau' };
 
-  for (const model of [...new Set(models)].slice(0, 3)) {
+  for (const model of [...new Set(models)].slice(0, 5)) {
     for (const minimal of [false, true]) {
       if (Date.now() > deadline) return last;
 
@@ -399,6 +407,8 @@ async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_
         if (/api key not valid|api_key_invalid|invalid api key|unauthenticated/i.test(last.detail)) {
           return { status: 401, detail: last.detail };
         }
+        // Modèle retiré : on oublie le modèle en cache et on essaie le suivant.
+        if (status === 404) AI_MODEL_CACHE.delete('Gemini');
         if (status === 401 || status === 403 || status === 429) return last;
       } catch (error) {
         return { status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' };
