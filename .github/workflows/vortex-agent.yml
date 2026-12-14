@@ -46,10 +46,11 @@ jobs:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
           API_MISTRAL: ${{ secrets.API_MISTRAL || vars.API_MISTRAL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || vars.GROQ_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY || vars.XAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
         run: |
           echo "::notice::longueur du token recu = ${#DISCORD_TOKEN}"
-          echo "::notice::cles IA recues : mistral ${#API_MISTRAL}, groq ${#GROQ_API_KEY}, gemini ${#GEMINI_API_KEY} caractere(s)"
+          echo "::notice::cles IA recues : mistral ${#API_MISTRAL}, groq ${#GROQ_API_KEY}, grok ${#XAI_API_KEY}, gemini ${#GEMINI_API_KEY} caractere(s)"
           if [ -z "$DISCORD_TOKEN" ]; then
             echo "::error::Aucun token recu. Ajoute le secret DISCORD_TOKEN dans Settings > Secrets and variables > Actions."
             exit 1
@@ -67,6 +68,8 @@ jobs:
           # Clés lues par +chatgpt et +osu. La première clé IA valide sert.
           API_MISTRAL: ${{ secrets.API_MISTRAL || vars.API_MISTRAL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || vars.GROQ_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY || vars.XAI_API_KEY }}
+          GROK_API_KEY: ${{ secrets.GROK_API_KEY || vars.GROK_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || vars.OPENROUTER_API_KEY }}
           BASETEN_API_KEY: ${{ secrets.BASETEN_API_KEY || vars.BASETEN_API_KEY }}

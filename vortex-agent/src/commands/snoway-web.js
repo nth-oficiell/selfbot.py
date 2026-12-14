@@ -19,43 +19,91 @@ function timeout(ms = 8000) {
   return AbortSignal.timeout(ms);
 }
 
+// Le préfixe de la clé dit à quel fournisseur elle appartient, donc le nom du
+// secret GitHub n'a pas besoin d'être exact.
+const AI_KEY_VARS = [
+  'API_MISTRAL',
+  'MISTRAL_API_KEY',
+  'GROQ_API_KEY',
+  'XAI_API_KEY',
+  'GROK_API_KEY',
+  'GEMINI_API_KEY',
+  'GOOGLE_API_KEY',
+  'OPENROUTER_API_KEY',
+  'BASETEN_API_KEY',
+];
+
 // Fournisseurs IA compatibles OpenAI. Le premier qui répond gagne.
 const AI_PROVIDERS = [
   {
-    label: 'Mistral',
-    keys: ['API_MISTRAL', 'MISTRAL_API_KEY'],
-    url: 'https://api.mistral.ai/v1/chat/completions',
-    model: 'mistral-small-latest',
-  },
-  {
     label: 'Groq',
     keys: ['GROQ_API_KEY'],
+    prefixes: ['gsk_'],
     url: 'https://api.groq.com/openai/v1/chat/completions',
     model: 'llama-3.3-70b-versatile',
   },
   {
+    label: 'Grok',
+    keys: ['XAI_API_KEY', 'GROK_API_KEY'],
+    prefixes: ['xai-'],
+    url: 'https://api.x.ai/v1/chat/completions',
+    model: 'grok-3-mini',
+  },
+  {
     label: 'Gemini',
     keys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
+    prefixes: ['AIza'],
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     model: 'gemini-2.0-flash',
   },
   {
     label: 'OpenRouter',
     keys: ['OPENROUTER_API_KEY'],
+    prefixes: ['sk-or-'],
     url: 'https://openrouter.ai/api/v1/chat/completions',
     model: 'meta-llama/llama-3.3-70b-instruct:free',
   },
   {
     label: 'Baseten',
     keys: ['BASETEN_API_KEY'],
+    prefixes: [],
+    strictVars: true,
     url: 'https://inference.baseten.co/v1/chat/completions',
     model: process.env.BASETEN_MODEL_ID,
   },
+  // Dernier : toute clé sans préfixe connu est tentée chez Mistral.
+  {
+    label: 'Mistral',
+    keys: ['API_MISTRAL', 'MISTRAL_API_KEY'],
+    prefixes: [],
+    url: 'https://api.mistral.ai/v1/chat/completions',
+    model: 'mistral-small-latest',
+  },
 ];
 
+const KNOWN_PREFIXES = AI_PROVIDERS.flatMap((provider) => provider.prefixes);
+
+function cleanKey(value) {
+  return String(value ?? '')
+    .replace(/\s+/g, '')
+    .replace(/^["'`]+|["'`]+$/g, '');
+}
+
+function keyMatches(provider, key) {
+  if (!provider.prefixes.length) {
+    if (provider.strictVars) return key.length >= 10;
+    if (KNOWN_PREFIXES.some((prefix) => key.startsWith(prefix))) return false;
+    return key.length >= 20;
+  }
+  return provider.prefixes.some((prefix) => key.startsWith(prefix));
+}
+
 function aiKey(provider) {
-  for (const name of provider.keys) {
-    if (process.env[name]) return process.env[name];
+  // Un fournisseur strict ne lit que ses propres variables (Baseten).
+  const names = provider.strictVars ? provider.keys : [...new Set([...provider.keys, ...AI_KEY_VARS])];
+  for (const name of names) {
+    const key = cleanKey(process.env[name]);
+    if (key && keyMatches(provider, key)) return key;
   }
   return null;
 }
@@ -300,10 +348,15 @@ module.exports = [
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
 
       if (!aiReady().length) {
-        return ctx.info('Clé IA manquante', 'Ajoute une clé gratuite `GROQ_API_KEY` ou `GEMINI_API_KEY` dans GitHub, puis relance le bot.', [
-          { name: 'Groq', value: `[console.groq.com](${GROQ_KEY_URL})` },
-          { name: 'Gemini', value: `[aistudio.google.com](${GEMINI_KEY_URL})` },
-        ]);
+        return ctx.info(
+          'Clé IA manquante',
+          'Ajoute une clé IA dans GitHub, puis relance le bot. Le nom du secret n’a pas d’importance.',
+          [
+            { name: 'Groq', value: `[console.groq.com](${GROQ_KEY_URL})` },
+            { name: 'Gemini', value: `[aistudio.google.com](${GEMINI_KEY_URL})` },
+          ],
+          'Préfixes lus : `gsk_` Groq · `AIza` Gemini · `xai-` Grok · `sk-or-` OpenRouter.',
+        );
       }
 
       const { answer, provider, errors = [] } = await askAI(question);
@@ -313,7 +366,7 @@ module.exports = [
       if (errors.some((entry) => entry.status === 402)) {
         return ctx.warn(
           'Crédit IA épuisé',
-          'Mistral n’a plus de crédit. Ajoute une clé gratuite `GROQ_API_KEY` ou `GEMINI_API_KEY` dans GitHub.',
+          'Le fournisseur a refusé la demande. Ajoute une clé gratuite Groq ou Gemini dans GitHub.',
           [],
           cut(detail, 110),
         );
