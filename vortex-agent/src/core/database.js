@@ -134,6 +134,8 @@ function load() {
 
   if (!isPlainObject(state.settings)) state.settings = { humor: true };
   if (typeof state.settings.humor !== 'boolean') state.settings.humor = true;
+  // Propriétaires ajoutés avec +owner (en plus des identifiants fixes).
+  if (!Array.isArray(state.settings.owners)) state.settings.owners = [];
 }
 
 function save() {

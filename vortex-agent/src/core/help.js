@@ -20,21 +20,11 @@ function selectRow(client) {
 }
 
 function buildOverview(client, prefix, intro) {
-  const lines = CATEGORIES.map((category) => {
-    const commands = commandsOf(client, category.id);
-    return `**${category.label}** ${comp.note(`${commands.size} commande(s) · ${category.description}`)}`;
-  });
-
   return comp.panel({
-    eyebrow: 'Centre d’aide',
-    title: 'VORTEX AGENT',
-    subtitle: `${client.commands.size} commandes · préfixe ${prefix}`,
     body:
-      (intro ? `${String(intro).slice(0, 1500)}\n\n` : '') +
-      'Choisis une catégorie dans le menu ou écris `' + prefix + 'help <commande>` pour voir le détail d’une commande.',
-    fields: [{ name: 'Catégories', value: lines.join('\n') }],
+      `**${client.commands.size} commandes** · préfixe \`${prefix}\`` +
+      (intro ? `\n${String(intro).slice(0, 300)}` : ''),
     rows: [selectRow(client)],
-    footer: `${prefix}help tout pour la liste complète`,
     color: COLORS.primary,
   });
 }
@@ -44,33 +34,25 @@ function buildCategory(client, categoryId, prefix) {
   if (!category) return buildOverview(client, prefix);
 
   const commands = commandsOf(client, categoryId);
-  const body = [...commands.values()]
-    .map((command) => `**${prefix}${command.name}** ${comp.note(command.description)}`)
-    .join('\n');
+  const names = [...commands.values()].map((command) => `\`${prefix}${command.name}\``).join(' ');
 
   return comp.panel({
-    eyebrow: category.label,
-    title: `${commands.size} commande(s)`,
-    body: category.description,
-    fields: [{ name: 'Commandes', value: (body || '—').slice(0, 3200) }],
+    body: `**${category.label}** · ${commands.size}\n${names || '—'}`,
     rows: [selectRow(client)],
-    footer: `\`${prefix}help <commande>\` pour la fiche détaillée`,
     color: COLORS.primary,
   });
 }
 
 function buildAll(client, prefix) {
   const body = CATEGORIES.map((category) => {
-    const commands = commandsOf(client, category.id);
-    return `**${category.label}**\n${[...commands.values()].map((command) => `\`${prefix}${command.name}\``).join(' ')}`;
+    const names = [...commandsOf(client, category.id).values()]
+      .map((command) => `\`${prefix}${command.name}\``)
+      .join(' ');
+    return `**${category.label}** ${names}`;
   }).join('\n\n');
 
   return comp.panel({
-    eyebrow: 'Centre d’aide',
-    title: 'Toutes les commandes',
-    body: `Préfixe ${prefix}`,
-    fields: [{ name: 'Liste', value: body.slice(0, 3400) }],
-    footer: `${client.commands.size} commandes · \`${prefix}help <commande>\` pour le détail`,
+    body: body.slice(0, 3800),
     color: COLORS.primary,
   });
 }

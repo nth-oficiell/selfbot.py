@@ -3,6 +3,7 @@
 const { Events } = require('discord.js');
 const db = require('../core/database');
 const logs = require('../core/logs');
+const antiraid = require('../core/antiraid');
 const { COLORS } = require('../core/constants');
 
 module.exports = {
@@ -10,6 +11,7 @@ module.exports = {
   async execute(client, invite) {
     if (!invite?.guild) return;
     const config = db.getGuild(invite.guild.id);
+    await antiraid.guard(invite.guild, 'inviteCreate', invite);
 
     await logs
       .emit(invite.guild, config, 'invites', {

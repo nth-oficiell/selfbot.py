@@ -3,12 +3,14 @@
 const { Events } = require('discord.js');
 const db = require('../core/database');
 const logs = require('../core/logs');
+const antiraid = require('../core/antiraid');
 const { COLORS } = require('../core/constants');
 
 module.exports = {
   name: Events.GuildUpdate ?? 'guildUpdate',
   async execute(client, oldGuild, newGuild) {
     const config = db.getGuild(newGuild.id);
+    await antiraid.guard(newGuild, 'guildUpdate', newGuild);
 
     if (oldGuild.name !== newGuild.name) {
       await logs

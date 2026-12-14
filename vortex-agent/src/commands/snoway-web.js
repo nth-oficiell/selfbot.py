@@ -406,27 +406,23 @@ module.exports = [
       const id = target.id ?? (ctx.args[0] ? stripId(ctx.args[0]) : null);
       if (!id) return ctx.fail('Membre manquant', 'Mentionne un membre : `+unowner @membre`.');
 
+      const removedOwner = require('../core/owners').removeOwner(id);
       const grants = ctx.cfg.permissionGrants ?? {};
-      let removed = 0;
 
       for (const [name, grant] of Object.entries(grants)) {
         for (const field of ['roles', 'users']) {
           if (!Array.isArray(grant?.[field])) continue;
-          const before = grant[field].length;
           grant[field] = grant[field].filter((value) => value !== id);
-          removed += before - grant[field].length;
         }
         if (!grant.roles?.length && !grant.users?.length) delete grants[name];
       }
 
-      if (!removed) {
-        return ctx.info('Aucun droit spécial', `<@${id}> n’a aucun droit accordé par \`+setperm\`.`);
+      if (!removedOwner) {
+        return ctx.info('Pas propriétaire', `<@${id}> n’est pas dans la liste des propriétaires.`);
       }
 
       db.save();
-      return ctx.ok('Droits retirés', `${removed} autorisation(s) retirée(s) à <@${id}>.`, [
-        { name: 'Commande', value: 'Vérifie avec `+perms`' },
-      ]);
+      return ctx.ok('Propriétaire retiré', `<@${id}> n’a plus les droits du bot.`);
     },
   },
 ];

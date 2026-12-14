@@ -4,6 +4,7 @@ const comp = require('../core/components');
 const db = require('../core/database');
 const cases = require('../core/cases');
 const filters = require('../security/filters');
+const antiraid = require('../core/antiraid');
 const { COLORS, INVITE_PATTERN } = require('../core/constants');
 const { cut, resolveChannel } = require('../core/helpers');
 const { formatTimestamp, formatDuration, parseDuration } = require('../core/duration');
@@ -215,8 +216,8 @@ const security = [
         });
       }
 
-      if (sub === 'status') {
-        return antiraidStatus(ctx, config);
+      if (sub === 'status' || sub === 'menu') {
+        return ctx.reply(antiraid.statusPanel(ctx.cfg));
       }
 
       const value = toggleValue(sub);
@@ -224,7 +225,7 @@ const security = [
         if (sub) {
           return ctx.fail('Sous-commande inconnue', 'Utilise `on`, `off`, `config`, `reset` ou `status`.\n`+antiraid on`');
         }
-        return antiraidStatus(ctx, config);
+        return ctx.reply(antiraid.statusPanel(ctx.cfg));
       }
 
       config.enabled = value;

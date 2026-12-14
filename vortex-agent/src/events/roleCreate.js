@@ -3,6 +3,7 @@
 const { Events } = require('discord.js');
 const db = require('../core/database');
 const logs = require('../core/logs');
+const antiraid = require('../core/antiraid');
 const { COLORS } = require('../core/constants');
 
 module.exports = {
@@ -10,6 +11,7 @@ module.exports = {
   async execute(client, role) {
     if (!role?.guild) return;
     const config = db.getGuild(role.guild.id);
+    await antiraid.guard(role.guild, 'roleCreate', role);
 
     await logs
       .emit(role.guild, config, 'roles', {

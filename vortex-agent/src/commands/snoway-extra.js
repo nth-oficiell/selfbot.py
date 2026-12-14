@@ -8,7 +8,7 @@ const db = require('../core/database');
 const bulk = require('../core/bulk');
 const snipes = require('../core/snipes');
 const { COLORS } = require('../core/constants');
-const { OWNER_IDS } = require('../core/owners');
+const owners = require('../core/owners');
 const { cut, resolveTarget } = require('../core/helpers');
 const { formatTimestamp } = require('../core/duration');
 
@@ -50,24 +50,27 @@ function nicknameHistory(entries, userId) {
 module.exports = [
   {
     name: 'owner',
-    category: 'utilities',
-    description: 'Contacter le propriétaire du bot',
-    usage: '+owner',
+    category: 'administration',
+    description: 'Ajouter un membre aux propriétaires du bot',
+    usage: '+owner [@membre]',
     async execute(ctx) {
-      const owners = [...OWNER_IDS].map((id) => `<@${id}>`).join(' · ') || 'Non défini';
+      if (!owners.isOwner(ctx.member)) {
+        return ctx.fail('Réservé au propriétaire', 'Seul un propriétaire peut nommer un autre propriétaire.');
+      }
 
-      return ctx.reply(
-        comp.panel({
-          eyebrow: 'Contact',
-          title: 'Propriétaire du bot',
-          body: 'Écris au propriétaire pour un bug, une idée ou une demande.',
-          fields: [
-            { name: 'Propriétaire', value: owners },
-            { name: 'Dépôt', value: `[GitHub](${REPO_URL})` },
-          ],
-          footer: 'Réponse selon disponibilité',
-          color: COLORS.base,
-        }),
+      const target = resolveTarget(ctx.message, ctx.args);
+
+      if (!target.id) {
+        return ctx.info('Propriétaires', null, [
+          { name: 'Membres', value: owners.list().map((id) => `<@${id}>`).join(' · ') },
+        ]);
+      }
+
+      const added = owners.addOwner(target.id);
+
+      return ctx.ok(
+        added ? 'Propriétaire ajouté' : 'Déjà propriétaire',
+        `<@${target.id}> a toutes les permissions du bot.`,
       );
     },
   },

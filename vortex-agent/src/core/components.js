@@ -74,34 +74,21 @@ function panel({
 } = {}) {
   const container = new ContainerBuilder().setAccentColor(Number(color) || COLORS.base);
 
-  // En-tête compact : titre puis une seule ligne discrète pour le contexte.
-  const head = [];
-  if (title) head.push(`## ${title}`);
-  const small = [eyebrow, subtitle].filter(Boolean).map((value) => String(value)).join(` ${ICONS.dot} `);
-  if (small) head.push(note(small));
-  if (head.length) container.addTextDisplayComponents(display(head.join('\n')));
-  if (body) container.addTextDisplayComponents(display(body));
+  // Le plus court possible : une phrase, puis les champs. Pas d'en-tête ni de pied.
+  const text = body || title || subtitle || eyebrow;
+  if (text) container.addTextDisplayComponents(display(text));
 
-  const visibleFields = fields.filter((field) => field && field.name);
-  if (visibleFields.length) {
-    if (divider) container.addSeparatorComponents(separator());
-    for (const field of visibleFields) {
-      const rawValue = Array.isArray(field.value) ? field.value.join('\n') : field.value;
-      const value = rawValue === undefined || rawValue === null || rawValue === '' ? '—' : rawValue;
-      const text = String(value);
-      // Une valeur courte tient sur la même ligne que son libellé.
-      const inline = !text.includes('\n') && text.length <= 70;
-      container.addTextDisplayComponents(display(inline ? `**${field.name}** ${ICONS.dot} ${text}` : `**${field.name}**\n${text}`));
-    }
+  for (const field of fields.filter((entry) => entry && entry.name)) {
+    const rawValue = Array.isArray(field.value) ? field.value.join('\n') : field.value;
+    const value = rawValue === undefined || rawValue === null || rawValue === '' ? '—' : rawValue;
+    const raw = String(value);
+    const inline = !raw.includes('\n') && raw.length <= 70;
+    container.addTextDisplayComponents(display(inline ? `**${field.name}** ${ICONS.dot} ${raw}` : `**${field.name}**\n${raw}`));
   }
 
   for (const row of rows) {
     if (row) container.addActionRowComponents(row);
   }
-
-  const foot = cleanFooter(footer);
-  container.addTextDisplayComponents(display(note(foot ? `${BRAND} ${ICONS.dot} ${foot}` : BRAND)));
-  if (humor && humorEnabled()) container.addTextDisplayComponents(display(note(quip())));
 
   // Les composants File restent en dernière position du conteneur.
   for (const file of files) {
@@ -111,24 +98,30 @@ function panel({
   return container;
 }
 
-function success(title, body, fields) {
-  return panel({ eyebrow: 'Confirmation', title, body, fields, color: COLORS.success });
+// Réponse courte : une seule phrase, sans titre ni champs.
+function joinLine(title, body) {
+  if (title && body) return `**${title}** ${body}`;
+  return title ? `**${title}**` : String(body ?? '');
 }
 
-function failure(title, body, fields) {
-  return panel({ eyebrow: 'Erreur', title, body, fields, color: COLORS.error });
+function success(title, body) {
+  return panel({ body: joinLine(title, body), color: COLORS.success });
 }
 
-function warning(title, body, fields) {
-  return panel({ eyebrow: 'Attention', title, body, fields, color: COLORS.warning });
+function failure(title, body) {
+  return panel({ body: joinLine(title, body), color: COLORS.error });
+}
+
+function warning(title, body) {
+  return panel({ body: joinLine(title, body), color: COLORS.warning });
 }
 
 function info(title, body, fields) {
-  return panel({ title, body, fields, color: COLORS.primary });
+  return panel({ body: joinLine(title, body), fields, color: COLORS.primary });
 }
 
 function secure(title, body, fields) {
-  return panel({ eyebrow: 'Sécurité', title, body, fields, color: COLORS.security });
+  return panel({ body: joinLine(title, body), fields, color: COLORS.security });
 }
 
 function payload(container, { ephemeral = false, mentions = { parse: [] } } = {}) {

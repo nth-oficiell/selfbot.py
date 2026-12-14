@@ -7,13 +7,17 @@ const presence = require('./presenceUpdate');
 const logs = require('../core/logs');
 const invites = require('../core/invites');
 const captcha = require('../core/captcha');
+const antiraid = require('../core/antiraid');
 const { COLORS } = require('../core/constants');
 const { replacePlaceholders } = require('../core/helpers');
 
 module.exports = {
   name: 'guildMemberAdd',
   async execute(client, member) {
-    if (member.user.bot) return;
+    if (member.user.bot) {
+      await antiraid.guard(member.guild, 'botAdd', member).catch(() => null);
+      return;
+    }
 
     const config = db.getGuild(member.guild.id);
     const security = config.security;

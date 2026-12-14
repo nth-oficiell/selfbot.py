@@ -396,6 +396,10 @@ module.exports = {
         }
       }
 
+      if (interaction.customId?.startsWith('raid:')) {
+        return await require('../core/antiraid').handleInteraction(interaction);
+      }
+
       if (interaction.customId?.startsWith('captcha:')) {
         return await captcha.handleInteraction(interaction);
       }
