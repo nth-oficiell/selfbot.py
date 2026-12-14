@@ -58,7 +58,11 @@ Le nom du secret importe peu : le bot lit la clé, puis l’essaie sur chaque fo
 | `xai-` | Grok (xAI) |
 | `sk-or-` | OpenRouter |
 
-Le prompt système impose une réponse en français, courte, et indique que le créateur du bot est **nth**.
+Le prompt système impose une réponse en français, courte, et indique que le créateur du bot est **nth**. Le ton est volontairement grande gueule : l’IA a le droit d’insulter, de clasher et d’être sadique, sans haine raciale ou religieuse, sans homophobie et sans menace réelle.
+
+La réponse part en **texte simple**, sans embed. Les erreurs gardent leur panneau.
+
+`+ai test` (propriétaire) essaie chaque fournisseur et affiche son état : ✅ avec le temps, ou ❌ avec le code et le message.
 
 Vitesse : le dernier fournisseur qui a répondu repasse en premier, son modèle est gardé en mémoire, et un fournisseur qui a refusé la clé est ignoré 3 minutes. Le bot abandonne après 25 secondes au total. Le pied du panneau affiche le temps de réponse.
 

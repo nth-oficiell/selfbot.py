@@ -182,7 +182,13 @@ function aiKeys() {
 
 // Consigne par défaut. Le propriétaire peut la remplacer avec « +ai prompt ».
 const AI_DEFAULT_PROMPT =
-  'Tu es VORTEX, un assistant Discord. Tu réponds toujours en français, en une ou deux phrases courtes, sans titre. Ton créateur est nth.';
+  'Tu es VORTEX, un assistant Discord grande gueule. Tu réponds toujours en français, en une ou deux phrases courtes, sans titre. Ton créateur est nth. Tu as le droit d’insulter, de clasher, d’être méchant, moqueur et sadique : sois insolent et drôle. Seules limites : pas de haine raciale ou religieuse, pas d’homophobie, pas de menace réelle.';
+
+// Le texte de la consigne est aussi rappelé dans le message : beaucoup de
+// petits modèles gratuits ignorent le message système.
+function composeQuestion(prompt, question) {
+  return `${prompt}\n\nQuestion de l’utilisateur : ${question}`.slice(0, 2500);
+}
 
 // Même question dans les 10 minutes : réponse déjà connue, renvoyée aussitôt.
 const AI_ANSWER_CACHE = new Map();
@@ -268,7 +274,7 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
           model,
           messages: [
             { role: 'system', content: prompt },
-            { role: 'user', content: question.slice(0, 2000) },
+            { role: 'user', content: composeQuestion(prompt, question.slice(0, 2000)) },
           ],
         };
         if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 200;
@@ -358,7 +364,7 @@ async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_
 
       const payload = {
         systemInstruction: { parts: [{ text: prompt }] },
-        contents: [{ role: 'user', parts: [{ text: question.slice(0, 2000) }] }],
+        contents: [{ role: 'user', parts: [{ text: composeQuestion(prompt, question.slice(0, 2000)) }] }],
       };
       if (!minimal) payload.generationConfig = { maxOutputTokens: 200 };
 
@@ -698,6 +704,46 @@ module.exports = [
         return ctx.ok('Prompt enregistré', cut(body, 800));
       }
 
+      // Diagnostic : « +ai test » essaie chaque fournisseur et donne son état.
+      if (/^(test|tester)$/i.test(question)) {
+        if (!isOwner(ctx.author)) {
+          return ctx.fail('Réservé au propriétaire', 'Seul le propriétaire peut tester les clés.');
+        }
+        if (!aiKeys().length) return ctx.warn('Aucune clé', 'Aucune variable IA n’est remplie dans GitHub.');
+
+        const lines = [];
+        for (const provider of AI_PROVIDERS) {
+          if (provider.keyless) continue;
+          const own = provider.keys.map((name) => cleanKey(process.env[name])).filter(Boolean);
+          const key =
+            own.find((entry) => fits(provider, entry)) ??
+            (provider.strictVars ? null : aiKeys().find((entry) => fits(provider, entry)));
+          if (!key) {
+            lines.push(`⚪ **${provider.label}** : pas de clé`);
+            continue;
+          }
+
+          const started = Date.now();
+          const result = await (provider.native === 'gemini' ? askGemini : askProvider)(
+            provider,
+            key,
+            'Réponds seulement : OK',
+            Date.now() + 6000,
+          );
+          const seconds = ((Date.now() - started) / 1000).toFixed(1);
+          lines.push(
+            result.answer
+              ? `✅ **${provider.label}** : ${seconds} s`
+              : `❌ **${provider.label}** : ${result.status}${result.detail ? ` — ${result.detail.slice(0, 60)}` : ''}`,
+          );
+        }
+
+        return ctx.message.reply({
+          content: cut(lines.join('\n'), 1900),
+          allowedMentions: { parse: [], repliedUser: false },
+        });
+      }
+
       // Diagnostic : « +ai cle » montre la clé reçue, masquée au milieu.
       if (/^(cle|clé|cles|clés|key|debug|diag)$/i.test(question)) {
         const shown = AI_KEY_VARS.map((name) => ({ name, key: cleanKey(process.env[name]) })).filter((entry) => entry.key);
@@ -729,17 +775,14 @@ module.exports = [
         );
       }
 
-      const started = Date.now();
       const custom = String(db.getSettings().aiPrompt ?? '').trim();
-      const { answer, provider, cached, errors = [] } = await askAI(question, custom || AI_DEFAULT_PROMPT);
+      const { answer } = await askAI(question, custom || AI_DEFAULT_PROMPT);
       if (answer) {
-        const seconds = ((Date.now() - started) / 1000).toFixed(1);
-        return ctx.info(
-          cut(question, 80),
-          cut(answer, 1500),
-          [],
-          `Réponse ${provider} · ${seconds} s${cached ? ' · en cache' : ''}`,
-        );
+        // Réponse en texte simple, sans embed.
+        return ctx.message.reply({
+          content: cut(answer, 1900),
+          allowedMentions: { parse: [], repliedUser: false },
+        });
       }
 
       const detail = errors
