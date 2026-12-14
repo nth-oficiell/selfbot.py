@@ -180,10 +180,13 @@ function aiKeys() {
   return keys;
 }
 
-// Consigne donnée à chaque modèle : réponse courte, en français, et le nom du
-// créateur quand on le demande.
-const AI_SYSTEM_PROMPT =
+// Consigne par défaut. Le propriétaire peut la remplacer avec « +ai prompt ».
+const AI_DEFAULT_PROMPT =
   'Tu es VORTEX, un assistant Discord. Tu réponds toujours en français, en une ou deux phrases courtes, sans titre. Ton créateur est nth.';
+
+// Même question dans les 10 minutes : réponse déjà connue, renvoyée aussitôt.
+const AI_ANSWER_CACHE = new Map();
+const AI_ANSWER_TTL = 10 * 60 * 1000;
 
 const AI_MODEL_CACHE = new Map();
 // Dernier fournisseur qui a répondu : il repasse en premier pour aller vite.
@@ -250,7 +253,7 @@ function pause(ms) {
 // Un 400 peut venir du modèle ou d'un paramètre : on réessaie sans limite de
 // tokens, puis avec les modèles de repli. Une limite de débit annonce un délai :
 // on l'attend une fois au lieu d'abandonner.
-async function askProvider(provider, key, question, deadline) {
+async function askProvider(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT) {
   // Fournisseur déjà gagnant : on réutilise son modèle sans relire la liste.
   const known = AI_LAST_OK?.label === provider.label ? AI_LAST_OK.model : null;
   const discovered = known ?? (await providerModel(provider, key));
@@ -264,11 +267,11 @@ async function askProvider(provider, key, question, deadline) {
         const payload = {
           model,
           messages: [
-            { role: 'system', content: AI_SYSTEM_PROMPT },
+            { role: 'system', content: prompt },
             { role: 'user', content: question.slice(0, 2000) },
           ],
         };
-        if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 300;
+        if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 200;
 
         try {
           const response = await fetch(provider.url, {
@@ -298,7 +301,7 @@ async function askProvider(provider, key, question, deadline) {
 
           const wait = Number((last.detail.match(/retry after (\d+)s/i) ?? [])[1]);
           const limited = status === 402 || status === 429;
-          if (limited && wait && wait <= 20 && attempt === 0 && Date.now() + wait * 1000 < deadline) {
+          if (limited && wait && wait <= 12 && attempt === 0 && Date.now() + wait * 1000 < deadline) {
             await pause(wait * 1000 + 700);
             continue;
           }
@@ -344,7 +347,7 @@ async function geminiModel(key) {
 
 // Appel Gemini au format natif. Les clés « AQ. » de Google refusent
 // « Authorization: Bearer » : seul l'en-tête x-goog-api-key est accepté.
-async function askGemini(provider, key, question, deadline) {
+async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT) {
   const discovered = AI_LAST_OK?.label === 'Gemini' ? AI_LAST_OK.model : await geminiModel(key);
   const models = [discovered, AI_MODEL_CACHE.get('Gemini'), ...(provider.fallbacks ?? []), provider.model].filter(Boolean);
   let last = { status: 'réseau' };
@@ -354,10 +357,10 @@ async function askGemini(provider, key, question, deadline) {
       if (Date.now() > deadline) return last;
 
       const payload = {
-        systemInstruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
+        systemInstruction: { parts: [{ text: prompt }] },
         contents: [{ role: 'user', parts: [{ text: question.slice(0, 2000) }] }],
       };
-      if (!minimal) payload.generationConfig = { maxOutputTokens: 300 };
+      if (!minimal) payload.generationConfig = { maxOutputTokens: 200 };
 
       try {
         const response = await fetch(
@@ -400,7 +403,20 @@ async function askGemini(provider, key, question, deadline) {
   return last;
 }
 
-async function askAI(question) {
+function remember(cacheKey, result) {
+  AI_ANSWER_CACHE.set(cacheKey, { answer: result.answer, provider: result.provider, model: result.model, at: Date.now() });
+  if (AI_ANSWER_CACHE.size > 50) {
+    AI_ANSWER_CACHE.delete(AI_ANSWER_CACHE.keys().next().value);
+  }
+}
+
+async function askAI(question, prompt = AI_DEFAULT_PROMPT) {
+  const cacheKey = question.trim().toLowerCase();
+  const cached = AI_ANSWER_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.at < AI_ANSWER_TTL) {
+    return { answer: cached.answer, provider: cached.provider, model: cached.model, cached: true };
+  }
+
   const errors = [];
   const keys = aiKeys();
   const tried = new Set();
@@ -414,8 +430,11 @@ async function askAI(question) {
     if (!provider.model) continue;
     if ((AI_COOLDOWN.get(provider.label) ?? 0) > Date.now()) continue;
     if (provider.keyless) {
-      const result = await askProvider(provider, '', question, deadline);
-      if (result.answer) return result;
+      const result = await askProvider(provider, '', question, deadline, prompt);
+      if (result.answer) {
+        remember(cacheKey, result);
+        return result;
+      }
       errors.push({ provider: provider.label, ...result });
       continue;
     }
@@ -436,8 +455,12 @@ async function askAI(question) {
         key,
         question,
         deadline,
+        prompt,
       );
-      if (result.answer) return result;
+      if (result.answer) {
+        remember(cacheKey, result);
+        return result;
+      }
       if (result.status !== 401 && result.status !== 403) refused = false;
       errors.push({ provider: provider.label, key, ...result });
     }
@@ -643,10 +666,37 @@ module.exports = [
     name: 'chatgpt',
     category: 'utilities',
     description: 'Poser une question à l’IA',
-    usage: '+chatgpt <question>',
+    usage: '+chatgpt <question> | +chatgpt prompt <texte>',
     async execute(ctx) {
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
+
+      // « +ai prompt » : voir ou changer la consigne donnée au modèle.
+      if (/^prompt\b/i.test(question)) {
+        if (!isOwner(ctx.author)) {
+          return ctx.fail('Réservé au propriétaire', 'Seul le propriétaire peut changer le prompt.');
+        }
+
+        const body = question.replace(/^prompt\s*/i, '').trim();
+        const saved = String(db.getSettings().aiPrompt ?? '').trim();
+
+        if (!body || body === '""' || body === "''") {
+          return ctx.info('Prompt actuel', cut(saved || AI_DEFAULT_PROMPT, 1200), [
+            { name: 'Changer', value: '`+ai prompt <texte>`' },
+            { name: 'Défaut', value: '`+ai prompt reset`' },
+          ]);
+        }
+
+        if (/^(reset|défaut|defaut)$/i.test(body)) {
+          db.getSettings().aiPrompt = '';
+          db.save();
+          return ctx.ok('Prompt réinitialisé', cut(AI_DEFAULT_PROMPT, 800));
+        }
+
+        db.getSettings().aiPrompt = body.slice(0, 1000);
+        db.save();
+        return ctx.ok('Prompt enregistré', cut(body, 800));
+      }
 
       // Diagnostic : « +ai cle » montre la clé reçue, masquée au milieu.
       if (/^(cle|clé|cles|clés|key|debug|diag)$/i.test(question)) {
@@ -680,10 +730,16 @@ module.exports = [
       }
 
       const started = Date.now();
-      const { answer, provider, errors = [] } = await askAI(question);
+      const custom = String(db.getSettings().aiPrompt ?? '').trim();
+      const { answer, provider, cached, errors = [] } = await askAI(question, custom || AI_DEFAULT_PROMPT);
       if (answer) {
         const seconds = ((Date.now() - started) / 1000).toFixed(1);
-        return ctx.info(cut(question, 80), cut(answer, 1500), [], `Réponse ${provider} · ${seconds} s`);
+        return ctx.info(
+          cut(question, 80),
+          cut(answer, 1500),
+          [],
+          `Réponse ${provider} · ${seconds} s${cached ? ' · en cache' : ''}`,
+        );
       }
 
       const detail = errors

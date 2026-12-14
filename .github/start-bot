@@ -41,3 +41,4 @@ Relance 2026-12-14 14:10 UTC - cle nettoyee (Bearer, guillemets, zero-width), cl
 Relance 2026-12-14 14:35 UTC - +restart relance vraiment le bot (code 75, boucle du workflow) et nouvelle cle Grok
 Relance 2026-12-14 15:05 UTC - IA en francais avec createur nth, reponses plus rapides (dernier fournisseur en premier, modele en cache, 25 s max)
 Relance 2026-12-14 15:40 UTC - cles Gemini AQ. via x-goog-api-key, panneau limite gratuite supprime
+Relance 2026-12-14 16:05 UTC - +ai prompt (voir/changer/reset), cache de 10 min, reponses plus courtes
