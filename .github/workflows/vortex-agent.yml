@@ -51,6 +51,14 @@ jobs:
         run: |
           echo "::notice::longueur du token recu = ${#DISCORD_TOKEN}"
           echo "::notice::cles IA recues : mistral ${#API_MISTRAL}, groq ${#GROQ_API_KEY}, grok ${#XAI_API_KEY}, gemini ${#GEMINI_API_KEY} caractere(s)"
+          case "$API_MISTRAL" in
+            gsk_*) echo "::notice::API_MISTRAL ressemble a une cle Groq" ;;
+            xai-*) echo "::notice::API_MISTRAL ressemble a une cle Grok" ;;
+            AIza*) echo "::notice::API_MISTRAL ressemble a une cle Gemini" ;;
+            sk-or-*) echo "::notice::API_MISTRAL ressemble a une cle OpenRouter" ;;
+            '') echo "::warning::API_MISTRAL est vide" ;;
+            *) echo "::notice::API_MISTRAL : prefixe inconnu, la cle sera essayee sur chaque fournisseur" ;;
+          esac
           if [ -z "$DISCORD_TOKEN" ]; then
             echo "::error::Aucun token recu. Ajoute le secret DISCORD_TOKEN dans Settings > Secrets and variables > Actions."
             exit 1

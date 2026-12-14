@@ -35,3 +35,4 @@ Relance 2026-12-14 11:30 UTC - mistral, alias, tickets, design
 Relance 2026-12-14 11:32 UTC - cle API_MISTRAL dans le workflow
 Relance 2026-12-14 12:10 UTC - IA multi-fournisseurs (Groq/Gemini), texte en plus dans les panneaux
 Relance 2026-12-14 12:45 UTC - detection de la cle IA par son prefixe (secret mal nomme accepte)
+Relance 2026-12-14 13:05 UTC - la cle est essayee sur chaque fournisseur, modele lu dans la liste

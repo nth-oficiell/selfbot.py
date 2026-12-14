@@ -19,8 +19,9 @@ function timeout(ms = 8000) {
   return AbortSignal.timeout(ms);
 }
 
-// Le préfixe de la clé dit à quel fournisseur elle appartient, donc le nom du
-// secret GitHub n'a pas besoin d'être exact.
+// Le nom du secret n'a pas d'importance : le bot lit la clé, puis l'essaie sur
+// chaque fournisseur. Le préfixe ne sert que d'indice, car un 401 ne dit pas
+// quel fournisseur possède la clé.
 const AI_KEY_VARS = [
   'API_MISTRAL',
   'MISTRAL_API_KEY',
@@ -33,7 +34,8 @@ const AI_KEY_VARS = [
   'BASETEN_API_KEY',
 ];
 
-// Fournisseurs IA compatibles OpenAI. Le premier qui répond gagne.
+// Fournisseurs IA compatibles OpenAI, dans l'ordre d'essai. `prefer` choisit le
+// modèle dans la liste du fournisseur, `model` sert de repli.
 const AI_PROVIDERS = [
   {
     label: 'Groq',
@@ -41,13 +43,15 @@ const AI_PROVIDERS = [
     prefixes: ['gsk_'],
     url: 'https://api.groq.com/openai/v1/chat/completions',
     model: 'llama-3.3-70b-versatile',
+    prefer: [/llama-3\.3-70b/, /llama-3\.1-70b/],
   },
   {
     label: 'Grok',
     keys: ['XAI_API_KEY', 'GROK_API_KEY'],
     prefixes: ['xai-'],
     url: 'https://api.x.ai/v1/chat/completions',
-    model: 'grok-3-mini',
+    model: 'grok-4-fast',
+    prefer: [/^grok-4-fast/, /^grok-4/, /^grok-3/, /^grok/],
   },
   {
     label: 'Gemini',
@@ -55,6 +59,7 @@ const AI_PROVIDERS = [
     prefixes: ['AIza'],
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     model: 'gemini-2.0-flash',
+    prefer: [/^gemini-2\.5-flash/, /^gemini-2\.0-flash/, /flash/],
   },
   {
     label: 'OpenRouter',
@@ -62,7 +67,17 @@ const AI_PROVIDERS = [
     prefixes: ['sk-or-'],
     url: 'https://openrouter.ai/api/v1/chat/completions',
     model: 'meta-llama/llama-3.3-70b-instruct:free',
+    prefer: [/llama-3\.3-70b.*:free/, /:free$/],
   },
+  {
+    label: 'Mistral',
+    keys: ['API_MISTRAL', 'MISTRAL_API_KEY'],
+    prefixes: [],
+    url: 'https://api.mistral.ai/v1/chat/completions',
+    model: 'mistral-small-latest',
+    prefer: [/^mistral-small/, /^mistral-medium/],
+  },
+  // Une clé Baseten ne part que si son modèle est connu.
   {
     label: 'Baseten',
     keys: ['BASETEN_API_KEY'],
@@ -71,17 +86,7 @@ const AI_PROVIDERS = [
     url: 'https://inference.baseten.co/v1/chat/completions',
     model: process.env.BASETEN_MODEL_ID,
   },
-  // Dernier : toute clé sans préfixe connu est tentée chez Mistral.
-  {
-    label: 'Mistral',
-    keys: ['API_MISTRAL', 'MISTRAL_API_KEY'],
-    prefixes: [],
-    url: 'https://api.mistral.ai/v1/chat/completions',
-    model: 'mistral-small-latest',
-  },
 ];
-
-const KNOWN_PREFIXES = AI_PROVIDERS.flatMap((provider) => provider.prefixes);
 
 function cleanKey(value) {
   return String(value ?? '')
@@ -89,59 +94,99 @@ function cleanKey(value) {
     .replace(/^["'`]+|["'`]+$/g, '');
 }
 
-function keyMatches(provider, key) {
-  if (!provider.prefixes.length) {
-    if (provider.strictVars) return key.length >= 10;
-    if (KNOWN_PREFIXES.some((prefix) => key.startsWith(prefix))) return false;
-    return key.length >= 20;
-  }
-  return provider.prefixes.some((prefix) => key.startsWith(prefix));
-}
-
-function aiKey(provider) {
-  // Un fournisseur strict ne lit que ses propres variables (Baseten).
-  const names = provider.strictVars ? provider.keys : [...new Set([...provider.keys, ...AI_KEY_VARS])];
-  for (const name of names) {
+function aiKeys() {
+  const seen = new Set();
+  const keys = [];
+  for (const name of AI_KEY_VARS) {
     const key = cleanKey(process.env[name]);
-    if (key && keyMatches(provider, key)) return key;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    keys.push(key);
   }
-  return null;
+  return keys;
 }
 
-function aiReady() {
-  return AI_PROVIDERS.filter((provider) => provider.model && aiKey(provider));
+const AI_MODEL_CACHE = new Map();
+
+function chooseModel(provider, ids) {
+  const usable = ids.filter(
+    (id) => typeof id === 'string' && !/embed|whisper|tts|guard|moderation|rerank|dall|image|audio|transcri/i.test(id),
+  );
+  for (const pattern of provider.prefer ?? []) {
+    const hit = usable.find((id) => pattern.test(id));
+    if (hit) return hit;
+  }
+  return usable[0] ?? null;
+}
+
+async function providerModel(provider, key) {
+  if (!(provider.prefer ?? []).length) return provider.model || null;
+  if (AI_MODEL_CACHE.has(provider.label)) return AI_MODEL_CACHE.get(provider.label);
+
+  let model = null;
+  try {
+    const response = await fetch(provider.url.replace(/\/chat\/completions$/, '/models'), {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: timeout(8000),
+    });
+    if (response.ok) {
+      const body = await response.json();
+      model = chooseModel(provider, (body?.data ?? []).map((entry) => entry.id));
+    }
+  } catch {
+    // Liste indisponible : on garde le modèle par défaut.
+  }
+
+  if (model) AI_MODEL_CACHE.set(provider.label, model);
+  return model;
 }
 
 async function askAI(question) {
   const errors = [];
+  const keys = aiKeys();
+  const tried = new Set();
+  const deadline = Date.now() + 60000;
 
-  for (const provider of aiReady()) {
-    try {
-      const response = await fetch(provider.url, {
-        method: 'POST',
-        signal: timeout(20000),
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${aiKey(provider)}` },
-        body: JSON.stringify({
-          model: provider.model,
-          max_tokens: 400,
-          messages: [
-            { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
-            { role: 'user', content: question.slice(0, 2000) },
-          ],
-        }),
-      });
+  for (const provider of AI_PROVIDERS) {
+    if (!provider.model) continue;
+    const own = provider.keys.map((name) => cleanKey(process.env[name])).filter(Boolean);
+    if (provider.strictVars && !own.length) continue;
+    const candidates = own.length ? own : keys;
 
-      if (!response.ok) {
-        errors.push({ provider: provider.label, status: response.status });
-        continue;
+    for (const key of candidates) {
+      const tag = `${provider.label}:${key.slice(-8)}`;
+      if (tried.has(tag)) continue;
+      tried.add(tag);
+      if (Date.now() > deadline) return { errors };
+
+      const model = (await providerModel(provider, key)) || provider.model;
+      try {
+        const response = await fetch(provider.url, {
+          method: 'POST',
+          signal: timeout(15000),
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+          body: JSON.stringify({
+            model,
+            max_tokens: 400,
+            messages: [
+              { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
+              { role: 'user', content: question.slice(0, 2000) },
+            ],
+          }),
+        });
+
+        if (!response.ok) {
+          errors.push({ provider: provider.label, status: response.status });
+          continue;
+        }
+
+        const body = await response.json();
+        const answer = body?.choices?.[0]?.message?.content;
+        if (answer) return { answer, provider: provider.label, model };
+        errors.push({ provider: provider.label, status: 'vide' });
+      } catch (error) {
+        errors.push({ provider: provider.label, status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' });
       }
-
-      const body = await response.json();
-      const answer = body?.choices?.[0]?.message?.content;
-      if (answer) return { answer, provider: provider.label };
-      errors.push({ provider: provider.label, status: 'vide' });
-    } catch (error) {
-      errors.push({ provider: provider.label, status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' });
     }
   }
 
@@ -347,7 +392,7 @@ module.exports = [
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
 
-      if (!aiReady().length) {
+      if (!aiKeys().length) {
         return ctx.info(
           'Clé IA manquante',
           'Ajoute une clé IA dans GitHub, puis relance le bot. Le nom du secret n’a pas d’importance.',
@@ -355,7 +400,7 @@ module.exports = [
             { name: 'Groq', value: `[console.groq.com](${GROQ_KEY_URL})` },
             { name: 'Gemini', value: `[aistudio.google.com](${GEMINI_KEY_URL})` },
           ],
-          'Préfixes lus : `gsk_` Groq · `AIza` Gemini · `xai-` Grok · `sk-or-` OpenRouter.',
+          'La clé est essayée chez Groq, Grok, Gemini, OpenRouter, puis Mistral.',
         );
       }
 
@@ -363,6 +408,14 @@ module.exports = [
       if (answer) return ctx.info(cut(question, 80), cut(answer, 1500), [], `Réponse ${provider}`);
 
       const detail = errors.map((entry) => `${entry.provider} ${entry.status}`).join(' · ');
+      if (errors.length && errors.every((entry) => entry.status === 401 || entry.status === 403)) {
+        return ctx.warn(
+          'Clé refusée',
+          'Aucun fournisseur n’accepte cette clé. Vérifie qu’elle est complète et qu’elle vient bien d’un service IA.',
+          [],
+          cut(detail, 110),
+        );
+      }
       if (errors.some((entry) => entry.status === 402)) {
         return ctx.warn(
           'Crédit IA épuisé',

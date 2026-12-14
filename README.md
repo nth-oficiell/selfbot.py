@@ -49,16 +49,16 @@ Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `
 
 `+chatgpt` (ou `+ai`) essaie plusieurs fournisseurs dans l’ordre : Groq, Grok, Gemini, OpenRouter, Baseten, puis Mistral. Une seule clé valide suffit.
 
-Le nom du secret importe peu : le bot lit la clé et son préfixe décide du fournisseur.
+Le nom du secret importe peu : le bot lit la clé, puis l’essaie sur chaque fournisseur jusqu’à ce qu’un l’accepte. Une clé sans préfixe connu marche donc aussi.
 
-| Préfixe | Fournisseur |
+| Préfixe (indice) | Fournisseur |
 | --- | --- |
 | `gsk_` | Groq |
 | `AIza` | Gemini |
 | `xai-` | Grok (xAI) |
 | `sk-or-` | OpenRouter |
 
-Une clé sans préfixe connu est tentée chez Mistral. Si Mistral renvoie `402`, ajoute une clé gratuite Groq ou Gemini. `+osu` attend `OSU_API_KEY`.
+Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle ne casse rien. Si tout répond `402`, ajoute une clé gratuite Groq ou Gemini. `+osu` attend `OSU_API_KEY`.
 
 ```text
 +help            liste des catégories
