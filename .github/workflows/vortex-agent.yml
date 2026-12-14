@@ -45,12 +45,33 @@ jobs:
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
           API_MISTRAL: ${{ secrets.API_MISTRAL || vars.API_MISTRAL }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY || vars.MISTRAL_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || vars.GROQ_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY || vars.XAI_API_KEY }}
+          GROK_API_KEY: ${{ secrets.GROK_API_KEY || vars.GROK_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY || vars.GOOGLE_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY || vars.CEREBRAS_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || vars.OPENROUTER_API_KEY }}
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY || vars.TOGETHER_API_KEY }}
+          DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY || vars.DEEPINFRA_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || vars.HF_TOKEN }}
+          HUGGINGFACE_API_KEY: ${{ secrets.HUGGINGFACE_API_KEY || vars.HUGGINGFACE_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || vars.NVIDIA_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY || vars.SAMBANOVA_API_KEY }}
+          BASETEN_API_KEY: ${{ secrets.BASETEN_API_KEY || vars.BASETEN_API_KEY }}
+          BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY || vars.AI_API_KEY }}
+          AI_BASE_URL: ${{ secrets.AI_BASE_URL || vars.AI_BASE_URL }}
+          AI_MODEL: ${{ secrets.AI_MODEL || vars.AI_MODEL }}
         run: |
           echo "::notice::longueur du token recu = ${#DISCORD_TOKEN}"
           echo "::notice::cles IA recues : mistral ${#API_MISTRAL}, groq ${#GROQ_API_KEY}, grok ${#XAI_API_KEY}, gemini ${#GEMINI_API_KEY} caractere(s)"
+          for name in GEMINI_API_KEY GOOGLE_API_KEY API_MISTRAL MISTRAL_API_KEY GROQ_API_KEY CEREBRAS_API_KEY OPENROUTER_API_KEY TOGETHER_API_KEY DEEPINFRA_API_KEY HF_TOKEN HUGGINGFACE_API_KEY NVIDIA_API_KEY SAMBANOVA_API_KEY XAI_API_KEY GROK_API_KEY BASETEN_API_KEY AI_API_KEY; do
+            value=$(printenv "$name" || true)
+            if [ -n "$value" ]; then echo "::notice::$name = ${#value} caractere(s)"; fi
+          done
+          if [ -n "$AI_BASE_URL" ]; then echo "::notice::serveur IA maison configure : $AI_BASE_URL"; fi
           case "$API_MISTRAL" in
             gsk_*) echo "::notice::API_MISTRAL ressemble a une cle Groq" ;;
             xai-*) echo "::notice::API_MISTRAL ressemble a une cle Grok" ;;
@@ -80,6 +101,16 @@ jobs:
           GROK_API_KEY: ${{ secrets.GROK_API_KEY || vars.GROK_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || vars.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY || vars.CEREBRAS_API_KEY }}
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY || vars.TOGETHER_API_KEY }}
+          DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY || vars.DEEPINFRA_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || vars.HF_TOKEN }}
+          HUGGINGFACE_API_KEY: ${{ secrets.HUGGINGFACE_API_KEY || vars.HUGGINGFACE_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || vars.NVIDIA_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY || vars.SAMBANOVA_API_KEY }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY || vars.AI_API_KEY }}
+          AI_BASE_URL: ${{ secrets.AI_BASE_URL || vars.AI_BASE_URL }}
+          AI_MODEL: ${{ secrets.AI_MODEL || vars.AI_MODEL }}
           BASETEN_API_KEY: ${{ secrets.BASETEN_API_KEY || vars.BASETEN_API_KEY }}
           BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
           OSU_API_KEY: ${{ secrets.OSU_API_KEY || vars.OSU_API_KEY }}

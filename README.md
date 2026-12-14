@@ -47,26 +47,36 @@ La configuration se fait par menus de sélection : `+config` ouvre les sections,
 
 Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `+kick`, `+m` pour `+mute`, `+w` pour `+warn`, `+c` pour `+clear`, `+t` pour `+ticket`, `+cfg` pour `+config`, `+av` pour `+avatar`, `+si` pour `+serverinfo`, `+ui` pour `+userinfo`, `+ai` pour `+chatgpt`, et d'autres dans `src/core/aliases.js`.
 
-`+chatgpt` (ou `+ai`) essaie plusieurs fournisseurs dans l’ordre : Groq, Grok, Gemini, OpenRouter, Baseten, Mistral, puis **Pollinations**, qui marche sans clé. Une seule clé valide suffit.
+`+chatgpt` (ou `+ai`, `+lia`, `+ia`) est **LIA**, l’IA du bot. Elle garde les 8 derniers messages de chaque membre pendant 6 heures : une question de suivi marche donc. `+ai oublie` efface la mémoire du membre.
 
-Le nom du secret importe peu : le bot lit la clé, puis l’essaie sur chaque fournisseur jusqu’à ce qu’un l’accepte. Une clé sans préfixe connu marche donc aussi.
+LIA essaie les serveurs dans cet ordre : **Gemini** (le plus intelligent, essayé en premier), Groq, Cerebras, Mistral, OpenRouter, Together, DeepInfra, HuggingFace, Nvidia, SambaNova, Grok, serveur maison, Baseten, puis **Pollinations** (gratuit, sans clé, plus lent et moins fiable). Une seule clé valide suffit.
 
-| Préfixe (indice) | Fournisseur |
+| Secret (exemple) | Serveur |
 | --- | --- |
-| `gsk_` | Groq |
-| `AIza` ou `AQ.` | Gemini |
-| `xai-` | Grok (xAI) |
-| `sk-or-` | OpenRouter |
+| `GEMINI_API_KEY` | Gemini |
+| `GROQ_API_KEY` | Groq |
+| `CEREBRAS_API_KEY` | Cerebras |
+| `API_MISTRAL` | Mistral |
+| `OPENROUTER_API_KEY` | OpenRouter |
+| `TOGETHER_API_KEY` | Together |
+| `DEEPINFRA_API_KEY` | DeepInfra |
+| `HF_TOKEN` | HuggingFace |
+| `NVIDIA_API_KEY` | Nvidia |
+| `SAMBANOVA_API_KEY` | SambaNova |
+| `XAI_API_KEY` | Grok (xAI) |
+| `AI_BASE_URL` + `AI_API_KEY` + `AI_MODEL` | serveur maison compatible OpenAI |
 
-Le prompt système impose une réponse en français, courte, et indique que le créateur du bot est **nth**. Le ton est volontairement grande gueule : l’IA a le droit d’insulter, de clasher et d’être sadique, sans haine raciale ou religieuse, sans homophobie et sans menace réelle.
+Le nom du secret importe peu : le bot lit la clé, puis l’essaie sur chaque serveur jusqu’à ce qu’un l’accepte. Une clé sans préfixe connu marche donc aussi.
+
+Le prompt système demande une réponse en français, juste et courte (1 à 3 phrases), et indique que le créateur du bot est **nth**. LIA donne d’abord la bonne réponse, puis une pique. Le ton est volontairement grande gueule : elle a le droit d’insulter, de clasher et d’être sadique, sans haine raciale ou religieuse, sans homophobie et sans menace réelle.
 
 La réponse part en **texte simple**, sans embed. Les erreurs gardent leur panneau.
 
-`+ai test` (propriétaire) essaie chaque fournisseur et affiche son état : ✅ avec le temps, ou ❌ avec le code et le message.
+`+ai test` (propriétaire) essaie chaque serveur et affiche son état : ✅ avec le temps et le modèle, ou ❌ avec le code et le message.
 
-Vitesse : le dernier fournisseur qui a répondu repasse en premier, son modèle est gardé en mémoire, et un fournisseur qui a refusé la clé est ignoré 3 minutes. Le bot abandonne après 25 secondes au total. Le pied du panneau affiche le temps de réponse.
+Vitesse : Gemini passe en premier, le dernier serveur qui a répondu repasse avant les autres, son modèle est gardé en mémoire et un serveur qui refuse la clé est ignoré 3 minutes. Le bot abandonne après 25 secondes au total et répond en texte simple, sans embed.
 
-`+ai prompt` affiche la consigne envoyée au modèle. `+ai prompt <texte>` la remplace et `+ai prompt reset` remet celle d’origine (propriétaire seulement). Une même question reposée dans les 10 minutes reçoit la réponse du cache, sans nouvel appel.
+`+ai prompt` affiche la consigne envoyée au modèle. `+ai prompt <texte>` la remplace et `+ai prompt reset` remet celle d’origine (propriétaire seulement). Une même question reposée dans les 10 minutes par le même membre reçoit la réponse du cache, sans nouvel appel.
 
 Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle ne casse rien. Après une erreur `400`, le bot réessaie sans limite de tokens, puis avec un autre modèle. Une clé est nettoyée avant usage : guillemets, `Bearer`, nom de variable et espaces en trop sont retirés.
 

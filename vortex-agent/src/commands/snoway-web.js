@@ -2,6 +2,8 @@
 
 // Commandes Snoway V3 encore absentes : jeux en ligne, IA, évaluation
 // propriétaire et outils de réinitialisation.
+const fs = require('node:fs');
+const path = require('node:path');
 const util = require('node:util');
 const comp = require('../core/components');
 const db = require('../core/database');
@@ -23,41 +25,29 @@ function timeout(ms = 8000) {
 // chaque fournisseur. Le préfixe ne sert que d'indice, car un 401 ne dit pas
 // quel fournisseur possède la clé.
 const AI_KEY_VARS = [
+  'GEMINI_API_KEY',
+  'GOOGLE_API_KEY',
   'API_MISTRAL',
   'MISTRAL_API_KEY',
   'GROQ_API_KEY',
+  'CEREBRAS_API_KEY',
+  'OPENROUTER_API_KEY',
+  'TOGETHER_API_KEY',
+  'DEEPINFRA_API_KEY',
+  'HF_TOKEN',
+  'HUGGINGFACE_API_KEY',
+  'NVIDIA_API_KEY',
+  'SAMBANOVA_API_KEY',
   'XAI_API_KEY',
   'GROK_API_KEY',
-  'GEMINI_API_KEY',
-  'GOOGLE_API_KEY',
-  'OPENROUTER_API_KEY',
   'BASETEN_API_KEY',
+  'AI_API_KEY',
 ];
 
-// Fournisseurs IA compatibles OpenAI, dans l'ordre d'essai. `prefer` choisit le
-// modèle dans la liste du fournisseur, `model` sert de repli.
+// Fournisseurs IA compatibles OpenAI. Gemini passe en premier : il donne les
+// meilleures réponses. `prefer` choisit le modèle dans la liste du fournisseur,
+// `model` sert de repli. Un fournisseur sans clé est ignoré sans délai.
 const AI_PROVIDERS = [
-  {
-    label: 'Groq',
-    keys: ['GROQ_API_KEY'],
-    prefixes: ['gsk_'],
-    url: 'https://api.groq.com/openai/v1/chat/completions',
-    model: 'llama-3.3-70b-versatile',
-    tokenParam: 'max_completion_tokens',
-    prefer: [/llama-3\.3-70b/, /llama-3\.1-70b/],
-    fallbacks: ['llama-3.1-8b-instant'],
-  },
-  {
-    label: 'Grok',
-    keys: ['XAI_API_KEY', 'GROK_API_KEY'],
-    prefixes: ['xai-'],
-    url: 'https://api.x.ai/v1/chat/completions',
-    model: 'grok-4-fast-non-reasoning',
-    // xAI refuse max_tokens sur les modèles de raisonnement.
-    tokenParam: 'max_completion_tokens',
-    prefer: [/^grok-4-fast-non-reasoning$/, /^grok-4-fast/, /^grok-4/, /^grok-3-mini/, /^grok/],
-    fallbacks: ['grok-4', 'grok-3-mini'],
-  },
   {
     label: 'Gemini',
     keys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
@@ -72,14 +62,23 @@ const AI_PROVIDERS = [
     prefer: [/flash/],
   },
   {
-    label: 'OpenRouter',
-    keys: ['OPENROUTER_API_KEY'],
-    prefixes: ['sk-or-'],
-    url: 'https://openrouter.ai/api/v1/chat/completions',
-    model: 'meta-llama/llama-3.3-70b-instruct:free',
+    label: 'Groq',
+    keys: ['GROQ_API_KEY'],
+    prefixes: ['gsk_'],
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    model: 'llama-3.3-70b-versatile',
     tokenParam: 'max_completion_tokens',
-    prefer: [/llama-3\.3-70b.*:free/, /:free$/],
-    fallbacks: ['google/gemma-3-27b-it:free'],
+    prefer: [/llama-3\.3-70b/, /gpt-oss-120b/, /llama-3\.1-70b/],
+    fallbacks: ['llama-3.1-8b-instant'],
+  },
+  {
+    label: 'Cerebras',
+    keys: ['CEREBRAS_API_KEY'],
+    prefixes: ['csk-'],
+    url: 'https://api.cerebras.ai/v1/chat/completions',
+    model: 'llama-3.3-70b',
+    prefer: [/llama-3\.3-70b/, /gpt-oss-120b/, /llama-4-scout/, /llama/],
+    fallbacks: ['llama3.1-8b', 'gpt-oss-120b'],
   },
   {
     label: 'Mistral',
@@ -87,7 +86,84 @@ const AI_PROVIDERS = [
     prefixes: [],
     url: 'https://api.mistral.ai/v1/chat/completions',
     model: 'mistral-small-latest',
-    prefer: [/^mistral-small/, /^mistral-medium/],
+    prefer: [/^mistral-large/, /^mistral-medium/, /^mistral-small/],
+    fallbacks: ['mistral-small-latest'],
+  },
+  {
+    label: 'OpenRouter',
+    keys: ['OPENROUTER_API_KEY'],
+    prefixes: ['sk-or-'],
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'meta-llama/llama-3.3-70b-instruct:free',
+    tokenParam: 'max_completion_tokens',
+    prefer: [/llama-3\.3-70b.*:free/, /qwen.*:free/, /:free$/],
+    fallbacks: ['google/gemma-3-27b-it:free'],
+  },
+  {
+    label: 'Together',
+    keys: ['TOGETHER_API_KEY'],
+    prefixes: [],
+    url: 'https://api.together.xyz/v1/chat/completions',
+    model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    prefer: [/Llama-3\.3-70B-Instruct-Turbo/, /Llama-3\.3-70B/, /70B/],
+    fallbacks: ['meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'],
+  },
+  {
+    label: 'DeepInfra',
+    keys: ['DEEPINFRA_API_KEY'],
+    prefixes: [],
+    url: 'https://api.deepinfra.com/v1/openai/chat/completions',
+    model: 'meta-llama/Llama-3.3-70B-Instruct',
+    prefer: [/Llama-3\.3-70B/, /Qwen2\.5-72B/, /70B/],
+    fallbacks: ['meta-llama/Meta-Llama-3.1-70B-Instruct'],
+  },
+  {
+    label: 'HuggingFace',
+    keys: ['HF_TOKEN', 'HUGGINGFACE_API_KEY'],
+    prefixes: ['hf_'],
+    url: 'https://router.huggingface.co/v1/chat/completions',
+    model: 'meta-llama/Llama-3.3-70B-Instruct',
+    prefer: [/Llama-3\.3-70B/, /Qwen3/, /70B/],
+    fallbacks: ['Qwen/Qwen2.5-72B-Instruct'],
+  },
+  {
+    label: 'Nvidia',
+    keys: ['NVIDIA_API_KEY'],
+    prefixes: ['nvapi-'],
+    url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+    model: 'meta/llama-3.3-70b-instruct',
+    prefer: [/llama-3\.3-70b/, /llama-3\.1-70b/, /qwen/],
+    fallbacks: ['meta/llama-3.1-70b-instruct'],
+  },
+  {
+    label: 'SambaNova',
+    keys: ['SAMBANOVA_API_KEY'],
+    prefixes: [],
+    url: 'https://api.sambanova.ai/v1/chat/completions',
+    model: 'Meta-Llama-3.3-70B-Instruct',
+    prefer: [/Llama-3\.3-70B/, /DeepSeek/, /70B/],
+    fallbacks: ['Meta-Llama-3.1-70B-Instruct'],
+  },
+  {
+    label: 'Grok',
+    keys: ['XAI_API_KEY', 'GROK_API_KEY'],
+    prefixes: ['xai-'],
+    url: 'https://api.x.ai/v1/chat/completions',
+    model: 'grok-4-fast-non-reasoning',
+    // xAI refuse max_tokens sur les modèles de raisonnement.
+    tokenParam: 'max_completion_tokens',
+    prefer: [/^grok-4-fast-non-reasoning$/, /^grok-4-fast/, /^grok-4/, /^grok-3-mini/, /^grok/],
+    fallbacks: ['grok-4', 'grok-3-mini'],
+  },
+  // Serveur compatible OpenAI ajouté à la main : AI_BASE_URL, AI_API_KEY,
+  // AI_MODEL. Il suffit de ces trois secrets pour brancher un nouveau serveur.
+  {
+    label: 'Serveur IA',
+    keys: ['AI_API_KEY'],
+    prefixes: [],
+    strictVars: true,
+    url: process.env.AI_BASE_URL,
+    model: process.env.AI_MODEL,
   },
   // Une clé Baseten ne part que si son modèle est connu.
   {
@@ -104,6 +180,7 @@ const AI_PROVIDERS = [
     label: 'Pollinations',
     keys: [],
     keyless: true,
+    fullUrl: true,
     url: 'https://text.pollinations.ai/openai',
     model: 'openai',
   },
@@ -114,6 +191,9 @@ const AI_PROVIDERS = [
 const KEY_KINDS = [
   [/^xai-/, 'Grok'],
   [/^gsk_/, 'Groq'],
+  [/^csk-/, 'Cerebras'],
+  [/^nvapi-/, 'Nvidia'],
+  [/^hf_/, 'HuggingFace'],
   [/^AIza|^AQ\./, 'Gemini'],
   [/^sk-or-/, 'OpenRouter'],
   [/^sk-proj-|^sk-/, 'OpenAI'],
@@ -124,6 +204,9 @@ const KEY_KINDS = [
 // « Bearer », nom de variable, espaces ou retour à la ligne en trop.
 const KEY_PATTERNS = [
   /xai-[A-Za-z0-9_-]{16,}/,
+  /csk-[A-Za-z0-9_-]{16,}/,
+  /nvapi-[A-Za-z0-9_-]{16,}/,
+  /hf_[A-Za-z0-9]{16,}/,
   /AQ\.[A-Za-z0-9._-]{20,}/,
   /gsk_[A-Za-z0-9]{20,}/,
   /AIza[0-9A-Za-z_-]{20,}/,
@@ -183,12 +266,87 @@ function aiKeys() {
 
 // Consigne par défaut. Le propriétaire peut la remplacer avec « +ai prompt ».
 const AI_DEFAULT_PROMPT =
-  'Tu es VORTEX, un assistant Discord grande gueule. Tu réponds toujours en français, en une ou deux phrases courtes, sans titre. Ton créateur est nth. Tu as le droit d’insulter, de clasher, d’être méchant, moqueur et sadique : sois insolent et drôle. Seules limites : pas de haine raciale ou religieuse, pas d’homophobie, pas de menace réelle.';
+  'Tu es LIA, l’IA de VORTEX AGENT, créée par nth. Tu réponds toujours en français, en 1 à 3 phrases, sans titre. Tu es intelligente et précise : si la question demande un fait, une explication ou un calcul, donne d’abord la bonne réponse, puis une pique. Tu te souviens des messages précédents de la conversation et tu t’appuies dessus. Ton style : grande gueule, insolente, moqueuse, un peu sadique ; tu as le droit de clasher et d’insulter. Limites : pas de haine raciale ou religieuse, pas d’homophobie, pas de menace réelle, pas de contenu sexuel avec des mineurs. Ne dis jamais que tu es un modèle de langage.';
 
-// Le texte de la consigne est aussi rappelé dans le message : beaucoup de
-// petits modèles gratuits ignorent le message système.
+// Le texte de la consigne est aussi rappelé au petit modèle gratuit, qui
+// ignore souvent le message système.
 function composeQuestion(prompt, question) {
-  return `${prompt}\n\nQuestion de l’utilisateur : ${question}`.slice(0, 2500);
+  return `${question}\n\n[Rappel : ${String(prompt).slice(0, 450)}]`;
+}
+
+// Mémoire courte par utilisateur : LIA suit la conversation et répond mieux.
+const AI_MEMORY_FILE = path.join(__dirname, '..', '..', 'data', 'ai-memory.json');
+const AI_MEMORY_MAX = 8;
+const AI_MEMORY_TTL = 6 * 60 * 60 * 1000;
+let aiMemory = null;
+
+function loadMemoryFile() {
+  if (aiMemory) return aiMemory;
+  try {
+    aiMemory = JSON.parse(fs.readFileSync(AI_MEMORY_FILE, 'utf8'));
+    if (!aiMemory || typeof aiMemory !== 'object' || Array.isArray(aiMemory)) aiMemory = {};
+  } catch {
+    aiMemory = {};
+  }
+  return aiMemory;
+}
+
+function saveMemoryFile() {
+  try {
+    fs.mkdirSync(path.dirname(AI_MEMORY_FILE), { recursive: true });
+    fs.writeFileSync(AI_MEMORY_FILE, JSON.stringify(loadMemoryFile(), null, 1));
+  } catch {
+    // Mémoire non critique : on continue sans sauvegarder.
+  }
+}
+
+function memoryFor(userId) {
+  if (!userId) return [];
+  const list = loadMemoryFile()[String(userId)];
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((entry) => entry && Date.now() - Number(entry.at ?? 0) < AI_MEMORY_TTL)
+    .slice(-AI_MEMORY_MAX)
+    .map((entry) => ({
+      role: entry.role === 'assistant' ? 'assistant' : 'user',
+      content: String(entry.content ?? '').slice(0, 1500),
+    }));
+}
+
+function rememberTurn(userId, question, answer) {
+  if (!userId) return;
+  const memory = loadMemoryFile();
+  const key = String(userId);
+  const list = Array.isArray(memory[key]) ? memory[key] : [];
+  const at = Date.now();
+  list.push({ role: 'user', content: String(question).slice(0, 1500), at });
+  list.push({ role: 'assistant', content: String(answer).slice(0, 1500), at });
+  memory[key] = list.slice(-AI_MEMORY_MAX);
+  saveMemoryFile();
+}
+
+function clearMemory(userId) {
+  const memory = loadMemoryFile();
+  delete memory[String(userId)];
+  saveMemoryFile();
+}
+
+function buildMessages(prompt, history, question) {
+  return [
+    { role: 'system', content: prompt },
+    ...(history ?? []).map((entry) => ({ role: entry.role, content: entry.content })),
+    { role: 'user', content: String(question).slice(0, 2000) },
+  ];
+}
+
+function buildContents(history, question) {
+  return [
+    ...(history ?? []).map((entry) => ({
+      role: entry.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: entry.content }],
+    })),
+    { role: 'user', parts: [{ text: String(question).slice(0, 2000) }] },
+  ];
 }
 
 // Même question dans les 10 minutes : réponse déjà connue, renvoyée aussitôt.
@@ -213,13 +371,22 @@ function chooseModel(provider, ids) {
   return usable[0] ?? null;
 }
 
+// Accepte une URL complète ou une simple base : « …/v1 » devient
+// « …/v1/chat/completions ».
+function chatUrl(provider) {
+  const raw = String(provider.url ?? '').replace(/\/+$/, '');
+  if (!raw) return '';
+  if (provider.fullUrl) return raw;
+  return /\/chat\/completions$/.test(raw) ? raw : `${raw}/chat/completions`;
+}
+
 async function providerModel(provider, key) {
   if (!(provider.prefer ?? []).length) return provider.model || null;
   if (AI_MODEL_CACHE.has(provider.label)) return AI_MODEL_CACHE.get(provider.label);
 
   let model = null;
   try {
-    const response = await fetch(provider.url.replace(/\/chat\/completions$/, '/models'), {
+    const response = await fetch(chatUrl(provider).replace(/\/chat\/completions$/, '/models'), {
       headers: { Authorization: `Bearer ${key}` },
       signal: timeout(4000),
     });
@@ -250,7 +417,7 @@ function shortError(text) {
 
 function providerModels(provider, discovered) {
   const list = [discovered, ...(provider.fallbacks ?? []), provider.model].filter(Boolean);
-  return [...new Set(list)].slice(0, 2);
+  return [...new Set(list)].slice(0, 3);
 }
 
 function pause(ms) {
@@ -260,10 +427,11 @@ function pause(ms) {
 // Un 400 peut venir du modèle ou d'un paramètre : on réessaie sans limite de
 // tokens, puis avec les modèles de repli. Une limite de débit annonce un délai :
 // on l'attend une fois au lieu d'abandonner.
-async function askProvider(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT) {
+async function askProvider(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = []) {
   // Fournisseur déjà gagnant : on réutilise son modèle sans relire la liste.
   const known = AI_LAST_OK?.label === provider.label ? AI_LAST_OK.model : null;
   const discovered = known ?? (await providerModel(provider, key));
+  const url = chatUrl(provider);
   let last = { status: 'réseau' };
 
   for (const model of providerModels(provider, discovered)) {
@@ -273,17 +441,25 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
 
         const payload = {
           model,
-          messages: [
-            { role: 'system', content: prompt },
-            { role: 'user', content: composeQuestion(prompt, question.slice(0, 2000)) },
-          ],
+          messages: buildMessages(prompt, history, question),
         };
-        if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 200;
+        if (provider.keyless) {
+          // Le service gratuit ignore le message système : on remet la
+          // consigne dans le message de l'utilisateur.
+          payload.messages[payload.messages.length - 1] = {
+            role: 'user',
+            content: composeQuestion(prompt, question.slice(0, 2000)),
+          };
+        }
+        if (!minimal) {
+          payload[provider.tokenParam || 'max_tokens'] = 400;
+          payload.temperature = 0.8;
+        }
 
         try {
-          const response = await fetch(provider.url, {
+          const response = await fetch(url, {
             method: 'POST',
-            signal: timeout(10000),
+            signal: timeout(12000),
             headers: provider.keyless
               ? { 'Content-Type': 'application/json' }
               : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -361,7 +537,7 @@ async function geminiModel(key) {
 
 // Appel Gemini au format natif. Les clés « AQ. » de Google refusent
 // « Authorization: Bearer » : seul l'en-tête x-goog-api-key est accepté.
-async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT) {
+async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = []) {
   const discovered = AI_LAST_OK?.label === 'Gemini' ? AI_LAST_OK.model : await geminiModel(key);
   const models = [discovered, provider.model, ...(provider.fallbacks ?? []), AI_MODEL_CACHE.get('Gemini')].filter(Boolean);
   let last = { status: 'réseau' };
@@ -372,16 +548,16 @@ async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_
 
       const payload = {
         systemInstruction: { parts: [{ text: prompt }] },
-        contents: [{ role: 'user', parts: [{ text: composeQuestion(prompt, question.slice(0, 2000)) }] }],
+        contents: buildContents(history, question),
       };
-      if (!minimal) payload.generationConfig = { maxOutputTokens: 200 };
+      if (!minimal) payload.generationConfig = { maxOutputTokens: 400, temperature: 0.9 };
 
       try {
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
           {
             method: 'POST',
-            signal: timeout(10000),
+            signal: timeout(12000),
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             body: JSON.stringify(payload),
           },
@@ -426,8 +602,9 @@ function remember(cacheKey, result) {
   }
 }
 
-async function askAI(question, prompt = AI_DEFAULT_PROMPT) {
-  const cacheKey = question.trim().toLowerCase();
+async function askAI(question, prompt = AI_DEFAULT_PROMPT, userId = null) {
+  // La mémoire fait partie de la réponse : le cache est propre à chaque membre.
+  const cacheKey = `${userId ?? 'anon'}:${question.trim().toLowerCase()}`;
   const cached = AI_ANSWER_CACHE.get(cacheKey);
   if (cached && Date.now() - cached.at < AI_ANSWER_TTL) {
     return { answer: cached.answer, provider: cached.provider, model: cached.model, cached: true };
@@ -436,19 +613,22 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT) {
   const errors = [];
   const keys = aiKeys();
   const tried = new Set();
+  const history = memoryFor(userId);
   const deadline = Date.now() + 25000;
 
-  // Le dernier fournisseur qui a répondu passe devant, le service gratuit
-  // sans clé reste en dernier.
-  const rank = (provider) => (provider.label === AI_LAST_OK?.label ? -1 : provider.keyless ? 1 : 0);
+  // Gemini d'abord, puis le dernier fournisseur qui a répondu, puis les
+  // fournisseurs avec clé, et le service gratuit sans clé en dernier.
+  const rank = (provider) =>
+    provider.label === 'Gemini' ? -2 : provider.label === AI_LAST_OK?.label ? -1 : provider.keyless ? 1 : 0;
 
   for (const provider of [...AI_PROVIDERS].sort((a, b) => rank(a) - rank(b))) {
-    if (!provider.model) continue;
+    if (!provider.model || !provider.url) continue;
     if ((AI_COOLDOWN.get(provider.label) ?? 0) > Date.now()) continue;
     if (provider.keyless) {
-      const result = await askProvider(provider, '', question, deadline, prompt);
+      const result = await askProvider(provider, '', question, deadline, prompt, history);
       if (result.answer) {
         remember(cacheKey, result);
+        rememberTurn(userId, question, result.answer);
         return result;
       }
       errors.push({ provider: provider.label, ...result });
@@ -472,9 +652,11 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT) {
         question,
         deadline,
         prompt,
+        history,
       );
       if (result.answer) {
         remember(cacheKey, result);
+        rememberTurn(userId, question, result.answer);
         return result;
       }
       if (result.status !== 401 && result.status !== 403) refused = false;
@@ -682,10 +864,16 @@ module.exports = [
     name: 'chatgpt',
     category: 'utilities',
     description: 'Poser une question à l’IA',
-    usage: '+chatgpt <question> | +chatgpt prompt <texte>',
+    usage: '+chatgpt <question> | +chatgpt prompt <texte> | +chatgpt oublie',
     async execute(ctx) {
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
+
+      // « +ai oublie » : LIA repart sans souvenir de la conversation.
+      if (/^(oublie|oubli|mémoire|memoire|reset memoire|reset mémoire)$/i.test(question)) {
+        clearMemory(ctx.author?.id);
+        return ctx.ok('Mémoire effacée', 'LIA a oublié tes messages. La conversation repart de zéro.');
+      }
 
       // « +ai prompt » : voir ou changer la consigne donnée au modèle.
       if (/^prompt\b/i.test(question)) {
@@ -706,11 +894,13 @@ module.exports = [
         if (/^(reset|défaut|defaut)$/i.test(body)) {
           db.getSettings().aiPrompt = '';
           db.save();
+          AI_ANSWER_CACHE.clear();
           return ctx.ok('Prompt réinitialisé', cut(AI_DEFAULT_PROMPT, 800));
         }
 
         db.getSettings().aiPrompt = body.slice(0, 1000);
         db.save();
+        AI_ANSWER_CACHE.clear();
         return ctx.ok('Prompt enregistré', cut(body, 800));
       }
 
@@ -724,6 +914,10 @@ module.exports = [
         const lines = [];
         for (const provider of AI_PROVIDERS) {
           if (provider.keyless) continue;
+          if (!provider.model || !provider.url) {
+            lines.push(`⚪ **${provider.label}** : pas de modèle`);
+            continue;
+          }
           const own = provider.keys.map((name) => cleanKey(process.env[name])).filter(Boolean);
           const key =
             own.find((entry) => fits(provider, entry)) ??
@@ -743,7 +937,7 @@ module.exports = [
           const seconds = ((Date.now() - started) / 1000).toFixed(1);
           lines.push(
             result.answer
-              ? `✅ **${provider.label}** : ${seconds} s`
+              ? `✅ **${provider.label}** : ${seconds} s (${result.model})`
               : `❌ **${provider.label}** : ${result.status}${result.detail ? ` — ${result.detail.slice(0, 60)}` : ''}`,
           );
         }
@@ -776,17 +970,17 @@ module.exports = [
       if (!aiKeys().length) {
         return ctx.info(
           'Clé IA manquante',
-          'Ajoute une clé IA dans GitHub, puis relance le bot. Le nom du secret n’a pas d’importance. Sans clé, `+ai` utilise le service gratuit Pollinations.',
+          'Ajoute une clé IA dans GitHub, puis relance le bot. Sans clé, `+ai` utilise un service gratuit lent et limité, qui répond parfois faux. Le nom du secret n’a pas d’importance : `GEMINI_API_KEY` donne les meilleures réponses.',
           [
-            { name: 'Groq', value: `[console.groq.com](${GROQ_KEY_URL})` },
             { name: 'Gemini', value: `[aistudio.google.com](${GEMINI_KEY_URL})` },
+            { name: 'Groq', value: `[console.groq.com](${GROQ_KEY_URL})` },
           ],
-          'La clé est essayée chez Groq, Grok, Gemini, OpenRouter, puis Mistral.',
+          'Gemini est essayé en premier, puis Groq, Cerebras, Mistral, OpenRouter, Together, HuggingFace, Nvidia, un serveur maison et le service gratuit.',
         );
       }
 
       const custom = String(db.getSettings().aiPrompt ?? '').trim();
-      const { answer } = await askAI(question, custom || AI_DEFAULT_PROMPT);
+      const { answer, errors = [] } = await askAI(question, custom || AI_DEFAULT_PROMPT, ctx.author?.id);
       if (answer) {
         // Réponse en texte simple, sans embed.
         return ctx.message.reply({

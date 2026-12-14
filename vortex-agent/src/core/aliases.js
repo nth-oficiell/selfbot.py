@@ -20,6 +20,8 @@ const MAP = {
   bi: 'botinfo',
   ls: 'logs',
   ai: 'chatgpt',
+  ia: 'chatgpt',
+  lia: 'chatgpt',
   q: 'queue',
   sk: 'skip',
   vol: 'volume',
