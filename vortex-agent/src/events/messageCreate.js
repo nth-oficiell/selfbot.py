@@ -4,6 +4,7 @@ const comp = require('../core/components');
 const db = require('../core/database');
 const { PREFIX } = require('../core/constants');
 const { missingPermissions } = require('../core/guards');
+const { isOwner } = require('../core/owners');
 const filters = require('../security/filters');
 const automod = require('../core/automod');
 const logs = require('../core/logs');
@@ -81,6 +82,10 @@ module.exports = {
     if (!member) return;
 
     const config = db.getGuild(message.guild.id);
+
+    // Liste noire globale : le propriétaire n'est jamais bloqué.
+    const blacklist = db.getSettings().blacklist ?? [];
+    if (blacklist.includes(member.id) && !isOwner(member)) return;
 
     // Une réponse dans un ticket remet le compteur de rappel à zéro.
     if (config.tickets.open[message.channel.id]) {

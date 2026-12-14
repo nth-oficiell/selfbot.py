@@ -19,7 +19,7 @@ function selectRow(client) {
   );
 }
 
-function buildOverview(client, prefix) {
+function buildOverview(client, prefix, intro) {
   const lines = CATEGORIES.map((category) => {
     const commands = commandsOf(client, category.id);
     return `**${category.label}** ${comp.note(`${commands.size} commande(s) · ${category.description}`)}`;
@@ -29,7 +29,9 @@ function buildOverview(client, prefix) {
     eyebrow: 'Centre d’aide',
     title: 'VORTEX AGENT',
     subtitle: `${client.commands.size} commandes · préfixe ${prefix}`,
-    body: 'Choisis une catégorie dans le menu ou écris `' + prefix + 'help <commande>` pour voir le détail d’une commande.',
+    body:
+      (intro ? `${String(intro).slice(0, 1500)}\n\n` : '') +
+      'Choisis une catégorie dans le menu ou écris `' + prefix + 'help <commande>` pour voir le détail d’une commande.',
     fields: [{ name: 'Catégories', value: lines.join('\n') }],
     rows: [selectRow(client)],
     footer: `${prefix}help tout pour la liste complète`,
@@ -73,9 +75,9 @@ function buildAll(client, prefix) {
   });
 }
 
-function buildHelp(client, categoryId, prefix) {
+function buildHelp(client, categoryId, prefix, intro) {
   if (!categoryId || !CATEGORIES.some((category) => category.id === categoryId)) {
-    return buildOverview(client, prefix);
+    return buildOverview(client, prefix, intro);
   }
 
   return buildCategory(client, categoryId, prefix);

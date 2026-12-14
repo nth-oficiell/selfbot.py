@@ -41,7 +41,7 @@ Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et apr�
 
 ## <a id="commandes"></a>🧩 〢 Commandes
 
-104 commandes à préfixe `+`, dont les fonctionnalités de **Snoway Bot** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank), outils propriétaire, utilitaires et commandes amusantes.
+128 commandes à préfixe `+`, dont les fonctionnalités de **Snoway Bot** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank), journaux dédiés, modèles de messages, outils propriétaire, utilitaires et commandes amusantes.
 
 ```text
 +help            liste des catégories

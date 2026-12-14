@@ -99,7 +99,7 @@ const utilities = [
     async execute(ctx) {
       const input = (ctx.args[0] || '').trim();
 
-      if (!input) return ctx.reply(buildHelp(ctx.client, null, ctx.prefix));
+      if (!input) return ctx.reply(buildHelp(ctx.client, null, ctx.prefix, ctx.cfg.helpText));
 
       const normalized = normalize(input);
 
