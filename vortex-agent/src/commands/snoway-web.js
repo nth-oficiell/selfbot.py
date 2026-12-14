@@ -379,6 +379,9 @@ let AI_LAST_OK = null;
 // Fournisseur qui a refusé la clé : on l'oublie 3 minutes.
 const AI_COOLDOWN = new Map();
 const AI_COOLDOWN_MS = 3 * 60 * 1000;
+// Une analyse de salon toutes les 10 secondes par membre et par salon.
+const AI_ANALYSE_COOLDOWN = new Map();
+const AI_ANALYSE_COOLDOWN_MS = 10 * 1000;
 
 function chooseModel(provider, ids) {
   const usable = ids.filter(
@@ -632,7 +635,7 @@ function remember(cacheKey, result) {
   }
 }
 
-async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null) {
+async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, rememberAs = question) {
   // La mémoire fait partie de la réponse : le cache est propre à chaque membre
   // et à chaque serveur Discord.
   const cacheKey = `${scope ?? 'anon'}:${question.trim().toLowerCase()}`;
@@ -658,7 +661,7 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null) {
       const result = await askProvider(provider, '', question, deadline, prompt, history);
       if (result.answer) {
         remember(cacheKey, result);
-        rememberTurn(scope, question, result.answer);
+        if (rememberAs) rememberTurn(scope, rememberAs, result.answer);
         return result;
       }
       errors.push({ provider: provider.label, ...result });
@@ -684,7 +687,7 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null) {
       );
       if (result.answer) {
         remember(cacheKey, result);
-        rememberTurn(scope, question, result.answer);
+        if (rememberAs) rememberTurn(scope, rememberAs, result.answer);
         return result;
       }
       if (result.status !== 401 && result.status !== 403) refused = false;
@@ -892,7 +895,7 @@ module.exports = [
     name: 'chatgpt',
     category: 'utilities',
     description: 'Poser une question à l’IA',
-    usage: '+chatgpt <question> | +chatgpt analyse | +chatgpt prompt <texte> | +chatgpt oublie',
+    usage: '+chatgpt <question> | +chatgpt analyse | +chatgpt ping on/off | +chatgpt prompt <texte> | +chatgpt oublie',
     async execute(ctx) {
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
@@ -910,6 +913,13 @@ module.exports = [
       // « +ai analyse » : LIA lit les derniers messages du salon et les résume.
       const analyse = question.match(/^analyse(?:\s+(\d{1,2}))?$/i);
       if (analyse) {
+        const cooldownKey = `${ctx.channel.id}:${ctx.author?.id ?? 'anon'}`;
+        if (Date.now() - (AI_ANALYSE_COOLDOWN.get(cooldownKey) ?? 0) < AI_ANALYSE_COOLDOWN_MS) {
+          return ctx.warn('Patiente un peu', 'Une analyse toutes les 10 secondes par membre.');
+        }
+        AI_ANALYSE_COOLDOWN.set(cooldownKey, Date.now());
+        if (AI_ANALYSE_COOLDOWN.size > 500) AI_ANALYSE_COOLDOWN.clear();
+
         const count = Math.min(Math.max(Number(analyse[1]) || 30, 10), 50);
         const recent = await ctx.channel.messages.fetch({ limit: count }).catch(() => null);
         const transcript = recent
@@ -924,6 +934,8 @@ module.exports = [
           `Messages du salon #${ctx.channel.name ?? 'salon'} :\n${transcript}`,
           prompt,
           scope,
+          // Un résumé de salon ne doit pas entrer dans la mémoire de la conversation.
+          null,
         );
         if (answer) {
           return ctx.message.reply({
@@ -935,6 +947,38 @@ module.exports = [
         return ctx.fail(
           'Analyse impossible',
           `Aucun serveur n’a répondu${first ? ` (${first.provider} ${first.status})` : ''}.`,
+        );
+      }
+
+      // « +ai ping » : couper ou remettre les réponses aux mentions.
+      const ping = question.match(/^ping(?:\s+(on|off|activé|active|désactivé|desactive|desactivé))?$/i);
+      if (ping) {
+        if (!ctx.guild?.id) return ctx.fail('Serveur uniquement', 'Cette commande marche dans un serveur, pas en message privé.');
+
+        const settings = db.getSettings();
+        if (!Array.isArray(settings.aiPingOff)) settings.aiPingOff = [];
+        const active = !settings.aiPingOff.includes(ctx.guild.id);
+
+        if (!ping[1]) {
+          return ctx.info(
+            'LIA sur mention',
+            active
+              ? 'Activée sur ce serveur. `+ai ping off` coupe les réponses aux mentions.'
+              : 'Désactivée sur ce serveur. `+ai ping on` les remet.',
+          );
+        }
+        if (!isOwner(ctx.author)) return ctx.fail('Réservé au propriétaire', 'Seul le propriétaire peut changer ce réglage.');
+
+        const enable = /^(on|activé|active)$/i.test(ping[1]);
+        if (enable) {
+          settings.aiPingOff = settings.aiPingOff.filter((id) => id !== ctx.guild.id);
+        } else if (!settings.aiPingOff.includes(ctx.guild.id)) {
+          settings.aiPingOff.push(ctx.guild.id);
+        }
+        db.save();
+        return ctx.ok(
+          enable ? 'Mentions activées' : 'Mentions désactivées',
+          enable ? 'LIA répond de nouveau quand on la mentionne.' : 'LIA ne répond plus aux mentions sur ce serveur.',
         );
       }
 

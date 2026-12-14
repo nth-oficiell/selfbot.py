@@ -49,9 +49,11 @@ Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `
 
 `+chatgpt` (ou `+ai`, `+lia`, `+ia`) est **LIA**, l’IA du bot. Elle garde les 8 derniers messages de chaque membre pendant 6 heures : une question de suivi marche donc. `+ai oublie` efface la mémoire du membre.
 
-Quand on mentionne le bot (`@VORTEX`) ou qu’on répond à un de ses messages, LIA lit les 15 derniers messages du salon et répond en texte simple, avec le contexte. Elle ne répond qu’une fois toutes les 6 secondes par membre et par salon.
+Quand on mentionne le bot (`@VORTEX`) ou qu’on répond à un de ses messages, LIA lit les 15 derniers messages du salon et répond en texte simple, avec le contexte. Elle ne répond qu’une fois toutes les 6 secondes par membre, et un appel toutes les 4 secondes par salon. La consigne de `+ai prompt` s’applique aussi aux mentions.
 
-`+ai analyse` (ou `+ai analyse 50`) résume les derniers messages du salon : sujets, ambiance, tensions, décisions.
+`+ai analyse` (ou `+ai analyse 50`) résume les derniers messages du salon : sujets, ambiance, tensions, décisions. Une analyse toutes les 10 secondes par membre.
+
+`+ai ping` affiche l’état des réponses aux mentions sur le serveur. `+ai ping off` les coupe et `+ai ping on` les remet (propriétaire seulement).
 
 LIA essaie les serveurs dans cet ordre : **Gemini** (le plus intelligent, essayé en premier), Groq, Cerebras, Mistral, OpenRouter, Together, DeepInfra, HuggingFace, Nvidia, SambaNova, Grok, serveur maison, Baseten, puis **Pollinations** (gratuit, sans clé, plus lent et moins fiable). Une seule clé valide suffit.
 
