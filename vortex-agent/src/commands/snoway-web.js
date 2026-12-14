@@ -93,12 +93,71 @@ const AI_PROVIDERS = [
     url: 'https://inference.baseten.co/v1/chat/completions',
     model: process.env.BASETEN_MODEL_ID,
   },
+  // Dernier recours : service gratuit sans clé. Il répond même quand aucune
+  // clé n'est valide, donc +ai ne reste jamais muet.
+  {
+    label: 'Pollinations',
+    keys: [],
+    keyless: true,
+    url: 'https://text.pollinations.ai/openai',
+    model: 'openai',
+  },
+];
+
+// Formes connues des clés : servent à ranger une clé et à écarter les
+// fournisseurs qui ne peuvent pas l'accepter.
+const KEY_KINDS = [
+  [/^xai-/, 'Grok'],
+  [/^gsk_/, 'Groq'],
+  [/^AIza/, 'Gemini'],
+  [/^sk-or-/, 'OpenRouter'],
+  [/^sk-proj-|^sk-/, 'OpenAI'],
+  [/^[0-9a-f]{32}$/i, 'Mistral'],
+];
+
+// Extrait la clé d'une valeur collée à la main : guillemets, préfixe
+// « Bearer », nom de variable, espaces ou retour à la ligne en trop.
+const KEY_PATTERNS = [
+  /xai-[A-Za-z0-9_-]{16,}/,
+  /gsk_[A-Za-z0-9]{20,}/,
+  /AIza[0-9A-Za-z_-]{20,}/,
+  /sk-or-v1-[A-Za-z0-9]{16,}/,
+  /sk-(?:proj-)?[A-Za-z0-9_-]{16,}/,
+  /[0-9a-f]{32}/i,
 ];
 
 function cleanKey(value) {
-  return String(value ?? '')
+  const raw = String(value ?? '')
+    .replace(/[\uFEFF\u200B-\u200D\u2060\u00A0]/g, ' ')
+    .replace(/^\s*export\s+/i, '')
+    .replace(/^\s*[A-Z][A-Z0-9_]*\s*=\s*/, '')
+    .replace(/authorization\s*:\s*/i, '')
+    .replace(/bearer\s+/i, '')
+    .replace(/["'`]/g, '')
     .replace(/\s+/g, '')
-    .replace(/^["'`]+|["'`]+$/g, '');
+    .replace(/[,;]+$/, '');
+
+  for (const pattern of KEY_PATTERNS) {
+    const hit = raw.match(pattern);
+    if (hit) return hit[0];
+  }
+  return raw;
+}
+
+// Étiquette lisible sans révéler la clé : « Grok, 84 car., xai-…9f2a ».
+function keyLabel(key) {
+  if (!key) return 'aucune clé';
+  const kind = KEY_KINDS.find(([pattern]) => pattern.test(key));
+  return `${kind ? kind[1] : 'format inconnu'}, ${key.length} car., ${key.slice(0, 4)}…${key.slice(-4)}`;
+}
+
+function fits(provider, key) {
+  if (provider.keyless) return true;
+  if (!(provider.prefixes ?? []).length) return true;
+  if (provider.prefixes.some((prefix) => key.startsWith(prefix))) return true;
+  // Clé de forme inconnue : elle vaut un essai, elle peut venir d'un service
+  // sans préfixe (Mistral, proxy, passerelle interne).
+  return !KEY_KINDS.some(([pattern]) => pattern.test(key));
 }
 
 function aiKeys() {
@@ -166,46 +225,65 @@ function providerModels(provider, discovered) {
   return [...new Set(list)].slice(0, 3);
 }
 
+function pause(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 // Un 400 peut venir du modèle ou d'un paramètre : on réessaie sans limite de
-// tokens, puis avec les modèles de repli.
+// tokens, puis avec les modèles de repli. Une limite de débit annonce un délai :
+// on l'attend une fois au lieu d'abandonner.
 async function askProvider(provider, key, question, deadline) {
   const discovered = await providerModel(provider, key);
   let last = { status: 'réseau' };
 
   for (const model of providerModels(provider, discovered)) {
     for (const minimal of [false, true]) {
-      if (Date.now() > deadline) return last;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (Date.now() > deadline) return last;
 
-      const payload = {
-        model,
-        messages: [
-          { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
-          { role: 'user', content: question.slice(0, 2000) },
-        ],
-      };
-      if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 400;
+        const payload = {
+          model,
+          messages: [
+            { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
+            { role: 'user', content: question.slice(0, 2000) },
+          ],
+        };
+        if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 400;
 
-      try {
-        const response = await fetch(provider.url, {
-          method: 'POST',
-          signal: timeout(15000),
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-          body: JSON.stringify(payload),
-        });
+        try {
+          const response = await fetch(provider.url, {
+            method: 'POST',
+            signal: timeout(15000),
+            headers: provider.keyless
+              ? { 'Content-Type': 'application/json' }
+              : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+            body: JSON.stringify(payload),
+          });
 
-        if (response.ok) {
-          const body = await response.json();
-          const answer = body?.choices?.[0]?.message?.content;
-          if (answer) return { answer, provider: provider.label, model };
-          last = { status: 'vide' };
+          if (response.ok) {
+            const body = await response.json();
+            const answer = body?.choices?.[0]?.message?.content;
+            if (answer) return { answer, provider: provider.label, model };
+            last = { status: 'vide' };
+            break;
+          }
+
+          const status = response.status;
+          last = { status, detail: shortError(await response.text().catch(() => '')) };
+
+          if (status === 401 || status === 403) return last;
+
+          const wait = Number((last.detail.match(/retry after (\d+)s/i) ?? [])[1]);
+          const limited = status === 402 || status === 429;
+          if (limited && wait && wait <= 25 && attempt === 0 && Date.now() + wait * 1000 < deadline) {
+            await pause(wait * 1000 + 700);
+            continue;
+          }
+          if (limited) return last;
           break;
+        } catch (error) {
+          return { status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' };
         }
-
-        const status = response.status;
-        last = { status, detail: shortError(await response.text().catch(() => '')) };
-        if (status === 401 || status === 402 || status === 403 || status === 429) return last;
-      } catch (error) {
-        return { status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' };
       }
     }
   }
@@ -221,9 +299,16 @@ async function askAI(question) {
 
   for (const provider of AI_PROVIDERS) {
     if (!provider.model) continue;
+    if (provider.keyless) {
+      const result = await askProvider(provider, '', question, deadline);
+      if (result.answer) return result;
+      errors.push({ provider: provider.label, ...result });
+      continue;
+    }
+
     const own = provider.keys.map((name) => cleanKey(process.env[name])).filter(Boolean);
     if (provider.strictVars && !own.length) continue;
-    const candidates = own.length ? own : keys;
+    const candidates = (own.length ? own : keys).filter((key) => fits(provider, key));
 
     for (const key of candidates) {
       const tag = `${provider.label}:${key.slice(-8)}`;
@@ -233,7 +318,7 @@ async function askAI(question) {
 
       const result = await askProvider(provider, key, question, deadline);
       if (result.answer) return result;
-      errors.push({ provider: provider.label, ...result });
+      errors.push({ provider: provider.label, key, ...result });
     }
   }
 
@@ -439,10 +524,29 @@ module.exports = [
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
 
+      // Diagnostic : « +ai cle » montre la clé reçue, masquée au milieu.
+      if (/^(cle|clé|cles|clés|key|debug|diag)$/i.test(question)) {
+        const shown = AI_KEY_VARS.map((name) => ({ name, key: cleanKey(process.env[name]) })).filter((entry) => entry.key);
+        if (!shown.length) {
+          return ctx.info(
+            'Aucune clé',
+            'Aucune variable IA n’est remplie. `+ai` marche quand même avec le service gratuit Pollinations.',
+            [],
+            'Secret : GitHub > Settings > Secrets and variables > Actions.',
+          );
+        }
+        return ctx.info(
+          'Clés reçues',
+          shown.slice(0, 6).map((entry) => `**${entry.name}** : ${keyLabel(entry.key)}`).join('\n'),
+          [],
+          'Seuls les 4 premiers et 4 derniers caractères sont montrés.',
+        );
+      }
+
       if (!aiKeys().length) {
         return ctx.info(
           'Clé IA manquante',
-          'Ajoute une clé IA dans GitHub, puis relance le bot. Le nom du secret n’a pas d’importance.',
+          'Ajoute une clé IA dans GitHub, puis relance le bot. Le nom du secret n’a pas d’importance. Sans clé, `+ai` utilise le service gratuit Pollinations.',
           [
             { name: 'Groq', value: `[console.groq.com](${GROQ_KEY_URL})` },
             { name: 'Gemini', value: `[aistudio.google.com](${GEMINI_KEY_URL})` },
@@ -459,24 +563,33 @@ module.exports = [
           entry.detail ? `${entry.provider} ${entry.status} : ${entry.detail}` : `${entry.provider} ${entry.status}`,
         )
         .join(' · ');
+      const received = aiKeys().map(keyLabel).join(' · ');
       if (errors.length && errors.every((entry) => entry.status === 401 || entry.status === 403)) {
         return ctx.warn(
           'Clé refusée',
-          'Aucun fournisseur n’accepte cette clé. Vérifie qu’elle est complète et qu’elle vient bien d’un service IA.',
+          `Aucun fournisseur n’accepte cette clé (${cut(received, 90)}). Vérifie qu’elle est complète et qu’elle vient bien d’un service IA.`,
           [],
-          cut(detail, 110),
+          cut(detail, 150),
         );
       }
       if (errors.some((entry) => entry.status === 402)) {
+        const free = errors.find((entry) => entry.provider === 'Pollinations');
         return ctx.warn(
-          'Crédit IA épuisé',
-          'Le fournisseur a refusé la demande. Ajoute une clé gratuite Groq ou Gemini dans GitHub.',
+          free ? 'Limite gratuite' : 'Crédit IA épuisé',
+          free
+            ? 'Le service gratuit accepte une réponse toutes les 45 secondes. Réessaye dans un instant, ou ajoute une clé Groq ou Gemini dans GitHub.'
+            : 'Ajoute une clé gratuite Groq ou Gemini dans GitHub.',
           [],
-          cut(detail, 110),
+          cut(detail, 150),
         );
       }
 
-      return ctx.fail('Réponse impossible', `Aucun fournisseur n’a répondu. ${cut(detail, 220)}`);
+      return ctx.fail(
+        'Réponse impossible',
+        `Aucun fournisseur n’a répondu. Clé reçue : ${cut(received || 'aucune', 100)}.`,
+        [],
+        cut(detail, 240),
+      );
     },
   },
   {

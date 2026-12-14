@@ -37,3 +37,4 @@ Relance 2026-12-14 12:10 UTC - IA multi-fournisseurs (Groq/Gemini), texte en plu
 Relance 2026-12-14 12:45 UTC - detection de la cle IA par son prefixe (secret mal nomme accepte)
 Relance 2026-12-14 13:05 UTC - la cle est essayee sur chaque fournisseur, modele lu dans la liste
 Relance 2026-12-14 13:40 UTC - apres un 400 : nouvel essai sans limite de tokens puis autre modele, message du fournisseur affiche
+Relance 2026-12-14 14:10 UTC - cle nettoyee (Bearer, guillemets, zero-width), cle masquee dans +ai cle, repli gratuit Pollinations sans cle
