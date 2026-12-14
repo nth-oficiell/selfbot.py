@@ -172,7 +172,17 @@ function aiKeys() {
   return keys;
 }
 
+// Consigne donnée à chaque modèle : réponse courte, en français, et le nom du
+// créateur quand on le demande.
+const AI_SYSTEM_PROMPT =
+  'Tu es VORTEX, un assistant Discord. Tu réponds toujours en français, en une ou deux phrases courtes, sans titre. Ton créateur est nth.';
+
 const AI_MODEL_CACHE = new Map();
+// Dernier fournisseur qui a répondu : il repasse en premier pour aller vite.
+let AI_LAST_OK = null;
+// Fournisseur qui a refusé la clé : on l'oublie 3 minutes.
+const AI_COOLDOWN = new Map();
+const AI_COOLDOWN_MS = 3 * 60 * 1000;
 
 function chooseModel(provider, ids) {
   const usable = ids.filter(
@@ -193,7 +203,7 @@ async function providerModel(provider, key) {
   try {
     const response = await fetch(provider.url.replace(/\/chat\/completions$/, '/models'), {
       headers: { Authorization: `Bearer ${key}` },
-      signal: timeout(8000),
+      signal: timeout(4000),
     });
     if (response.ok) {
       const body = await response.json();
@@ -222,7 +232,7 @@ function shortError(text) {
 
 function providerModels(provider, discovered) {
   const list = [discovered, ...(provider.fallbacks ?? []), provider.model].filter(Boolean);
-  return [...new Set(list)].slice(0, 3);
+  return [...new Set(list)].slice(0, 2);
 }
 
 function pause(ms) {
@@ -233,7 +243,9 @@ function pause(ms) {
 // tokens, puis avec les modèles de repli. Une limite de débit annonce un délai :
 // on l'attend une fois au lieu d'abandonner.
 async function askProvider(provider, key, question, deadline) {
-  const discovered = await providerModel(provider, key);
+  // Fournisseur déjà gagnant : on réutilise son modèle sans relire la liste.
+  const known = AI_LAST_OK?.label === provider.label ? AI_LAST_OK.model : null;
+  const discovered = known ?? (await providerModel(provider, key));
   let last = { status: 'réseau' };
 
   for (const model of providerModels(provider, discovered)) {
@@ -244,16 +256,16 @@ async function askProvider(provider, key, question, deadline) {
         const payload = {
           model,
           messages: [
-            { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
+            { role: 'system', content: AI_SYSTEM_PROMPT },
             { role: 'user', content: question.slice(0, 2000) },
           ],
         };
-        if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 400;
+        if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 300;
 
         try {
           const response = await fetch(provider.url, {
             method: 'POST',
-            signal: timeout(15000),
+            signal: timeout(10000),
             headers: provider.keyless
               ? { 'Content-Type': 'application/json' }
               : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -263,7 +275,10 @@ async function askProvider(provider, key, question, deadline) {
           if (response.ok) {
             const body = await response.json();
             const answer = body?.choices?.[0]?.message?.content;
-            if (answer) return { answer, provider: provider.label, model };
+            if (answer) {
+              AI_LAST_OK = { label: provider.label, model };
+              return { answer, provider: provider.label, model };
+            }
             last = { status: 'vide' };
             break;
           }
@@ -275,7 +290,7 @@ async function askProvider(provider, key, question, deadline) {
 
           const wait = Number((last.detail.match(/retry after (\d+)s/i) ?? [])[1]);
           const limited = status === 402 || status === 429;
-          if (limited && wait && wait <= 25 && attempt === 0 && Date.now() + wait * 1000 < deadline) {
+          if (limited && wait && wait <= 20 && attempt === 0 && Date.now() + wait * 1000 < deadline) {
             await pause(wait * 1000 + 700);
             continue;
           }
@@ -295,10 +310,15 @@ async function askAI(question) {
   const errors = [];
   const keys = aiKeys();
   const tried = new Set();
-  const deadline = Date.now() + 60000;
+  const deadline = Date.now() + 25000;
 
-  for (const provider of AI_PROVIDERS) {
+  // Le dernier fournisseur qui a répondu passe devant, le service gratuit
+  // sans clé reste en dernier.
+  const rank = (provider) => (provider.label === AI_LAST_OK?.label ? -1 : provider.keyless ? 1 : 0);
+
+  for (const provider of [...AI_PROVIDERS].sort((a, b) => rank(a) - rank(b))) {
     if (!provider.model) continue;
+    if ((AI_COOLDOWN.get(provider.label) ?? 0) > Date.now()) continue;
     if (provider.keyless) {
       const result = await askProvider(provider, '', question, deadline);
       if (result.answer) return result;
@@ -309,6 +329,7 @@ async function askAI(question) {
     const own = provider.keys.map((name) => cleanKey(process.env[name])).filter(Boolean);
     if (provider.strictVars && !own.length) continue;
     const candidates = (own.length ? own : keys).filter((key) => fits(provider, key));
+    let refused = candidates.length > 0;
 
     for (const key of candidates) {
       const tag = `${provider.label}:${key.slice(-8)}`;
@@ -318,8 +339,12 @@ async function askAI(question) {
 
       const result = await askProvider(provider, key, question, deadline);
       if (result.answer) return result;
+      if (result.status !== 401 && result.status !== 403) refused = false;
       errors.push({ provider: provider.label, key, ...result });
     }
+
+    // Clé refusée : inutile de réessayer ce fournisseur tout de suite.
+    if (refused) AI_COOLDOWN.set(provider.label, Date.now() + AI_COOLDOWN_MS);
   }
 
   return { errors };
@@ -555,8 +580,12 @@ module.exports = [
         );
       }
 
+      const started = Date.now();
       const { answer, provider, errors = [] } = await askAI(question);
-      if (answer) return ctx.info(cut(question, 80), cut(answer, 1500), [], `Réponse ${provider}`);
+      if (answer) {
+        const seconds = ((Date.now() - started) / 1000).toFixed(1);
+        return ctx.info(cut(question, 80), cut(answer, 1500), [], `Réponse ${provider} · ${seconds} s`);
+      }
 
       const detail = errors
         .map((entry) =>

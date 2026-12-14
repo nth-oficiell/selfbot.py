@@ -58,6 +58,10 @@ Le nom du secret importe peu : le bot lit la clé, puis l’essaie sur chaque fo
 | `xai-` | Grok (xAI) |
 | `sk-or-` | OpenRouter |
 
+Le prompt système impose une réponse en français, courte, et indique que le créateur du bot est **nth**.
+
+Vitesse : le dernier fournisseur qui a répondu repasse en premier, son modèle est gardé en mémoire, et un fournisseur qui a refusé la clé est ignoré 3 minutes. Le bot abandonne après 25 secondes au total. Le pied du panneau affiche le temps de réponse.
+
 Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle ne casse rien. Après une erreur `400`, le bot réessaie sans limite de tokens, puis avec un autre modèle. Une clé est nettoyée avant usage : guillemets, `Bearer`, nom de variable et espaces en trop sont retirés.
 
 `+restart confirmer` (propriétaire) coupe le bot et le relance sur place en une dizaine de secondes : le processus sort avec le code 75, et le workflow GitHub le relance dans la même tâche.
