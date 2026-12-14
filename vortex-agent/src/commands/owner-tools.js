@@ -307,18 +307,21 @@ const ownerTools = [
           'Cette commande coupe le bot. Écris `+restart confirmer` pour continuer.',
           [
             { name: 'Effet', value: 'Le processus s’arrête et redémarre aussitôt.' },
-            { name: 'Relance', value: 'GitHub Actions relance le bot seul après un court délai de 1 à 3 minutes.' },
+            { name: 'Relance', value: 'GitHub Actions relance le bot sur place, en quelques secondes.' },
           ],
         );
       }
 
-      await ctx.ok('Redémarrage lancé', 'Je m’arrête maintenant. GitHub Actions me relance seul.', [
-        { name: 'Délai', value: '1 à 3 minutes' },
+      await ctx.ok('Redémarrage lancé', 'Je m’arrête maintenant. GitHub Actions me relance dans quelques secondes.', [
+        { name: 'Délai', value: 'Environ 10 secondes' },
         { name: 'Données', value: 'La base et la configuration sont gardées.' },
       ]);
 
+      // Code 75 : convention lue par le workflow GitHub, qui relance le bot
+      // sur place au lieu de laisser le run se terminer.
       setTimeout(() => {
-        process.exit(0);
+        db.save();
+        process.exit(75);
       }, 1500).unref();
 
       return null;

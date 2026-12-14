@@ -83,17 +83,41 @@ jobs:
           BASETEN_API_KEY: ${{ secrets.BASETEN_API_KEY || vars.BASETEN_API_KEY }}
           BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
           OSU_API_KEY: ${{ secrets.OSU_API_KEY || vars.OSU_API_KEY }}
-        # Arret propre avant la limite de 6 h, pour que la sauvegarde s'execute.
+        # Boucle de relance : +restart quitte avec le code 75, la boucle relance
+        # node sur place. Le cycle complet reste limite a 5 h 30.
         run: |
           set +e
-          timeout --signal=SIGTERM --kill-after=60 19800 node src/index.js
-          code=$?
-          if [ "$code" = "124" ] || [ "$code" = "143" ]; then
-            echo "::notice::arret programme du cycle"
-            exit 0
-          fi
-          echo "::error::Le bot s'est arrete avec le code $code (voir le log du run)."
-          exit "$code"
+          end=$(( $(date +%s) + 19800 ))
+          attempt=0
+          while : ; do
+            attempt=$((attempt + 1))
+            remaining=$(( end - $(date +%s) ))
+            if [ "$remaining" -lt 120 ]; then
+              echo "::notice::fin du cycle, 5 h 30 atteintes"
+              break
+            fi
+            timeout --signal=SIGTERM --kill-after=60 "$remaining" node src/index.js
+            code=$?
+            case "$code" in
+              75)
+                echo "::notice::redemarrage demande par +restart, relance $attempt"
+                sleep 5
+                ;;
+              0)
+                echo "::notice::arret propre du bot"
+                break
+                ;;
+              124 | 143)
+                echo "::notice::arret programme du cycle"
+                break
+                ;;
+              *)
+                echo "::error::Le bot s'est arrete avec le code $code (voir le log du run)."
+                exit "$code"
+                ;;
+            esac
+          done
+          exit 0
 
       - name: Sauver la base
         if: always()
