@@ -58,7 +58,7 @@ Le nom du secret importe peu : le bot lit la clé, puis l’essaie sur chaque fo
 | `xai-` | Grok (xAI) |
 | `sk-or-` | OpenRouter |
 
-Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle ne casse rien. Si tout répond `402`, ajoute une clé gratuite Groq ou Gemini. `+osu` attend `OSU_API_KEY`.
+Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle ne casse rien. Après une erreur `400`, le bot réessaie sans limite de tokens, puis avec un autre modèle. Si tout répond `402`, ajoute une clé gratuite Groq ou Gemini. Le panneau d’échec montre le message exact du fournisseur. `+osu` attend `OSU_API_KEY`.
 
 ```text
 +help            liste des catégories

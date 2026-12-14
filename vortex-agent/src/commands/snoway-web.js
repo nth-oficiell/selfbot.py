@@ -43,15 +43,20 @@ const AI_PROVIDERS = [
     prefixes: ['gsk_'],
     url: 'https://api.groq.com/openai/v1/chat/completions',
     model: 'llama-3.3-70b-versatile',
+    tokenParam: 'max_completion_tokens',
     prefer: [/llama-3\.3-70b/, /llama-3\.1-70b/],
+    fallbacks: ['llama-3.1-8b-instant'],
   },
   {
     label: 'Grok',
     keys: ['XAI_API_KEY', 'GROK_API_KEY'],
     prefixes: ['xai-'],
     url: 'https://api.x.ai/v1/chat/completions',
-    model: 'grok-4-fast',
-    prefer: [/^grok-4-fast/, /^grok-4/, /^grok-3/, /^grok/],
+    model: 'grok-4-fast-non-reasoning',
+    // xAI refuse max_tokens sur les modèles de raisonnement.
+    tokenParam: 'max_completion_tokens',
+    prefer: [/^grok-4-fast-non-reasoning$/, /^grok-4-fast/, /^grok-4/, /^grok-3-mini/, /^grok/],
+    fallbacks: ['grok-4', 'grok-3-mini'],
   },
   {
     label: 'Gemini',
@@ -67,7 +72,9 @@ const AI_PROVIDERS = [
     prefixes: ['sk-or-'],
     url: 'https://openrouter.ai/api/v1/chat/completions',
     model: 'meta-llama/llama-3.3-70b-instruct:free',
+    tokenParam: 'max_completion_tokens',
     prefer: [/llama-3\.3-70b.*:free/, /:free$/],
+    fallbacks: ['google/gemma-3-27b-it:free'],
   },
   {
     label: 'Mistral',
@@ -141,6 +148,71 @@ async function providerModel(provider, key) {
   return model;
 }
 
+function shortError(text) {
+  const raw = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (!raw) return '';
+  try {
+    const body = JSON.parse(raw);
+    const message = body?.error?.message ?? body?.error ?? body?.message ?? body?.detail;
+    if (typeof message === 'string' && message.trim()) return message.trim().slice(0, 120);
+  } catch {
+    // Réponse non JSON : on garde le texte brut.
+  }
+  return raw.slice(0, 120);
+}
+
+function providerModels(provider, discovered) {
+  const list = [discovered, ...(provider.fallbacks ?? []), provider.model].filter(Boolean);
+  return [...new Set(list)].slice(0, 3);
+}
+
+// Un 400 peut venir du modèle ou d'un paramètre : on réessaie sans limite de
+// tokens, puis avec les modèles de repli.
+async function askProvider(provider, key, question, deadline) {
+  const discovered = await providerModel(provider, key);
+  let last = { status: 'réseau' };
+
+  for (const model of providerModels(provider, discovered)) {
+    for (const minimal of [false, true]) {
+      if (Date.now() > deadline) return last;
+
+      const payload = {
+        model,
+        messages: [
+          { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
+          { role: 'user', content: question.slice(0, 2000) },
+        ],
+      };
+      if (!minimal) payload[provider.tokenParam || 'max_tokens'] = 400;
+
+      try {
+        const response = await fetch(provider.url, {
+          method: 'POST',
+          signal: timeout(15000),
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+          body: JSON.stringify(payload),
+        });
+
+        if (response.ok) {
+          const body = await response.json();
+          const answer = body?.choices?.[0]?.message?.content;
+          if (answer) return { answer, provider: provider.label, model };
+          last = { status: 'vide' };
+          break;
+        }
+
+        const status = response.status;
+        last = { status, detail: shortError(await response.text().catch(() => '')) };
+        if (status === 401 || status === 402 || status === 403 || status === 429) return last;
+      } catch (error) {
+        return { status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' };
+      }
+    }
+  }
+
+  return last;
+}
+
 async function askAI(question) {
   const errors = [];
   const keys = aiKeys();
@@ -159,34 +231,9 @@ async function askAI(question) {
       tried.add(tag);
       if (Date.now() > deadline) return { errors };
 
-      const model = (await providerModel(provider, key)) || provider.model;
-      try {
-        const response = await fetch(provider.url, {
-          method: 'POST',
-          signal: timeout(15000),
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-          body: JSON.stringify({
-            model,
-            max_tokens: 400,
-            messages: [
-              { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
-              { role: 'user', content: question.slice(0, 2000) },
-            ],
-          }),
-        });
-
-        if (!response.ok) {
-          errors.push({ provider: provider.label, status: response.status });
-          continue;
-        }
-
-        const body = await response.json();
-        const answer = body?.choices?.[0]?.message?.content;
-        if (answer) return { answer, provider: provider.label, model };
-        errors.push({ provider: provider.label, status: 'vide' });
-      } catch (error) {
-        errors.push({ provider: provider.label, status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' });
-      }
+      const result = await askProvider(provider, key, question, deadline);
+      if (result.answer) return result;
+      errors.push({ provider: provider.label, ...result });
     }
   }
 
@@ -407,7 +454,11 @@ module.exports = [
       const { answer, provider, errors = [] } = await askAI(question);
       if (answer) return ctx.info(cut(question, 80), cut(answer, 1500), [], `Réponse ${provider}`);
 
-      const detail = errors.map((entry) => `${entry.provider} ${entry.status}`).join(' · ');
+      const detail = errors
+        .map((entry) =>
+          entry.detail ? `${entry.provider} ${entry.status} : ${entry.detail}` : `${entry.provider} ${entry.status}`,
+        )
+        .join(' · ');
       if (errors.length && errors.every((entry) => entry.status === 401 || entry.status === 403)) {
         return ctx.warn(
           'Clé refusée',
@@ -425,7 +476,7 @@ module.exports = [
         );
       }
 
-      return ctx.fail('Réponse impossible', `Aucun fournisseur n’a répondu (${cut(detail, 120)}).`);
+      return ctx.fail('Réponse impossible', `Aucun fournisseur n’a répondu. ${cut(detail, 220)}`);
     },
   },
   {
