@@ -11,10 +11,93 @@ const { cut, resolveTarget, stripId } = require('../core/helpers');
 
 const OSU_KEY_URL = 'https://osu.ppy.sh/home/account/edit#new-oauth-application';
 const OPENAI_KEY_URL = 'https://platform.openai.com/api-keys';
+const GROQ_KEY_URL = 'https://console.groq.com/keys';
+const GEMINI_KEY_URL = 'https://aistudio.google.com/apikey';
 const MAX_EMOJIS = 50;
 
 function timeout(ms = 8000) {
   return AbortSignal.timeout(ms);
+}
+
+// Fournisseurs IA compatibles OpenAI. Le premier qui répond gagne.
+const AI_PROVIDERS = [
+  {
+    label: 'Mistral',
+    keys: ['API_MISTRAL', 'MISTRAL_API_KEY'],
+    url: 'https://api.mistral.ai/v1/chat/completions',
+    model: 'mistral-small-latest',
+  },
+  {
+    label: 'Groq',
+    keys: ['GROQ_API_KEY'],
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    model: 'llama-3.3-70b-versatile',
+  },
+  {
+    label: 'Gemini',
+    keys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
+    url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    model: 'gemini-2.0-flash',
+  },
+  {
+    label: 'OpenRouter',
+    keys: ['OPENROUTER_API_KEY'],
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'meta-llama/llama-3.3-70b-instruct:free',
+  },
+  {
+    label: 'Baseten',
+    keys: ['BASETEN_API_KEY'],
+    url: 'https://inference.baseten.co/v1/chat/completions',
+    model: process.env.BASETEN_MODEL_ID,
+  },
+];
+
+function aiKey(provider) {
+  for (const name of provider.keys) {
+    if (process.env[name]) return process.env[name];
+  }
+  return null;
+}
+
+function aiReady() {
+  return AI_PROVIDERS.filter((provider) => provider.model && aiKey(provider));
+}
+
+async function askAI(question) {
+  const errors = [];
+
+  for (const provider of aiReady()) {
+    try {
+      const response = await fetch(provider.url, {
+        method: 'POST',
+        signal: timeout(20000),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${aiKey(provider)}` },
+        body: JSON.stringify({
+          model: provider.model,
+          max_tokens: 400,
+          messages: [
+            { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
+            { role: 'user', content: question.slice(0, 2000) },
+          ],
+        }),
+      });
+
+      if (!response.ok) {
+        errors.push({ provider: provider.label, status: response.status });
+        continue;
+      }
+
+      const body = await response.json();
+      const answer = body?.choices?.[0]?.message?.content;
+      if (answer) return { answer, provider: provider.label };
+      errors.push({ provider: provider.label, status: 'vide' });
+    } catch (error) {
+      errors.push({ provider: provider.label, status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' });
+    }
+  }
+
+  return { errors };
 }
 
 // ---------------------------------------------------------------------------
@@ -210,46 +293,33 @@ module.exports = [
   {
     name: 'chatgpt',
     category: 'utilities',
-    description: 'Poser une question à l’IA Mistral',
+    description: 'Poser une question à l’IA',
     usage: '+chatgpt <question>',
     async execute(ctx) {
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
 
-      const key = process.env.API_MISTRAL || process.env.MISTRAL_API_KEY;
-      if (!key) {
-        return ctx.info('Clé Mistral manquante', 'Ajoute le secret `API_MISTRAL` dans GitHub, puis relance le bot.');
+      if (!aiReady().length) {
+        return ctx.info('Clé IA manquante', 'Ajoute une clé gratuite `GROQ_API_KEY` ou `GEMINI_API_KEY` dans GitHub, puis relance le bot.', [
+          { name: 'Groq', value: `[console.groq.com](${GROQ_KEY_URL})` },
+          { name: 'Gemini', value: `[aistudio.google.com](${GEMINI_KEY_URL})` },
+        ]);
       }
 
-      let answer;
-      try {
-        const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
-          method: 'POST',
-          signal: timeout(30000),
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${key}`,
-          },
-          body: JSON.stringify({
-            model: 'mistral-small-latest',
-            max_tokens: 400,
-            messages: [
-              { role: 'system', content: 'Tu réponds en français, en une ou deux phrases courtes.' },
-              { role: 'user', content: question.slice(0, 2000) },
-            ],
-          }),
-        });
+      const { answer, provider, errors = [] } = await askAI(question);
+      if (answer) return ctx.info(cut(question, 80), cut(answer, 1500), [], `Réponse ${provider}`);
 
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const body = await response.json();
-        answer = body?.choices?.[0]?.message?.content ?? null;
-      } catch (error) {
-        return ctx.fail('Réponse impossible', `Mistral a refusé la demande (${String(error.message).slice(0, 120)}).`);
+      const detail = errors.map((entry) => `${entry.provider} ${entry.status}`).join(' · ');
+      if (errors.some((entry) => entry.status === 402)) {
+        return ctx.warn(
+          'Crédit IA épuisé',
+          'Mistral n’a plus de crédit. Ajoute une clé gratuite `GROQ_API_KEY` ou `GEMINI_API_KEY` dans GitHub.',
+          [],
+          cut(detail, 110),
+        );
       }
 
-      if (!answer) return ctx.fail('Réponse vide', 'L’IA n’a rien renvoyé.');
-
-      return ctx.info(cut(question, 80), cut(answer, 1500));
+      return ctx.fail('Réponse impossible', `Aucun fournisseur n’a répondu (${cut(detail, 120)}).`);
     },
   },
   {

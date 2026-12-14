@@ -64,6 +64,7 @@ function panel({
   title,
   subtitle,
   body,
+  hint,
   fields = [],
   footer,
   color = COLORS.base,
@@ -76,8 +77,9 @@ function panel({
 
   // Le plus court possible : une phrase, puis les champs et les boutons.
   const text = body || title || subtitle || eyebrow;
-  const visibleFields = fields.filter((entry) => entry && entry.name);
+  const visibleFields = (Array.isArray(fields) ? fields : []).filter((entry) => entry && entry.name);
   const visibleRows = rows.filter(Boolean);
+  const hintText = hint ? String(hint).slice(0, 110) : '';
 
   if (text) container.addTextDisplayComponents(display(text));
 
@@ -93,8 +95,12 @@ function panel({
   }
 
   if (visibleRows.length) {
+    // Une seule petite ligne d'aide, juste au-dessus des boutons ou des menus.
+    container.addTextDisplayComponents(display(note(hintText || 'Sélectionne une option ci-dessous.')));
     container.addSeparatorComponents(separator());
     for (const row of visibleRows) container.addActionRowComponents(row);
+  } else if (hintText) {
+    container.addTextDisplayComponents(display(note(hintText)));
   }
 
   // Pied de page discret, seulement si la commande en donne un.
@@ -118,24 +124,24 @@ function joinLine(title, body) {
   return title ? `**${title}**` : String(body ?? '');
 }
 
-function success(title, body) {
-  return panel({ body: joinLine(title, body), color: COLORS.success });
+function success(title, body, fields, hint) {
+  return panel({ body: joinLine(title, body), fields, color: COLORS.success, hint });
 }
 
-function failure(title, body) {
-  return panel({ body: joinLine(title, body), color: COLORS.error });
+function failure(title, body, fields, hint) {
+  return panel({ body: joinLine(title, body), fields, color: COLORS.error, hint });
 }
 
-function warning(title, body) {
-  return panel({ body: joinLine(title, body), color: COLORS.warning });
+function warning(title, body, fields, hint) {
+  return panel({ body: joinLine(title, body), fields, color: COLORS.warning, hint });
 }
 
-function info(title, body, fields) {
-  return panel({ body: joinLine(title, body), fields, color: COLORS.primary });
+function info(title, body, fields, hint) {
+  return panel({ body: joinLine(title, body), fields, color: COLORS.primary, hint });
 }
 
-function secure(title, body, fields) {
-  return panel({ body: joinLine(title, body), fields, color: COLORS.security });
+function secure(title, body, fields, hint) {
+  return panel({ body: joinLine(title, body), fields, color: COLORS.security, hint });
 }
 
 function payload(container, { ephemeral = false, mentions = { parse: [] } } = {}) {

@@ -47,7 +47,7 @@ La configuration se fait par menus de sélection : `+config` ouvre les sections,
 
 Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `+kick`, `+m` pour `+mute`, `+w` pour `+warn`, `+c` pour `+clear`, `+t` pour `+ticket`, `+cfg` pour `+config`, `+av` pour `+avatar`, `+si` pour `+serverinfo`, `+ui` pour `+userinfo`, `+ai` pour `+chatgpt`, et d'autres dans `src/core/aliases.js`.
 
-`+chatgpt` (ou `+ai`) utilise l’API Mistral : ajoute le secret `API_MISTRAL` dans GitHub Actions. `+osu` attend `OSU_API_KEY`.
+`+chatgpt` (ou `+ai`) essaie plusieurs fournisseurs dans l’ordre : `API_MISTRAL`, puis `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `BASETEN_API_KEY` (+ `BASETEN_MODEL_ID`). Une seule clé valide suffit. Si Mistral renvoie `402`, ajoute une clé gratuite Groq ou Gemini. `+osu` attend `OSU_API_KEY`.
 
 ```text
 +help            liste des catégories

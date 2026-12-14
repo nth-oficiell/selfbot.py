@@ -45,11 +45,11 @@ function createContext({ client, message, command, args, rawArgs, config, prefix
     author: message.author,
     cfg: config,
     reply,
-    ok: (title, body, fields) => reply(comp.success(title, body, fields)),
-    fail: (title, body, fields) => reply(comp.failure(title, body, fields)),
-    warn: (title, body, fields) => reply(comp.warning(title, body, fields)),
-    info: (title, body, fields) => reply(comp.info(title, body, fields)),
-    secure: (title, body, fields) => reply(comp.secure(title, body, fields)),
+    ok: (title, body, fields, hint) => reply(comp.success(title, body, fields, hint)),
+    fail: (title, body, fields, hint) => reply(comp.failure(title, body, fields, hint)),
+    warn: (title, body, fields, hint) => reply(comp.warning(title, body, fields, hint)),
+    info: (title, body, fields, hint) => reply(comp.info(title, body, fields, hint)),
+    secure: (title, body, fields, hint) => reply(comp.secure(title, body, fields, hint)),
   };
 }
 

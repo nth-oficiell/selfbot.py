@@ -45,9 +45,11 @@ jobs:
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
           API_MISTRAL: ${{ secrets.API_MISTRAL || vars.API_MISTRAL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || vars.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
         run: |
           echo "::notice::longueur du token recu = ${#DISCORD_TOKEN}"
-          echo "::notice::cle Mistral recue = ${#API_MISTRAL} caractere(s)"
+          echo "::notice::cles IA recues : mistral ${#API_MISTRAL}, groq ${#GROQ_API_KEY}, gemini ${#GEMINI_API_KEY} caractere(s)"
           if [ -z "$DISCORD_TOKEN" ]; then
             echo "::error::Aucun token recu. Ajoute le secret DISCORD_TOKEN dans Settings > Secrets and variables > Actions."
             exit 1
@@ -62,8 +64,13 @@ jobs:
       - name: Lancer le bot (5 h 30)
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
-          # Clés lues par +chatgpt et +osu.
+          # Clés lues par +chatgpt et +osu. La première clé IA valide sert.
           API_MISTRAL: ${{ secrets.API_MISTRAL || vars.API_MISTRAL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || vars.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || vars.OPENROUTER_API_KEY }}
+          BASETEN_API_KEY: ${{ secrets.BASETEN_API_KEY || vars.BASETEN_API_KEY }}
+          BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
           OSU_API_KEY: ${{ secrets.OSU_API_KEY || vars.OSU_API_KEY }}
         # Arret propre avant la limite de 6 h, pour que la sauvegarde s'execute.
         run: |
