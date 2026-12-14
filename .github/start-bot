@@ -40,3 +40,4 @@ Relance 2026-12-14 13:40 UTC - apres un 400 : nouvel essai sans limite de tokens
 Relance 2026-12-14 14:10 UTC - cle nettoyee (Bearer, guillemets, zero-width), cle masquee dans +ai cle, repli gratuit Pollinations sans cle
 Relance 2026-12-14 14:35 UTC - +restart relance vraiment le bot (code 75, boucle du workflow) et nouvelle cle Grok
 Relance 2026-12-14 15:05 UTC - IA en francais avec createur nth, reponses plus rapides (dernier fournisseur en premier, modele en cache, 25 s max)
+Relance 2026-12-14 15:40 UTC - cles Gemini AQ. via x-goog-api-key, panneau limite gratuite supprime

@@ -47,14 +47,14 @@ La configuration se fait par menus de sélection : `+config` ouvre les sections,
 
 Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `+kick`, `+m` pour `+mute`, `+w` pour `+warn`, `+c` pour `+clear`, `+t` pour `+ticket`, `+cfg` pour `+config`, `+av` pour `+avatar`, `+si` pour `+serverinfo`, `+ui` pour `+userinfo`, `+ai` pour `+chatgpt`, et d'autres dans `src/core/aliases.js`.
 
-`+chatgpt` (ou `+ai`) essaie plusieurs fournisseurs dans l’ordre : Groq, Grok, Gemini, OpenRouter, Baseten, Mistral, puis **Pollinations**, qui marche sans clé. Une seule clé valide suffit ; si aucune ne passe, le service gratuit répond quand même (une réponse toutes les 45 secondes).
+`+chatgpt` (ou `+ai`) essaie plusieurs fournisseurs dans l’ordre : Groq, Grok, Gemini, OpenRouter, Baseten, Mistral, puis **Pollinations**, qui marche sans clé. Une seule clé valide suffit.
 
 Le nom du secret importe peu : le bot lit la clé, puis l’essaie sur chaque fournisseur jusqu’à ce qu’un l’accepte. Une clé sans préfixe connu marche donc aussi.
 
 | Préfixe (indice) | Fournisseur |
 | --- | --- |
 | `gsk_` | Groq |
-| `AIza` | Gemini |
+| `AIza` ou `AQ.` | Gemini |
 | `xai-` | Grok (xAI) |
 | `sk-or-` | OpenRouter |
 
@@ -65,6 +65,8 @@ Vitesse : le dernier fournisseur qui a répondu repasse en premier, son modèle 
 Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle ne casse rien. Après une erreur `400`, le bot réessaie sans limite de tokens, puis avec un autre modèle. Une clé est nettoyée avant usage : guillemets, `Bearer`, nom de variable et espaces en trop sont retirés.
 
 `+restart confirmer` (propriétaire) coupe le bot et le relance sur place en une dizaine de secondes : le processus sort avec le code 75, et le workflow GitHub le relance dans la même tâche.
+
+Gemini est appelé au format natif avec l’en-tête `x-goog-api-key` : les nouvelles clés Google (`AQ.…`, créées dans AI Studio) refusent `Authorization: Bearer`.
 
 `+ai cle` montre la clé reçue, masquée au milieu (`xai-…9f2a`), avec sa longueur et son fournisseur probable : c’est le moyen de voir si GitHub a stocké la bonne valeur. En cas d’échec, le panneau affiche le message exact du fournisseur. `+osu` attend `OSU_API_KEY`.
 

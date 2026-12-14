@@ -61,10 +61,14 @@ const AI_PROVIDERS = [
   {
     label: 'Gemini',
     keys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-    prefixes: ['AIza'],
+    prefixes: ['AIza', 'AQ.'],
+    // Les nouvelles clés Google commencent par « AQ. » et refusent
+    // « Authorization: Bearer » : il faut l'en-tête x-goog-api-key.
+    native: 'gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    model: 'gemini-2.0-flash',
-    prefer: [/^gemini-2\.5-flash/, /^gemini-2\.0-flash/, /flash/],
+    model: 'gemini-2.5-flash',
+    fallbacks: ['gemini-flash-latest', 'gemini-2.0-flash'],
+    prefer: [/flash/],
   },
   {
     label: 'OpenRouter',
@@ -109,7 +113,7 @@ const AI_PROVIDERS = [
 const KEY_KINDS = [
   [/^xai-/, 'Grok'],
   [/^gsk_/, 'Groq'],
-  [/^AIza/, 'Gemini'],
+  [/^AIza|^AQ\./, 'Gemini'],
   [/^sk-or-/, 'OpenRouter'],
   [/^sk-proj-|^sk-/, 'OpenAI'],
   [/^[0-9a-f]{32}$/i, 'Mistral'],
@@ -119,6 +123,7 @@ const KEY_KINDS = [
 // « Bearer », nom de variable, espaces ou retour à la ligne en trop.
 const KEY_PATTERNS = [
   /xai-[A-Za-z0-9_-]{16,}/,
+  /AQ\.[A-Za-z0-9._-]{20,}/,
   /gsk_[A-Za-z0-9]{20,}/,
   /AIza[0-9A-Za-z_-]{20,}/,
   /sk-or-v1-[A-Za-z0-9]{16,}/,
@@ -153,11 +158,14 @@ function keyLabel(key) {
 
 function fits(provider, key) {
   if (provider.keyless) return true;
-  if (!(provider.prefixes ?? []).length) return true;
-  if (provider.prefixes.some((prefix) => key.startsWith(prefix))) return true;
+  if ((provider.prefixes ?? []).some((prefix) => key.startsWith(prefix))) return true;
+
+  const kind = KEY_KINDS.find(([pattern]) => pattern.test(key));
   // Clé de forme inconnue : elle vaut un essai, elle peut venir d'un service
   // sans préfixe (Mistral, proxy, passerelle interne).
-  return !KEY_KINDS.some(([pattern]) => pattern.test(key));
+  if (!kind) return true;
+  // Clé reconnue pour un autre fournisseur : inutile de la lui envoyer.
+  return kind[1] === provider.label;
 }
 
 function aiKeys() {
@@ -306,6 +314,92 @@ async function askProvider(provider, key, question, deadline) {
   return last;
 }
 
+// Liste des modèles Gemini qui savent écrire, lue une seule fois.
+async function geminiModel(key) {
+  if (AI_MODEL_CACHE.has('Gemini')) return AI_MODEL_CACHE.get('Gemini');
+
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: { 'x-goog-api-key': key },
+      signal: timeout(4000),
+    });
+    if (response.ok) {
+      const body = await response.json();
+      const names = (body?.models ?? [])
+        .filter((model) => (model.supportedGenerationMethods ?? []).includes('generateContent'))
+        .map((model) => String(model.name ?? '').replace(/^models\//, ''))
+        .filter((id) => /flash/.test(id) && !/thinking|image|tts|embedding|live|audio/i.test(id));
+      const best = names.find((id) => !/lite|8b/i.test(id)) ?? names[0];
+      if (best) {
+        AI_MODEL_CACHE.set('Gemini', best);
+        return best;
+      }
+    }
+  } catch {
+    // Liste indisponible : les modèles de repli suffisent.
+  }
+
+  return null;
+}
+
+// Appel Gemini au format natif. Les clés « AQ. » de Google refusent
+// « Authorization: Bearer » : seul l'en-tête x-goog-api-key est accepté.
+async function askGemini(provider, key, question, deadline) {
+  const discovered = AI_LAST_OK?.label === 'Gemini' ? AI_LAST_OK.model : await geminiModel(key);
+  const models = [discovered, AI_MODEL_CACHE.get('Gemini'), ...(provider.fallbacks ?? []), provider.model].filter(Boolean);
+  let last = { status: 'réseau' };
+
+  for (const model of [...new Set(models)].slice(0, 3)) {
+    for (const minimal of [false, true]) {
+      if (Date.now() > deadline) return last;
+
+      const payload = {
+        systemInstruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
+        contents: [{ role: 'user', parts: [{ text: question.slice(0, 2000) }] }],
+      };
+      if (!minimal) payload.generationConfig = { maxOutputTokens: 300 };
+
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            signal: timeout(10000),
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify(payload),
+          },
+        );
+
+        if (response.ok) {
+          const body = await response.json();
+          const answer = (body?.candidates?.[0]?.content?.parts ?? [])
+            .map((part) => part?.text ?? '')
+            .join('')
+            .trim();
+          if (answer) {
+            AI_LAST_OK = { label: 'Gemini', model };
+            return { answer, provider: 'Gemini', model };
+          }
+          last = { status: 'vide' };
+          break;
+        }
+
+        const status = response.status;
+        last = { status, detail: shortError(await response.text().catch(() => '')) };
+        // Clé fausse ou expirée : inutile d'essayer d'autres modèles.
+        if (/api key not valid|api_key_invalid|invalid api key|unauthenticated/i.test(last.detail)) {
+          return { status: 401, detail: last.detail };
+        }
+        if (status === 401 || status === 403 || status === 429) return last;
+      } catch (error) {
+        return { status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' };
+      }
+    }
+  }
+
+  return last;
+}
+
 async function askAI(question) {
   const errors = [];
   const keys = aiKeys();
@@ -337,7 +431,12 @@ async function askAI(question) {
       tried.add(tag);
       if (Date.now() > deadline) return { errors };
 
-      const result = await askProvider(provider, key, question, deadline);
+      const result = await (provider.native === 'gemini' ? askGemini : askProvider)(
+        provider,
+        key,
+        question,
+        deadline,
+      );
       if (result.answer) return result;
       if (result.status !== 401 && result.status !== 403) refused = false;
       errors.push({ provider: provider.label, key, ...result });
@@ -601,18 +700,6 @@ module.exports = [
           cut(detail, 150),
         );
       }
-      if (errors.some((entry) => entry.status === 402)) {
-        const free = errors.find((entry) => entry.provider === 'Pollinations');
-        return ctx.warn(
-          free ? 'Limite gratuite' : 'Crédit IA épuisé',
-          free
-            ? 'Le service gratuit accepte une réponse toutes les 45 secondes. Réessaye dans un instant, ou ajoute une clé Groq ou Gemini dans GitHub.'
-            : 'Ajoute une clé gratuite Groq ou Gemini dans GitHub.',
-          [],
-          cut(detail, 150),
-        );
-      }
-
       return ctx.fail(
         'Réponse impossible',
         `Aucun fournisseur n’a répondu. Clé reçue : ${cut(received || 'aucune', 100)}.`,
