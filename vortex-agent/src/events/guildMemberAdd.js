@@ -6,6 +6,7 @@ const filters = require('../security/filters');
 const presence = require('./presenceUpdate');
 const logs = require('../core/logs');
 const invites = require('../core/invites');
+const captcha = require('../core/captcha');
 const { COLORS } = require('../core/constants');
 const { replacePlaceholders } = require('../core/helpers');
 
@@ -48,6 +49,9 @@ module.exports = {
 
       return;
     }
+
+    // Captcha : le rôle vérifié n'arrive qu'après le bon clic.
+    await captcha.start(member, config).catch(() => false);
 
     if (config.welcome.enabled && config.welcome.channelId) {
       const channel =

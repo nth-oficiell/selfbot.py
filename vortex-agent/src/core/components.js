@@ -8,6 +8,7 @@ const {
   ContainerBuilder,
   FileBuilder,
   MessageFlags,
+  RoleSelectMenuBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
   StringSelectMenuBuilder,
@@ -186,6 +187,16 @@ function channelSelect(customId, placeholder, channelTypes = []) {
   return row(menu);
 }
 
+function roleSelect(customId, placeholder) {
+  const menu = new RoleSelectMenuBuilder()
+    .setCustomId(customId)
+    .setPlaceholder(String(placeholder).slice(0, 150))
+    .setMinValues(1)
+    .setMaxValues(1);
+
+  return row(menu);
+}
+
 function file(url) {
   return new FileBuilder().setURL(url);
 }
@@ -214,5 +225,6 @@ module.exports = {
   row,
   select,
   channelSelect,
+  roleSelect,
   file,
 };

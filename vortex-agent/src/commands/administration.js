@@ -3,6 +3,7 @@
 const { ChannelType } = require('discord.js');
 const comp = require('../core/components');
 const db = require('../core/database');
+const configMenu = require('../core/configMenu');
 const giveaways = require('../core/giveaways');
 const tickets = require('../core/tickets');
 const { resolveChannel, resolveRole, parseColor, cut, cleanText, truncateText, randomId } = require('../core/helpers');
@@ -441,6 +442,9 @@ const administration = [
     async execute(ctx) {
       const config = ctx.cfg;
       const sub = (ctx.args[0] || '').toLowerCase();
+
+      // Sans argument : configuration par menus de sélection.
+      if (!sub || sub === 'menu') return configMenu.open(ctx);
 
       if (sub === 'get') {
         const key = (ctx.args[1] || '').toLowerCase();

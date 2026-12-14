@@ -37,6 +37,12 @@ function defaultGuildConfig() {
       raidmode: { enabled: false, kick: true },
       honeypot: { enabled: false, channelId: null, action: 'timeout', durationSeconds: 3600 },
     },
+    captcha: {
+      enabled: false,
+      channelId: null,
+      roleId: null,
+      unverifiedRoleId: null,
+    },
     vanity: {
       code: null,
       lock: false,

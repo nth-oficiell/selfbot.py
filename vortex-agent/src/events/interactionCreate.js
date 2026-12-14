@@ -8,6 +8,8 @@ const suggestions = require('../core/suggestions');
 const logs = require('../core/logs');
 const ratings = require('../core/ratings');
 const { buildHelp } = require('../core/help');
+const configMenu = require('../core/configMenu');
+const captcha = require('../core/captcha');
 const { PREFIX, COLORS } = require('../core/constants');
 const { isStaff } = require('../security/filters');
 const { isOwner } = require('../core/owners');
@@ -360,6 +362,42 @@ module.exports = {
         return interaction.update({
           components: [comp.ok(`Journal ${meta?.label ?? type} configuré`, `Les événements vont maintenant dans <#${interaction.values[0]}>.`)],
         });
+      }
+
+      // Configuration par sélecteurs : sections, réglages puis valeurs.
+      const isConfigSelect =
+        interaction.isStringSelectMenu() || interaction.isChannelSelectMenu?.() || interaction.isRoleSelectMenu?.();
+
+      if (isConfigSelect && interaction.customId.startsWith('cfg:')) {
+        const canConfigure =
+          isOwner(interaction.member) || interaction.member?.permissions?.has('ManageGuild');
+
+        if (!canConfigure) {
+          return interaction.reply(
+            ephemeral(comp.fail('Permission refusée', 'Il faut la permission **Gérer le serveur** pour changer la configuration.')),
+          );
+        }
+
+        const [, action, key] = interaction.customId.split(':');
+        const config = db.getGuild(interaction.guildId);
+
+        if (action === 'section') {
+          return interaction.update({ components: [configMenu.buildSection(config, interaction.values[0])] });
+        }
+
+        if (action === 'key') {
+          return interaction.update({ components: [configMenu.editorPanel(config, interaction.values[0])] });
+        }
+
+        if (action === 'value') {
+          const result = configMenu.applyValue(config, key, interaction.values[0]);
+          if (result.ok) db.save();
+          return interaction.update({ components: [result.panel] });
+        }
+      }
+
+      if (interaction.customId?.startsWith('captcha:')) {
+        return await captcha.handleInteraction(interaction);
       }
 
       if (!interaction.isButton()) return;
