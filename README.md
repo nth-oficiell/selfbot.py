@@ -34,14 +34,20 @@ Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et apr�
 
 ## <a id="setup"></a>📁 〢 Configuration
 
-1. Installe [Node.js](https://nodejs.org/) 20 ou plus récent.
+1. Installe [Node.js](https://nodejs.org/) 24 ou plus récent (minimum 22.12 pour la voix Discord).
 2. Télécharge les [fichiers](https://github.com/nth-oficiell/selfbot.py/archive/refs/heads/main.zip) ou clone le dépôt.
 3. Lance `node deploy.js` et colle le token du bot.
 4. Le bot démarre, puis configure les tickets avec `+ticket categorie`, `+ticket salon` et `+ticket logs`.
 
 ## <a id="commandes"></a>🧩 〢 Commandes
 
-172 commandes à préfixe `+` (préfixe modifiable avec `+prefix`), dont les fonctionnalités de **Snoway Bot** et **Snoway V3** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank, clearallwars), journaux dédiés, snipe et snipedit, musique (play, queue, skip, volume, loop, lyrics), captcha à boutons, modèles de messages, outils propriétaire, utilitaires et commandes amusantes.
+278 commandes à préfixe `+` (préfixe modifiable avec `+prefix`), dont les fonctionnalités de **Snoway Bot** et **Snoway V3** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank, clearallwars), journaux dédiés, snipe et snipedit, musique (play, queue, skip, pause, resume, np, volume, loop, lyrics), captcha à boutons, modèles de messages, outils propriétaire, utilitaires et commandes amusantes.
+
+Environ 100 commandes ont été ajoutées :
+
+- **Fun et texte** : `+coinflip`, `+roll`, `+pick`, `+rps`, `+rate`, `+ship`, `+joke`, `+fact`, `+citation`, `+truth`, `+dare`, `+wouldyourather`, `+compliment`, `+roast`, `+reverse`, `+mock`, `+binary`, `+morse`, `+base64`, `+zalgo`, `+owo`, `+leet`, `+vaporwave`, `+meme`, `+cat`, `+dog`, `+age`, `+zodiaque` et des actions comme `+pat`, `+slap`, `+bonk`, `+wave`.
+- **Outils** : `+calc`, `+password`, `+uuid`, `+hash`, `+temp`, `+percent`, `+prime`, `+roman`, `+fib`, `+qr`, `+shorturl`, `+github`, `+npm`, `+wikipedia`, `+meteo`, `+ipinfo`, `+isitup`, `+translate`, `+heure`, `+sondage`, `+urban`, `+quote`, `+youtube`, `+pins`, `+inrole`, `+staff`.
+- **Modération et administration** : `+softban`, `+tempban`, `+nuke`, `+setnick`, `+resetnick`, `+topic`, `+rolecolor`, `+rolename`, `+stealemoji`, `+emojirename`, `+disconnect`, `+deafen`, `+undeafen`, `+clonechannel`, `+pin`, `+unpin`, `+purgeuser`, `+seticon`.
 
 La configuration se fait par menus de sélection : `+config` ouvre les sections, puis un menu pour le réglage et un menu pour la valeur (salon, rôle, on/off, nombre). `+captcha`, `+logs` et `+ticket` utilisent aussi des sélecteurs.
 
@@ -61,7 +67,9 @@ Quand on écrit `+ai <question>`, le bot poste tout de suite un message « LIA c
 
 `+ai ping` affiche l’état des réponses aux mentions sur le serveur. `+ai ping off` les coupe et `+ai ping on` les remet (propriétaire seulement).
 
-LIA essaie les serveurs dans cet ordre : **Gemini** (le plus intelligent, essayé en premier), Groq, Cerebras, Mistral, OpenRouter, Together, DeepInfra, HuggingFace, Nvidia, SambaNova, Grok, serveur maison, Baseten, puis **Pollinations** (gratuit, sans clé, plus lent et moins fiable). Une seule clé valide suffit.
+LIA essaie les serveurs dans cet ordre : **Gemini** (le plus intelligent, essayé en premier), Groq, Cerebras, Mistral, OpenRouter, Together, DeepInfra, HuggingFace, Nvidia, SambaNova, Grok, serveur maison, Baseten, puis les services gratuits sans clé **Free.ai**, **Kilo** et **Pollinations**. Une seule clé valide suffit.
+
+Si la clé Gemini atteint son quota (erreur `429`), LIA essaie les autres modèles Gemini (chacun a son propre quota gratuit), met Gemini de côté 5 minutes puis passe aux services gratuits : `+ai` répond quand même. L’analyse automatique toutes les 10 minutes utilise d’abord les services gratuits pour garder le quota Gemini pour les questions des membres. En cas d’échec total, le panneau affiche les dernières erreurs de chaque serveur.
 
 | Secret (exemple) | Serveur |
 | --- | --- |
@@ -99,6 +107,15 @@ Gemini utilise `gemini-3.8-flash` (Gemini 2.5 Flash est retiré depuis le 1er d�
 Gemini est appelé au format natif avec l’en-tête `x-goog-api-key` : les nouvelles clés Google (`AQ.…`, créées dans AI Studio) refusent `Authorization: Bearer`.
 
 `+ai cle` montre la clé reçue, masquée au milieu (`xai-…9f2a`), avec sa longueur et son fournisseur probable : c’est le moyen de voir si GitHub a stocké la bonne valeur. En cas d’échec, le panneau affiche le message exact du fournisseur. `+osu` attend `OSU_API_KEY`.
+
+### Musique
+
+`+play <titre ou lien>` cherche et joue une piste ; `+queue`, `+skip`, `+pause`, `+resume`, `+np`, `+volume`, `+loop`, `+shuffle`, `+lyrics`, `+playlist` et `+stop` gèrent la suite.
+
+- Le son passe par **yt-dlp** (dernière version) et **ffmpeg**, installés par le workflow GitHub Actions. `play-dl` sert de secours.
+- YouTube bloque souvent les serveurs (« Sign in to confirm you’re not a bot ») : la recherche passe alors par **SoundCloud**, qui fournit des pistes complètes.
+- La voix utilise **`@discordjs/voice` 0.19** avec le chiffrement **DAVE** (`@snazzah/davey`), obligatoire depuis mars 2026, et **Node.js 24** dans le workflow.
+- Le bot reste dans le vocal quand la file se termine (5 minutes avant de quitter tout seul), se reconnecte après une déconnexion inattendue et ne part qu’avec `+stop`.
 
 ```text
 +help            liste des catégories

@@ -1,7 +1,7 @@
 'use strict';
 
-// Musique : reprise des commandes de Snoway V3.
-// Toute erreur de lib ou de réseau reste dans la commande, le bot ne tombe pas.
+// Musique : lecture via yt-dlp + ffmpeg (SoundCloud, YouTube, liens directs),
+// avec play-dl en secours. Le bot reste dans le vocal entre les pistes.
 const comp = require('../core/components');
 const music = require('../core/music');
 const { COLORS } = require('../core/constants');
@@ -11,44 +11,13 @@ function panel(title, body, fields, color = COLORS.base) {
   return comp.panel({ title, body, fields, color, humor: false, footer: 'Musique' });
 }
 
-function seconds(value) {
-  return music.formatSeconds(value);
-}
-
-async function resolveTrack(ctx) {
-  const playdl = require('play-dl');
-  const query = ctx.args.join(' ').trim();
-
-  if (playdl.yt_validate(query) === 'video') {
-    const info = await playdl.video_info(query);
-    const details = info.video_details;
-    return {
-      title: details.title,
-      url: details.url,
-      duration: seconds(details.durationInSec),
-      requesterId: ctx.author.id,
-    };
-  }
-
-  const results = await playdl.search(query, { limit: 1 });
-  if (!results.length) return null;
-
-  const video = results[0];
-  return {
-    title: video.title,
-    url: video.url,
-    duration: seconds(video.durationInSec),
-    requesterId: ctx.author.id,
-  };
-}
-
 function queueList(guildId) {
   const queue = music.queues.get(guildId);
   if (!queue) return [];
 
   const lines = [];
   if (queue.current) {
-    lines.push(`**En lecture** · ${queue.current.title} ${comp.note(`(${queue.current.duration})`)}`);
+    lines.push(`**En lecture** · ${cut(queue.current.title, 70)} ${comp.note(`(${queue.current.duration})`)}`);
   }
 
   queue.tracks.slice(0, 10).forEach((track, index) => {
@@ -62,6 +31,31 @@ function queueList(guildId) {
   return lines;
 }
 
+async function pauseCommand(ctx, action) {
+  const queue = music.queues.get(ctx.guild.id);
+  if (!queue?.current) {
+    return ctx.reply(panel('Aucune lecture', 'Rien ne joue pour le moment.', [], COLORS.warning));
+  }
+
+  const done = action === 'pause' ? music.pause(ctx.guild.id) : music.resume(ctx.guild.id);
+  if (!done) {
+    return ctx.reply(
+      panel(
+        action === 'pause' ? 'Impossible de mettre en pause' : 'Aucune pause en cours',
+        action === 'pause' ? 'La musique n’est pas en cours de lecture.' : 'Lance `+pause` avant `+resume`.',
+        [],
+        COLORS.warning,
+      ),
+    );
+  }
+
+  const title = action === 'pause' ? 'Pause' : 'Reprise';
+  const body = action === 'pause'
+    ? `**${cut(queue.current.title, 80)}** est en pause.`
+    : `**${cut(queue.current.title, 80)}** reprend.`;
+  return ctx.reply(panel(title, body, [], COLORS.success));
+}
+
 module.exports = [
   {
     name: 'play',
@@ -69,13 +63,19 @@ module.exports = [
     description: 'Jouer une musique dans le salon vocal',
     usage: '+play <recherche|lien>',
     async execute(ctx) {
-      if (!ctx.args.length) {
-        return ctx.reply(panel('Musique', 'Donne un titre ou un lien : `+play daft punk - one more time`.'));
+      const query = ctx.rawArgs.trim() || ctx.args.join(' ').trim();
+      if (!query) {
+        return ctx.reply(
+          panel('Musique', 'Donne un titre ou un lien : `+play daft punk - one more time`.', [
+            { name: 'Sources', value: 'YouTube, SoundCloud, liens audio directs' },
+            { name: 'Astuce', value: 'Si YouTube bloque, la recherche passe par SoundCloud.' },
+          ]),
+        );
       }
 
       let track;
       try {
-        track = await resolveTrack(ctx);
+        track = await music.resolve(query, ctx.author.id);
       } catch (error) {
         return ctx.reply(panel('Recherche impossible', `La recherche a échoué.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``, [], COLORS.error));
       }
@@ -84,19 +84,27 @@ module.exports = [
         return ctx.reply(panel('Aucun résultat', 'Rien trouvé pour cette recherche.', [], COLORS.warning));
       }
 
+      let queue;
       try {
         await music.connect(ctx);
-        music.getQueue(ctx.guild.id).tracks.push(track);
-        await music.start(ctx.client, ctx.guild.id);
+        queue = music.getQueue(ctx.guild.id);
+        queue.tracks.push(track);
       } catch (error) {
         return ctx.reply(panel('Lecture impossible', `\`\`\`${String(error.message).slice(0, 300)}\`\`\``, [
           { name: 'Vérifier', value: 'Je dois pouvoir rejoindre ton salon vocal et parler dedans.' },
         ], COLORS.error));
       }
 
-      return ctx.reply(panel('Piste ajoutée', `**${cut(track.title, 80)}** ${comp.note(`· ${track.duration}`)}`, [
+      const started = !queue.current && !queue.advancing;
+      const waiting = Math.max(0, queue.tracks.length - (started ? 1 : 0));
+      music.start(ctx.client, ctx.guild.id).catch((error) => {
+        console.error('[MUSIQUE] Démarrage :', error?.message ?? error);
+      });
+
+      return ctx.reply(panel(started ? 'Lecture lancée' : 'Piste ajoutée', `**${cut(track.title, 80)}** ${comp.note(`· ${track.duration}`)}`, [
+        { name: 'Source', value: track.source ?? 'Audio' },
         { name: 'Salon', value: ctx.member?.voice?.channelId ? `<#${ctx.member.voice.channelId}>` : 'Inconnu' },
-        { name: 'File', value: `${music.getQueue(ctx.guild.id).tracks.length} piste(s) en attente` },
+        { name: 'File', value: `${waiting} piste(s) en attente` },
       ], COLORS.success));
     },
   },
@@ -115,14 +123,14 @@ module.exports = [
       const next = await music.skip(ctx.client, ctx.guild.id);
 
       return ctx.reply(panel('Piste passée', `**${cut(skipped, 80)}**`, [
-        { name: 'Suite', value: next ? 'La piste suivante démarre.' : 'La file est vide.' },
+        { name: 'Suite', value: next ? 'La piste suivante démarre.' : 'La file est vide, je reste dans le vocal.' },
       ], COLORS.base));
     },
   },
   {
     name: 'stop',
     category: 'utilities',
-    description: 'Arrêter la musique et vider la file',
+    description: 'Arrêter la musique et quitter le vocal',
     usage: '+stop',
     async execute(ctx) {
       if (!music.stop(ctx.guild.id)) {
@@ -130,6 +138,45 @@ module.exports = [
       }
 
       return ctx.reply(panel('Musique arrêtée', 'La file est vide et je quitte le vocal.', [], COLORS.base));
+    },
+  },
+  {
+    name: 'pause',
+    category: 'utilities',
+    description: 'Mettre la musique en pause',
+    usage: '+pause',
+    async execute(ctx) {
+      return pauseCommand(ctx, 'pause');
+    },
+  },
+  {
+    name: 'resume',
+    category: 'utilities',
+    description: 'Reprendre la musique après une pause',
+    usage: '+resume',
+    async execute(ctx) {
+      return pauseCommand(ctx, 'resume');
+    },
+  },
+  {
+    name: 'np',
+    category: 'utilities',
+    description: 'Afficher la musique en cours',
+    usage: '+np',
+    async execute(ctx) {
+      const queue = music.queues.get(ctx.guild.id);
+      if (!queue?.current) {
+        return ctx.reply(panel('Aucune lecture', 'Rien ne joue pour le moment. Lance `+play <titre>`.', [], COLORS.warning));
+      }
+
+      return ctx.reply(panel('En lecture', `**${cut(queue.current.title, 100)}**`, [
+        { name: 'Durée', value: queue.current.duration },
+        { name: 'Source', value: queue.current.source ?? 'Audio' },
+        { name: 'Demandé par', value: `<@${queue.current.requesterId}>` },
+        { name: 'Volume', value: `${queue.volume}%` },
+        { name: 'Boucle', value: queue.loop },
+        { name: 'File', value: `${queue.tracks.length} piste(s) en attente` },
+      ], COLORS.primary));
     },
   },
   {
@@ -214,7 +261,7 @@ module.exports = [
     usage: '+reprise',
     async execute(ctx) {
       const queue = music.queues.get(ctx.guild.id);
-      if (!queue) {
+      if (!queue || (!queue.current && !queue.tracks.length)) {
         return ctx.reply(panel('Rien à reprendre', 'La file est vide. Lance `+play <titre>`.', [], COLORS.warning));
       }
 
@@ -240,14 +287,18 @@ module.exports = [
       }
 
       try {
-        const suggest = await fetch(`https://api.lyrics.ovh/suggest/${encodeURIComponent(query)}`);
+        const suggest = await fetch(`https://api.lyrics.ovh/suggest/${encodeURIComponent(query)}`, {
+          signal: AbortSignal.timeout(8000),
+        });
         const data = await suggest.json();
         const first = data?.data?.[0];
         if (!first) return ctx.reply(panel('Aucun résultat', `Rien trouvé pour **${cut(query, 80)}**.`, [], COLORS.warning));
 
         const artist = first.artist?.name ?? '';
         const title = first.title ?? '';
-        const response = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`);
+        const response = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`, {
+          signal: AbortSignal.timeout(8000),
+        });
         const lyrics = await response.json();
 
         if (!lyrics?.lyrics) {
@@ -263,7 +314,7 @@ module.exports = [
         await ctx.reply(panel(`Paroles · ${cut(title, 60)}`, `${cut(artist, 60)}\n\n${chunks[0]}`, [], COLORS.primary));
 
         for (const chunk of chunks.slice(1)) {
-          await ctx.channel.send(comp.payload(panel(`Suite des paroles`, chunk, [], COLORS.primary))).catch(() => null);
+          await ctx.channel.send(comp.payload(panel('Suite des paroles', chunk, [], COLORS.primary))).catch(() => null);
         }
 
         return null;
@@ -320,27 +371,21 @@ module.exports = [
           return ctx.reply(panel('Lecture impossible', `\`\`\`${String(error.message).slice(0, 300)}\`\`\``, [], COLORS.error));
         }
 
-        const playdl = require('play-dl');
         const queue = music.getQueue(ctx.guild.id);
         let added = 0;
 
         for (const url of saved[name.toLowerCase()]) {
           try {
-            const info = await playdl.video_info(url);
-            const details = info.video_details;
-            queue.tracks.push({
-              title: details.title,
-              url: details.url,
-              duration: seconds(details.durationInSec),
-              requesterId: ctx.author.id,
-            });
+            const track = await music.resolve(url, ctx.author.id);
+            if (!track) continue;
+            queue.tracks.push(track);
             added += 1;
           } catch {
             continue;
           }
         }
 
-        await music.start(ctx.client, ctx.guild.id);
+        music.start(ctx.client, ctx.guild.id).catch(() => null);
         return ctx.reply(panel('Playlist lancée', `**${cut(name, 60)}** ${comp.note(`· ${added} piste(s)`)}`, [], COLORS.success));
       }
 

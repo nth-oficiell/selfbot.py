@@ -175,15 +175,36 @@ const AI_PROVIDERS = [
     url: 'https://inference.baseten.co/v1/chat/completions',
     envModel: 'BASETEN_MODEL_ID',
   },
-  // Dernier recours : service gratuit sans clé. Il répond même quand aucune
-  // clé n'est valide, donc +ai ne reste jamais muet.
+  // Services gratuits sans clé : ils répondent même quand toutes les clés
+  // sont épuisées ou absentes, donc +ai ne reste jamais muet.
+  {
+    label: 'Free.ai',
+    keys: [],
+    keyless: true,
+    fullUrl: true,
+    url: 'https://api.free.ai/v1/chat/completions',
+    model: 'auto',
+    fallbacks: ['qwen3-8b'],
+  },
+  {
+    label: 'Kilo',
+    keys: [],
+    keyless: true,
+    fullUrl: true,
+    url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
+    model: 'nvidia/nemotron-3.5-lightning:free',
+    fallbacks: ['meta/muse-ember-1.1:free', 'openrouter/free'],
+  },
   {
     label: 'Pollinations',
     keys: [],
     keyless: true,
     fullUrl: true,
+    // Le flux de Pollinations bugue sur certains alias : réponse simple.
+    noStream: true,
     url: 'https://text.pollinations.ai/openai',
-    model: 'openai',
+    model: 'openai-fast',
+    fallbacks: ['openai'],
   },
 ];
 
@@ -377,9 +398,12 @@ const AI_ANSWER_TTL = 10 * 60 * 1000;
 const AI_MODEL_CACHE = new Map();
 // Dernier fournisseur qui a répondu : il repasse en premier pour aller vite.
 let AI_LAST_OK = null;
-// Fournisseur qui a refusé la clé : on l'oublie 3 minutes.
+// Fournisseur qui a refusé la clé : on l'oublie 3 minutes. Un quota atteint
+// (429) ou un service gratuit saturé est mis de côté moins longtemps.
 const AI_COOLDOWN = new Map();
 const AI_COOLDOWN_MS = 3 * 60 * 1000;
+const AI_QUOTA_COOLDOWN_MS = 5 * 60 * 1000;
+const AI_KEYLESS_COOLDOWN_MS = 60 * 1000;
 // Une analyse de salon toutes les 10 secondes par membre et par salon.
 const AI_ANALYSE_COOLDOWN = new Map();
 const AI_ANALYSE_COOLDOWN_MS = 10 * 1000;
@@ -554,7 +578,7 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
   const known = AI_LAST_OK?.label === provider.label ? AI_LAST_OK.model : null;
   const discovered = known ?? (await providerModel(provider, key));
   const url = chatUrl(provider);
-  let canStream = typeof onText === 'function';
+  let canStream = typeof onText === 'function' && !provider.noStream;
   let last = { status: 'réseau' };
 
   for (const model of providerModels(provider, discovered)) {
@@ -719,9 +743,13 @@ async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_
         if (/api key not valid|api_key_invalid|invalid api key|unauthenticated/i.test(last.detail)) {
           return { status: 401, detail: last.detail };
         }
-        // Modèle retiré : on oublie le modèle en cache et on essaie le suivant.
-        if (status === 404) AI_MODEL_CACHE.delete('Gemini');
-        if (status === 401 || status === 403 || status === 429) return last;
+        if (status === 401 || status === 403) return last;
+        // Modèle retiré ou quota du modèle atteint : chaque modèle Gemini a
+        // son propre quota gratuit, on passe au modèle suivant.
+        if (status === 404 || status === 429) {
+          if (status === 404) AI_MODEL_CACHE.delete('Gemini');
+          break;
+        }
       } catch (error) {
         if (error?.stream) {
           return { status: error.status ?? 'erreur', detail: shortError(error.message) };
@@ -771,9 +799,16 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, remembe
   }
 
   // Gemini d'abord, puis le dernier fournisseur qui a répondu, puis les
-  // fournisseurs avec clé, et le service gratuit sans clé en dernier.
-  const rank = (provider) =>
-    provider.keyless ? 1 : provider.label === 'Gemini' ? -2 : provider.label === AI_LAST_OK?.label ? -1 : 0;
+  // fournisseurs avec clé, et les services gratuits sans clé en dernier.
+  // L'analyse automatique demande l'inverse : services gratuits d'abord pour
+  // garder le quota Gemini pour les questions des membres.
+  const rank = (provider) => {
+    if (options.preferKeyless) return provider.keyless ? -1 : 0;
+    if (provider.keyless) return 1;
+    if (provider.label === 'Gemini') return -2;
+    if (provider.label === AI_LAST_OK?.label) return -1;
+    return 0;
+  };
 
   for (const provider of [...AI_PROVIDERS].sort((a, b) => rank(a) - rank(b))) {
     if (!providerDefaultModel(provider) || !providerUrl(provider)) continue;
@@ -786,11 +821,19 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, remembe
         return result;
       }
       errors.push({ provider: provider.label, ...result });
+      if (result.status === 401 || result.status === 403) {
+        AI_COOLDOWN.set(provider.label, Date.now() + AI_COOLDOWN_MS);
+      } else if (result.status === 402 || result.status === 429) {
+        AI_COOLDOWN.set(provider.label, Date.now() + AI_KEYLESS_COOLDOWN_MS);
+      } else if (result.status === 'réseau' || result.status === 'lent') {
+        AI_COOLDOWN.set(provider.label, Date.now() + 30_000);
+      }
       continue;
     }
 
     const candidates = keysFor(provider);
     let refused = candidates.length > 0;
+    let quotaLimited = false;
 
     for (const key of candidates) {
       const tag = `${provider.label}:${key.slice(-8)}`;
@@ -813,11 +856,14 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, remembe
         return result;
       }
       if (result.status !== 401 && result.status !== 403) refused = false;
+      if (result.status === 429 || result.status === 402) quotaLimited = true;
       errors.push({ provider: provider.label, key, ...result });
     }
 
-    // Clé refusée : inutile de réessayer ce fournisseur tout de suite.
+    // Clé refusée : inutile de réessayer ce fournisseur tout de suite. Quota
+    // atteint : on le met de côté quelques minutes, le temps qu'il se recharge.
     if (refused) AI_COOLDOWN.set(provider.label, Date.now() + AI_COOLDOWN_MS);
+    else if (quotaLimited) AI_COOLDOWN.set(provider.label, Date.now() + AI_QUOTA_COOLDOWN_MS);
   }
 
   return { errors };
@@ -1323,7 +1369,7 @@ module.exports = [
         if (!shown.length) {
           return ctx.info(
             'Aucune clé',
-            'Aucune variable IA n’est remplie. `+ai` marche quand même avec le service gratuit Pollinations.',
+            'Aucune variable IA n’est remplie. `+ai` marche quand même avec les services gratuits Free.ai, Kilo et Pollinations.',
             [],
             'Secret : GitHub > Settings > Secrets and variables > Actions.',
           );
@@ -1362,8 +1408,8 @@ module.exports = [
       return ctx.fail(
         'Réponse impossible',
         `Aucun fournisseur n’a répondu. Clé reçue : ${cut(received || 'aucune', 100)}.`,
-        [],
-        cut(detail, 240),
+        detail ? [{ name: 'Dernières erreurs', value: cut(detail, 900) }] : [],
+        'Les services gratuits prennent le relais quand la clé est épuisée. Réessaie dans un instant.',
       );
     },
   },

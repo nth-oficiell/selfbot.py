@@ -183,8 +183,11 @@ async function analyseGuild(guild, now = Date.now()) {
 
   // Chargement tardif pour éviter une dépendance circulaire avec +ai.
   const { askAI } = require('../commands/snoway-web');
+  // Les services gratuits passent d'abord : le quota Gemini reste disponible
+  // pour les questions des membres avec +ai.
   const { answer, errors = [] } = await askAI(question, AI_AUTO_PROMPT, `auto:${guildId}`, null, {
     timeoutMs: 120000,
+    preferKeyless: true,
   });
 
   if (!answer) {

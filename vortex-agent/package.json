@@ -9,13 +9,14 @@
     "start": "node src/index.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "dependencies": {
-    "@discordjs/voice": "^0.18.0",
+    "@discordjs/voice": "^0.19.2",
     "discord.js": "^14.28.1",
     "dotenv": "^18.0.10",
     "libsodium-wrappers": "^0.8.4",
+    "opusscript": "^0.0.8",
     "play-dl": "^1.9.7"
   }
 }

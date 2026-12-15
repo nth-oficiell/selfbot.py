@@ -3,12 +3,16 @@
 const { Events } = require('discord.js');
 const db = require('../core/database');
 const logs = require('../core/logs');
+const music = require('../core/music');
 const { COLORS } = require('../core/constants');
 
 module.exports = {
   name: Events.VoiceStateUpdate ?? 'voiceStateUpdate',
   async execute(client, oldState, newState) {
     if (!newState?.guild) return;
+
+    // Musique : si le bot est éjecté du vocal, il revient tant qu'une piste joue.
+    music.handleBotVoiceState(client, newState);
     if (oldState.channelId === newState.channelId) return;
 
     const member = newState.member ?? oldState.member;

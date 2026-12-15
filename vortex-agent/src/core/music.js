@@ -1,15 +1,25 @@
 'use strict';
 
 // File d'attente musicale par serveur.
-// Les libs voix sont chargées à la demande pour que le bot démarre même sans elles.
+// Le son passe par yt-dlp + ffmpeg (SoundCloud, YouTube, liens directs) avec
+// play-dl en secours. La connexion vocale reste ouverte entre les pistes :
+// le bot ne quitte le salon qu'avec +stop ou après 5 minutes sans musique.
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawn, spawnSync, execFile } = require('node:child_process');
 
 const comp = require('./components');
 const { COLORS } = require('./constants');
 
 const PLAYLIST_FILE = path.join(__dirname, '..', '..', 'data', 'music.json');
+const IDLE_LEAVE_MS = 5 * 60 * 1000;
+const SEARCH_TIMEOUT_MS = 30_000;
+const STREAM_START_TIMEOUT_MS = 25_000;
+const YOUTUBE_BLOCK_MS = 10 * 60 * 1000;
 const queues = new Map();
+
+let ytdlpChecked = null;
+let youtubeBlockedUntil = 0;
 
 function getQueue(guildId) {
   if (!queues.has(guildId)) {
@@ -21,7 +31,12 @@ function getQueue(guildId) {
       volume: 100,
       loop: 'off',
       textChannelId: null,
+      voiceChannelId: null,
       stopping: false,
+      advancing: false,
+      idleTimer: null,
+      nextReconnect: 0,
+      source: null,
     });
   }
   return queues.get(guildId);
@@ -38,135 +53,571 @@ function formatSeconds(value) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-async function notify(client, guildId, title, body, color = COLORS.base) {
-  const queue = getQueue(guildId);
-  if (!queue.textChannelId) return;
-  const channel = client.channels.cache.get(queue.textChannelId);
-  if (!channel?.isSendable?.()) return;
+function cleanError(value, max = 160) {
+  const line = String(value ?? '')
+    .split(/\r?\n/)
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .pop() ?? '';
+  return line.replace(/^ERROR:\s*/i, '').slice(0, max) || 'Erreur inconnue';
+}
 
-  await channel
+// yt-dlp est installé par le workflow GitHub Actions (ou via YT_DLP_PATH).
+function ytdlpBin() {
+  if (ytdlpChecked !== null) return ytdlpChecked;
+  for (const candidate of [process.env.YT_DLP_PATH, 'yt-dlp'].filter(Boolean)) {
+    try {
+      const result = spawnSync(candidate, ['--version'], { timeout: 5000, stdio: 'ignore' });
+      if (result.status === 0) {
+        ytdlpChecked = candidate;
+        return candidate;
+      }
+    } catch {
+      // On essaie le candidat suivant.
+    }
+  }
+  ytdlpChecked = false;
+  return false;
+}
+
+function runYtDlp(args, timeoutMs = SEARCH_TIMEOUT_MS) {
+  const bin = ytdlpBin();
+  if (!bin) return Promise.reject(new Error('yt-dlp absent'));
+  return new Promise((resolve, reject) => {
+    execFile(
+      bin,
+      ['--no-warnings', '--js-runtimes', 'node', ...args],
+      { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        // Une recherche SoundCloud peut afficher une erreur pour une piste
+        // DRM tout en gardant les autres résultats dans stdout.
+        if (stdout && String(stdout).trim()) {
+          resolve(String(stdout));
+          return;
+        }
+        if (error) {
+          const message = String(stderr || error.message);
+          if (/sign in to confirm|not a bot|confirm you.re not a bot/i.test(message)) {
+            youtubeBlockedUntil = Date.now() + YOUTUBE_BLOCK_MS;
+          }
+          reject(new Error(cleanError(message)));
+          return;
+        }
+        resolve('');
+      },
+    );
+  });
+}
+
+function parsePrintLine(line) {
+  const parts = String(line).split('|||');
+  if (parts.length < 3) return null;
+  const title = parts[0].trim();
+  const durationSeconds = Number(parts[1]) || 0;
+  const url = parts[2].trim();
+  if (!title || !/^https?:\/\//i.test(url)) return null;
+  return { title, url, durationSeconds, duration: formatSeconds(durationSeconds) };
+}
+
+async function resolveWithYtDlp(target, limit = 1) {
+  let output;
+  try {
+    output = await runYtDlp([
+      '--no-playlist',
+      '--print',
+      '%(title)s|||%(duration)s|||%(webpage_url)s',
+      target,
+    ]);
+  } catch (error) {
+    if (/^ytsearch/i.test(target) && /sign in|not a bot/i.test(error.message)) {
+      youtubeBlockedUntil = Date.now() + YOUTUBE_BLOCK_MS;
+    }
+    throw error;
+  }
+
+  const entries = output
+    .split(/\r?\n/)
+    .map(parsePrintLine)
+    .filter(Boolean);
+  if (!entries.length) return null;
+
+  // SoundCloud renvoie parfois des extraits de 30 s : on prend la première
+  // piste complète quand il y en a une.
+  const chosen = limit > 1 ? entries.find((entry) => entry.durationSeconds >= 90) ?? entries[0] : entries[0];
+  const source = /youtube\.com|youtu\.be/i.test(chosen.url) || /^ytsearch/i.test(target)
+    ? 'YouTube'
+    : /soundcloud\.com/i.test(chosen.url) || /^scsearch/i.test(target)
+      ? 'SoundCloud'
+      : 'Audio';
+  return { ...chosen, source };
+}
+
+function looksLikeUrl(value) {
+  return /^https?:\/\//i.test(String(value ?? '').trim());
+}
+
+// Retrouve une piste depuis une recherche ou un lien. YouTube passe en
+// premier, SoundCloud prend le relais quand YouTube bloque le serveur.
+async function resolve(query, requesterId = null) {
+  const raw = String(query ?? '').trim();
+  if (!raw) return null;
+
+  if (looksLikeUrl(raw)) {
+    try {
+      const found = await resolveWithYtDlp(raw);
+      if (found) return { ...found, requesterId };
+    } catch {
+      // On tente play-dl puis le lien direct.
+    }
+
+    try {
+      const playdl = require('play-dl');
+      if (playdl.yt_validate(raw) === 'video') {
+        const info = await playdl.video_info(raw);
+        const details = info.video_details;
+        return {
+          title: details.title,
+          url: details.url,
+          duration: formatSeconds(details.durationInSec),
+          durationSeconds: Number(details.durationInSec) || 0,
+          requesterId,
+          source: 'YouTube',
+        };
+      }
+    } catch {
+      // Lien direct : on essaie quand même de le lire.
+    }
+
+    return { title: raw, url: raw, duration: '?', durationSeconds: 0, requesterId, source: 'Lien' };
+  }
+
+  // SoundCloud d'abord : il fonctionne depuis les serveurs (GitHub Actions)
+  // là où YouTube demande une connexion « je ne suis pas un robot ».
+  try {
+    const found = await resolveWithYtDlp(`scsearch5:${raw}`, 5);
+    if (found) return { ...found, requesterId };
+  } catch {
+    // SoundCloud indisponible : on tente YouTube.
+  }
+
+  if (Date.now() > youtubeBlockedUntil) {
+    try {
+      const found = await resolveWithYtDlp(`ytsearch1:${raw}`);
+      if (found) return { ...found, requesterId };
+    } catch {
+      // YouTube indisponible : dernier essai avec play-dl.
+    }
+  }
+
+  try {
+    const playdl = require('play-dl');
+    const results = await playdl.search(raw, { limit: 1 });
+    if (results.length) {
+      const video = results[0];
+      return {
+        title: video.title,
+        url: video.url,
+        duration: formatSeconds(video.durationInSec),
+        durationSeconds: Number(video.durationInSec) || 0,
+        requesterId,
+        source: 'YouTube',
+      };
+    }
+  } catch {
+    // Aucun résultat.
+  }
+
+  return null;
+}
+
+function notify(client, guildId, title, body, color = COLORS.base) {
+  const queue = queues.get(guildId);
+  if (!queue?.textChannelId) return Promise.resolve(null);
+  const channel = client.channels.cache.get(queue.textChannelId);
+  if (!channel?.isSendable?.()) return Promise.resolve(null);
+
+  return channel
     .send(comp.payload(comp.panel({ title, body, color, humor: false, footer: 'Musique' })))
     .catch(() => null);
+}
+
+function wireConnection(client, guildId, connection) {
+  connection.on('error', (error) => {
+    console.error('[MUSIQUE] Connexion :', error?.message ?? error);
+  });
+  connection.on('stateChange', (oldState, newState) => {
+    const status = newState?.status;
+    if (status !== 'disconnected' && status !== 'destroyed') return;
+    const code = newState?.closeEvent?.code;
+    if (status === 'disconnected') {
+      if (code === 4017 || code === 4006) {
+        console.error(`[MUSIQUE] Connexion vocale refusée par Discord (code ${code}).`);
+      } else {
+        console.warn('[MUSIQUE] Connexion vocale interrompue, reconnexion automatique…');
+      }
+    }
+  });
+}
+
+async function ensureConnection(client, guild, channelId, queue) {
+  const { joinVoiceChannel, getVoiceConnection, entersState, VoiceConnectionStatus } = voice();
+
+  let connection = getVoiceConnection(guild.id);
+  if (connection && connection.joinConfig?.channelId !== channelId) {
+    try {
+      connection.destroy();
+    } catch {
+      // Connexion déjà morte.
+    }
+    connection = null;
+  }
+  if (connection && connection.state?.status === VoiceConnectionStatus.Destroyed) connection = null;
+
+  if (!connection) {
+    connection = joinVoiceChannel({
+      channelId,
+      guildId: guild.id,
+      adapterCreator: guild.voiceAdapterCreator,
+      selfDeaf: true,
+      selfMute: false,
+    });
+    wireConnection(client, guild.id, connection);
+  }
+
+  queue.connection = connection;
+  try {
+    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+  } catch {
+    const state = connection.state?.status ?? 'inconnue';
+    if (state === VoiceConnectionStatus.Disconnected || state === VoiceConnectionStatus.Destroyed) {
+      try {
+        connection.destroy();
+      } catch {
+        // Rien à nettoyer.
+      }
+      queue.connection = null;
+    }
+    throw new Error(
+      `Connexion vocale impossible (${state}). Vérifie que j’ai les permissions Voir le salon et Se connecter.`,
+    );
+  }
+  return connection;
 }
 
 async function connect(ctx) {
   const channel = ctx.member?.voice?.channel;
   if (!channel) throw new Error('Rejoins un salon vocal avant de lancer la musique.');
 
-  const { joinVoiceChannel, getVoiceConnection, entersState } = voice();
   const queue = getQueue(ctx.guild.id);
-  queue.textChannelId = ctx.channel.id;
-
-  let connection = getVoiceConnection(ctx.guild.id);
-  if (!connection) {
-    connection = joinVoiceChannel({
-      channelId: channel.id,
-      guildId: ctx.guild.id,
-      adapterCreator: ctx.guild.voiceAdapterCreator,
-      selfDeaf: true,
-    });
-  }
-
-  queue.connection = connection;
-  await entersState(connection, 'Ready', 15_000).catch(() => null);
-  return connection;
+  queue.textChannelId = ctx.channel?.id ?? queue.textChannelId;
+  queue.voiceChannelId = channel.id;
+  clearIdleLeave(queue);
+  return ensureConnection(ctx.client, ctx.guild, channel.id, queue);
 }
 
-function ensurePlayer(queue) {
+function clearIdleLeave(queue) {
+  if (!queue?.idleTimer) return;
+  clearTimeout(queue.idleTimer);
+  queue.idleTimer = null;
+}
+
+function scheduleIdleLeave(client, guildId) {
+  const queue = queues.get(guildId);
+  if (!queue) return;
+  clearIdleLeave(queue);
+  queue.idleTimer = setTimeout(async () => {
+    const current = queues.get(guildId);
+    if (!current || current.stopping || current.current || current.tracks.length) return;
+    current.stopping = true;
+    stopSource(current);
+    try {
+      current.player?.stop(true);
+    } catch {
+      // Lecteur déjà arrêté.
+    }
+    await notify(client, guildId, 'Vocal libéré', '5 minutes sans musique : je quitte le vocal.');
+    try {
+      current.connection?.destroy();
+    } catch {
+      // Connexion déjà fermée.
+    }
+    queues.delete(guildId);
+  }, IDLE_LEAVE_MS);
+  queue.idleTimer.unref?.();
+}
+
+function ensurePlayer(client, guildId, queue) {
   if (queue.player) return queue.player;
 
-  const { createAudioPlayer } = voice();
+  const { createAudioPlayer, AudioPlayerStatus } = voice();
   const player = createAudioPlayer();
 
   player.on('error', (error) => {
-    console.error('[MUSIQUE] Lecteur :', error.message);
+    console.error('[MUSIQUE] Lecteur :', error?.message ?? error);
+  });
+
+  player.on('stateChange', (oldState, newState) => {
+    if (newState.status !== AudioPlayerStatus.Idle || oldState.status === AudioPlayerStatus.Idle) return;
+    if (queue.stopping || queue.advancing || !queue.current) return;
+    advance(client, guildId).catch((error) => console.error('[MUSIQUE] Suite :', error?.message ?? error));
   });
 
   queue.player = player;
   return player;
 }
 
-async function playTrack(client, guildId) {
-  const queue = getQueue(guildId);
-  const track = queue.current;
-  if (!track) return;
-
-  const { createAudioResource, StreamType } = voice();
-  const playdl = require('play-dl');
-
-  const stream = await playdl.stream(track.url, { quality: 2 });
-  const resource = createAudioResource(stream.stream, {
-    inputType: stream.type ?? StreamType.Arbitrary,
-    inlineVolume: true,
-  });
-
-  resource.volume?.setVolume(Math.max(0, Math.min(2, queue.volume / 100)));
-  ensurePlayer(queue).play(resource);
-  queue.connection?.subscribe(queue.player);
-
-  await notify(client, guildId, 'Lecture en cours', `**${track.title}** ${comp.note(`· ${track.duration} · <@${track.requesterId}>`)}`);
+function stopSource(queue) {
+  const source = queue?.source;
+  if (queue) queue.source = null;
+  if (!source) return;
+  try {
+    source.stream?.destroy?.();
+  } catch {
+    // Flux déjà fermé.
+  }
+  try {
+    source.process?.kill?.('SIGKILL');
+  } catch {
+    // Processus déjà terminé.
+  }
 }
 
-async function advance(client, guildId) {
-  const queue = getQueue(guildId);
-  const finished = queue.current;
+// Ouvre le flux audio avec yt-dlp : on attend le premier octet pour savoir
+// tout de suite si la piste est lisible.
+function startYtDlpAudio(url) {
+  const bin = ytdlpBin();
+  if (!bin) return Promise.reject(new Error('yt-dlp absent'));
 
-  if (finished) {
-    if (queue.loop === 'song') queue.tracks.unshift(finished);
-    else if (queue.loop === 'queue') queue.tracks.push(finished);
-  }
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      bin,
+      [
+        '-f', 'bestaudio/best',
+        '--no-playlist',
+        '--no-warnings',
+        '--js-runtimes', 'node',
+        '-o', '-',
+        url,
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
 
-  queue.current = queue.tracks.shift() ?? null;
-  if (!queue.current) {
-    queue.connection?.destroy();
-    queue.connection = null;
-    await notify(client, guildId, 'File terminée', 'Aucune piste en attente. Je quitte le vocal.');
-    queues.delete(guildId);
-    return;
-  }
+    let settled = false;
+    let stderr = '';
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Déjà terminé.
+      }
+      reject(new Error('Délai dépassé pour la piste'));
+    }, STREAM_START_TIMEOUT_MS);
+    timer.unref?.();
 
+    child.stderr.on('data', (chunk) => {
+      stderr = `${stderr}${chunk.toString()}`.slice(-2000);
+    });
+
+    // « readable » attend le premier octet sans consommer le flux : le
+    // pipeline audio peut ensuite lire stdout normalement.
+    child.stdout.once('readable', () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ stream: child.stdout, process: child });
+    });
+
+    child.on('error', (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new Error(cleanError(stderr) || `yt-dlp a quitté (code ${code})`));
+    });
+  });
+}
+
+async function startPlayDlAudio(url) {
+  const playdl = require('play-dl');
+  const { StreamType } = voice();
+  const stream = await playdl.stream(url, { quality: 2 });
+  const types = {
+    opus: StreamType.Opus,
+    'ogg/opus': StreamType.OggOpus,
+    'webm/opus': StreamType.WebmOpus,
+    raw: StreamType.Raw,
+    arbitrary: StreamType.Arbitrary,
+    [StreamType.Opus]: StreamType.Opus,
+    [StreamType.OggOpus]: StreamType.OggOpus,
+    [StreamType.WebmOpus]: StreamType.WebmOpus,
+    [StreamType.Raw]: StreamType.Raw,
+  };
+  return { stream: stream.stream, type: types[stream.type] ?? StreamType.Arbitrary };
+}
+
+async function playTrack(client, guildId) {
+  const queue = queues.get(guildId);
+  const track = queue?.current;
+  if (!track) return null;
+
+  clearIdleLeave(queue);
+  const { createAudioResource, StreamType } = voice();
+
+  let source = null;
+  let lastError = null;
   try {
-    await playTrack(client, guildId);
+    source = await startYtDlpAudio(track.url);
   } catch (error) {
-    console.error('[MUSIQUE] Lecture :', error.message);
-    await notify(client, guildId, 'Piste ignorée', `**${queue.current?.title ?? 'Inconnue'}** ${comp.note(`· ${String(error.message).slice(0, 120)}`)}`, COLORS.error);
-    queue.current = null;
-    return advance(client, guildId);
+    lastError = error;
+  }
+  if (!source) {
+    try {
+      source = await startPlayDlAudio(track.url);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (!source) throw lastError ?? new Error('Flux audio introuvable');
+
+  // La piste a changé pendant l'ouverture du flux : on abandonne celle-ci.
+  if (queue.stopping || queue.current !== track) {
+    try {
+      source.stream?.destroy?.();
+    } catch {
+      // Flux déjà fermé.
+    }
+    try {
+      source.process?.kill?.('SIGKILL');
+    } catch {
+      // Processus déjà terminé.
+    }
+    return null;
   }
 
-  return null;
+  const resource = createAudioResource(source.stream, {
+    inputType: source.type ?? StreamType.Arbitrary,
+    inlineVolume: true,
+  });
+  resource.volume?.setVolume(Math.max(0, Math.min(2, queue.volume / 100)));
+
+  queue.source = source;
+  const player = ensurePlayer(client, guildId, queue);
+  player.play(resource);
+  queue.connection?.subscribe(player);
+
+  await notify(
+    client,
+    guildId,
+    'Lecture en cours',
+    `**${track.title}** ${comp.note(`· ${track.duration} · <@${track.requesterId}>`)}`,
+  );
+  return track;
+}
+
+async function advance(client, guildId, { manual = false } = {}) {
+  const queue = queues.get(guildId);
+  if (!queue || queue.advancing) return null;
+
+  queue.advancing = true;
+  try {
+    clearIdleLeave(queue);
+    const finished = queue.current;
+    queue.current = null;
+    stopSource(queue);
+
+    if (finished && !manual) {
+      if (queue.loop === 'song') queue.tracks.unshift(finished);
+      else if (queue.loop === 'queue') queue.tracks.push(finished);
+    } else if (finished && manual && queue.loop === 'queue') {
+      queue.tracks.push(finished);
+    }
+
+    while (queue.tracks.length) {
+      const next = queue.tracks.shift();
+      queue.current = next;
+      try {
+        await playTrack(client, guildId);
+        return next;
+      } catch (error) {
+        console.error('[MUSIQUE] Lecture :', error?.message ?? error);
+        queue.current = null;
+        stopSource(queue);
+        await notify(
+          client,
+          guildId,
+          'Piste ignorée',
+          `**${next?.title ?? 'Inconnue'}** ${comp.note(`· ${String(error?.message ?? error).slice(0, 120)}`)}`,
+          COLORS.error,
+        );
+      }
+    }
+
+    // File vide : on garde la connexion vocale ouverte.
+    queue.current = null;
+    try {
+      queue.player?.stop(true);
+    } catch {
+      // Lecteur déjà arrêté.
+    }
+    scheduleIdleLeave(client, guildId);
+    await notify(client, guildId, 'File terminée', 'Plus rien à jouer. Je reste dans le vocal 5 minutes.');
+    return null;
+  } finally {
+    queue.advancing = false;
+  }
 }
 
 async function start(client, guildId) {
   const queue = getQueue(guildId);
-
-  if (!queue.player) {
-    const player = ensurePlayer(queue);
-    player.on('stateChange', (oldState, newState) => {
-      const { AudioPlayerStatus } = voice();
-      if (newState.status === AudioPlayerStatus.Idle && oldState.status !== AudioPlayerStatus.Idle) {
-        if (!queue.stopping) advance(client, guildId).catch(() => null);
-      }
-    });
-  }
-
-  if (queue.current) return null;
+  ensurePlayer(client, guildId, queue);
+  if (queue.current || queue.advancing || !queue.tracks.length) return null;
   return advance(client, guildId);
 }
 
 async function skip(client, guildId) {
   const queue = queues.get(guildId);
-  if (!queue) return false;
+  if (!queue?.current || queue.advancing) return false;
 
-  queue.loop = queue.loop === 'song' ? 'off' : queue.loop;
-  if (queue.tracks.length === 0) {
+  const hasNext = queue.tracks.length > 0 || queue.loop === 'queue';
+  if (!hasNext) {
     queue.current = null;
-    queue.player?.stop();
+    stopSource(queue);
+    try {
+      queue.player?.stop(true);
+    } catch {
+      // Lecteur déjà arrêté.
+    }
+    scheduleIdleLeave(client, guildId);
     return false;
   }
 
-  await advance(client, guildId);
+  await advance(client, guildId, { manual: true });
   return true;
+}
+
+function pause(guildId) {
+  const queue = queues.get(guildId);
+  if (!queue?.current || !queue.player) return false;
+  const { AudioPlayerStatus } = voice();
+  if (queue.player.state?.status !== AudioPlayerStatus.Playing) return false;
+  return queue.player.pause();
+}
+
+function resume(guildId) {
+  const queue = queues.get(guildId);
+  if (!queue?.player) return false;
+  const { AudioPlayerStatus } = voice();
+  const status = queue.player.state?.status;
+  if (status !== AudioPlayerStatus.Paused && status !== AudioPlayerStatus.AutoPaused) return false;
+  return queue.player.unpause();
 }
 
 function stop(guildId) {
@@ -174,12 +625,69 @@ function stop(guildId) {
   if (!queue) return false;
 
   queue.stopping = true;
+  clearIdleLeave(queue);
   queue.tracks = [];
   queue.current = null;
-  queue.player?.stop(true);
-  queue.connection?.destroy();
+  stopSource(queue);
+  try {
+    queue.player?.stop(true);
+  } catch {
+    // Lecteur déjà arrêté.
+  }
   queues.delete(guildId);
+  try {
+    queue.connection?.destroy();
+  } catch {
+    // Connexion déjà fermée.
+  }
   return true;
+}
+
+// Le bot a été déconnecté du vocal sans +stop : on le remet dans le salon
+// tant qu'une piste ou une file existe.
+function handleBotVoiceState(client, newState) {
+  const guild = newState?.guild;
+  if (!guild || newState.id !== client.user?.id) return;
+
+  const queue = queues.get(guild.id);
+  if (!queue || queue.stopping) return;
+
+  if (newState.channelId) {
+    queue.voiceChannelId = newState.channelId;
+    return;
+  }
+  if (!queue.current && !queue.tracks.length) return;
+  if (!queue.voiceChannelId) return;
+
+  const now = Date.now();
+  if (now < queue.nextReconnect) return;
+  queue.nextReconnect = now + 6000;
+
+  setTimeout(() => {
+    reconnect(client, guild.id).catch((error) => {
+      console.error('[MUSIQUE] Reconnexion :', error?.message ?? error);
+    });
+  }, 1500).unref?.();
+}
+
+async function reconnect(client, guildId) {
+  const queue = queues.get(guildId);
+  if (!queue || queue.stopping) return null;
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return null;
+
+  const channel = guild.channels.cache.get(queue.voiceChannelId);
+  if (!channel) return null;
+
+  const connection = await ensureConnection(client, guild, channel.id, queue);
+  ensurePlayer(client, guildId, queue);
+
+  // La piste coupée repart du début.
+  const current = queue.current;
+  queue.current = null;
+  if (current) queue.tracks.unshift(current);
+  await advance(client, guildId);
+  return connection;
 }
 
 function setVolume(guildId, value) {
@@ -254,13 +762,22 @@ module.exports = {
   getQueue,
   connect,
   start,
+  advance,
   skip,
   stop,
+  pause,
+  resume,
   setVolume,
   setLoop,
   shuffle,
+  resolve,
+  handleBotVoiceState,
+  reconnect,
   playlistsOf,
   savePlaylist,
   deletePlaylist,
   formatSeconds,
+  ytdlpBin,
+  runYtDlp,
+  IDLE_LEAVE_MS,
 };

@@ -45,11 +45,36 @@ async function runSchedules(client) {
   }
 }
 
+// Bannissements temporaires arrivés à échéance : débannissement automatique.
+async function runTempbans(client) {
+  const now = Date.now();
+
+  for (const guild of client.guilds.cache.values()) {
+    const config = db.getGuild(guild.id);
+    if (!Array.isArray(config.tempbans) || !config.tempbans.length) continue;
+
+    let changed = false;
+    for (const item of [...config.tempbans]) {
+      if (!item || Number(item.unbanAt) > now) continue;
+      await guild.members.unban(item.userId, 'Fin du bannissement temporaire').catch(() => null);
+      config.tempbans = config.tempbans.filter((entry) => entry !== item);
+      changed = true;
+    }
+    if (changed) db.save();
+  }
+}
+
 async function tick(client) {
   try {
     await runSchedules(client);
   } catch (error) {
     console.error('[MINUTEUR] Erreur planification :', error.message);
+  }
+
+  try {
+    await runTempbans(client);
+  } catch (error) {
+    console.error('[MINUTEUR] Erreur bannissements temporaires :', error.message);
   }
 
   try {
