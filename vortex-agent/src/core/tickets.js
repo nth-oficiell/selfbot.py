@@ -29,10 +29,11 @@ function buildPanel(title = 'Support') {
   });
 }
 
-function buildTicketWelcome(ticket) {
+function buildTicketWelcome(ticket, config = {}) {
+  const greeting = String(config?.tickets?.greeting || '').trim().slice(0, 600);
   return comp.panel({
     title: `Ticket ${ticket.id}`,
-    body: `Merci <@${ticket.userId}>. Décris ta demande et joins les éléments utiles.\n\nUn membre du support peut prendre en charge ce ticket avec le bouton ci-dessous.`,
+    body: `Merci <@${ticket.userId}>. Décris ta demande et joins les éléments utiles.\n\nUn membre du support peut prendre en charge ce ticket avec le bouton ci-dessous.${greeting ? `\n\n${greeting}` : ''}`,
     fields: [{ name: 'Ouvert', value: `<t:${Math.floor(ticket.createdAt / 1000)}:f>` }],
     rows: [
       comp.row(
@@ -56,6 +57,31 @@ async function createTicket(guild, user, config) {
     const error = new Error('Ce membre est bloqué pour les tickets.');
     error.code = 'TICKET_BLACKLIST';
     throw error;
+  }
+
+  const maxOpen = Math.max(0, Number(config.tickets.maxOpen) || 0);
+  if (maxOpen > 0) {
+    const count = Object.values(config.tickets.open ?? {}).filter((ticket) => ticket.userId === user.id).length;
+    if (count >= maxOpen) {
+      const error = new Error(`Ce membre a déjà ${count} ticket(s) ouvert(s) sur ${maxOpen} autorisé(s).`);
+      error.code = 'TICKET_MAX_OPEN';
+      throw error;
+    }
+  }
+
+  const cooldownMinutes = Math.max(0, Number(config.tickets.cooldownMinutes) || 0);
+  if (cooldownMinutes > 0) {
+    const last = (config.tickets.history ?? []).find((entry) => entry.userId === user.id);
+    if (last?.closedAt) {
+      const elapsed = Date.now() - Number(last.closedAt);
+      const wait = cooldownMinutes * 60_000;
+      if (elapsed < wait) {
+        const remaining = Math.ceil((wait - elapsed) / 60_000);
+        const error = new Error(`Ce membre doit attendre encore ${remaining} minute(s) avant de rouvrir un ticket.`);
+        error.code = 'TICKET_COOLDOWN';
+        throw error;
+      }
+    }
   }
 
   const everyone = guild.roles.everyone.id;
@@ -124,7 +150,25 @@ async function createTicket(guild, user, config) {
   config.tickets.lastActivity[channel.id] = Date.now();
   db.save();
 
-  await channel.send(comp.payload(buildTicketWelcome(ticket), { mentions: { users: [user.id] } })).catch(() => null);
+  await channel.send(comp.payload(buildTicketWelcome(ticket, config), { mentions: { users: [user.id] } })).catch(() => null);
+
+  if (config.tickets.notifyOnOpen && config.tickets.supportRoleId) {
+    await channel
+      .send(
+        comp.payload(
+          comp.panel({
+            title: 'Nouveau ticket',
+            body: `<@&${config.tickets.supportRoleId}> un nouveau ticket vient d’être ouvert par <@${user.id}>.`,
+            fields: [{ name: 'Sujet', value: ticket.topic ?? 'Non précisé' }],
+            footer: 'VORTEX AGENT - Tickets',
+            color: COLORS.base,
+            humor: false,
+          }),
+          { mentions: { roles: [config.tickets.supportRoleId] } },
+        ),
+      )
+      .catch(() => null);
+  }
 
   await logs
     .emit(guild, config, 'tickets', {
@@ -142,10 +186,24 @@ async function createTicket(guild, user, config) {
   return { channel, ticket };
 }
 
-async function claimTicket(channel, ticket) {
-  ticket.claimedBy = channel.client.user.id;
+async function claimTicket(channel, ticket, user) {
+  const config = db.getGuild(channel.guild.id);
+  const claimer = user ?? channel.client.user;
+  if (claimLimitReached(config, claimer.id)) {
+    const error = new Error('Ce membre a atteint la limite de tickets pris en charge.');
+    error.code = 'TICKET_CLAIM_LIMIT';
+    throw error;
+  }
+  ticket.claimedBy = claimer.id;
   db.save();
   await channel.setTopic(`Ticket ${ticket.id} - ${ticket.userTag} - pris en charge`).catch(() => null);
+}
+
+function claimLimitReached(config, userId, excludeChannelId = null) {
+  const limit = Math.max(0, Number(config?.tickets?.claimLimit) || 0);
+  if (!limit) return false;
+  const count = Object.entries(config.tickets.open ?? {}).filter(([channelId, ticket]) => channelId !== excludeChannelId && ticket.claimedBy === userId).length;
+  return count >= limit;
 }
 
 async function sendTranscript(channel, config, { title = 'Transcription du ticket' } = {}) {
@@ -180,6 +238,29 @@ async function sendTranscript(channel, config, { title = 'Transcription du ticke
 
 async function closeTicket({ channel, ticket, config, closedBy, reason }) {
   const transcript = await sendTranscript(channel, config, { title: 'Ticket fermé' }).catch(() => null);
+
+  if (config.tickets.dmTranscript) {
+    const client = channel.client;
+    const user = await client?.users?.fetch?.(ticket.userId).catch(() => null);
+    if (user) {
+      const payload = comp.payload(
+        comp.panel({
+          title: `Ticket ${ticket.id} fermé`,
+          body: `Ton ticket a été fermé.\nRaison : ${reason || 'aucune raison fournie'}.`,
+          files: transcript ? [comp.file(`attachment://${transcript.fileName}`)] : [],
+          footer: 'VORTEX AGENT - Tickets',
+          color: COLORS.base,
+          humor: false,
+        }),
+      );
+      await user
+        .send({
+          ...payload,
+          ...(transcript ? { files: [{ attachment: Buffer.from(transcript.html), name: transcript.fileName }] } : {}),
+        })
+        .catch(() => null);
+    }
+  }
 
   if (!Array.isArray(config.tickets.history)) config.tickets.history = [];
   config.tickets.history.unshift({
@@ -253,6 +334,7 @@ module.exports = {
   getTicket,
   createTicket,
   claimTicket,
+  claimLimitReached,
   sendTranscript,
   closeTicket,
   sanitize,

@@ -21,7 +21,7 @@ window.MODULES = [
   {
     "id": "administration",
     "label": "Administration",
-    "blurb": "Configuration clé par clé, salons, rôles, sauvegardes et giveaways.",
+    "blurb": "Salons, catégories, rôles, webhooks, invitations, journal d’audit et modèles de configuration.",
     "icon": "<path d=\"M4 7h16M4 12h16M4 17h16\"/><circle cx=\"9\" cy=\"7\" r=\"2\"/><circle cx=\"15\" cy=\"12\" r=\"2\"/><circle cx=\"7\" cy=\"17\" r=\"2\"/>"
   },
   {
@@ -31,10 +31,16 @@ window.MODULES = [
     "icon": "<path d=\"M13 2L4 13h6l-1 9 9-11h-6z\"/>"
   },
   {
-    "id": "utilities",
-    "label": "Utilitaires",
-    "blurb": "Aide filtrable, fiches détaillées, jeux, conversions et outils réseau.",
+    "id": "general",
+    "label": "Général",
+    "blurb": "Aide filtrable, diagnostic du bot et LIA, l’IA intégrée.",
     "icon": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.5 9.5a2.5 2.5 0 113.5 2.3c-.7.4-1 .9-1 1.7\"/><circle cx=\"12\" cy=\"17\" r=\"0.7\" fill=\"currentColor\" stroke=\"none\"/>"
+  },
+  {
+    "id": "music",
+    "label": "Musique",
+    "blurb": "Lecture vocale, file d’attente, paroles et playlists.",
+    "icon": "<path d=\"M9 18V6l10-2v12\"/><circle cx=\"6.5\" cy=\"18\" r=\"2.5\"/><circle cx=\"16.5\" cy=\"16\" r=\"2.5\"/>"
   }
 ];
 window.COMMANDS = [
@@ -57,6 +63,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "banlistsearch",
+    "description": "Rechercher dans les bannis par pseudo ou raison",
+    "usage": "+banlistsearch <texte>",
+    "category": "moderation"
+  },
+  {
     "name": "canceltempban",
     "description": "Annuler un bannissement temporaire et débannir le membre",
     "usage": "+canceltempban <membre|id>",
@@ -75,9 +87,39 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "caseassign",
+    "description": "Assigner un dossier à un membre du staff",
+    "usage": "+caseassign <numéro> <membre>",
+    "category": "moderation"
+  },
+  {
     "name": "caseclose",
     "description": "Clôturer un cas de modération",
     "usage": "+caseclose <numéro>",
+    "category": "moderation"
+  },
+  {
+    "name": "caseedit",
+    "description": "Modifier la raison d’un dossier de sanction",
+    "usage": "+caseedit <numéro> <nouvelle raison>",
+    "category": "moderation"
+  },
+  {
+    "name": "caseexport",
+    "description": "Exporter les dossiers d’un membre en JSON",
+    "usage": "+caseexport [membre]",
+    "category": "moderation"
+  },
+  {
+    "name": "casepriority",
+    "description": "Définir la priorité d’un dossier",
+    "usage": "+casepriority <numéro> <basse|normale|haute|urgente>",
+    "category": "moderation"
+  },
+  {
+    "name": "casereopen",
+    "description": "Réouvrir un dossier de sanction clôturé",
+    "usage": "+casereopen <numéro>",
     "category": "moderation"
   },
   {
@@ -117,6 +159,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "deafall",
+    "description": "Rendre sourds tous les membres en vocal",
+    "usage": "+deafall",
+    "category": "moderation"
+  },
+  {
     "name": "deafen",
     "description": "Rendre un membre sourd dans le vocal",
     "usage": "+deafen <membre> [raison]",
@@ -153,6 +201,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "hideallvc",
+    "description": "Masquer tous les salons vocaux",
+    "usage": "+hideallvc",
+    "category": "moderation"
+  },
+  {
     "name": "history",
     "description": "Consulter l’historique des sanctions",
     "usage": "+history [membre] [--type <type>] [--periode <durée>] [page]",
@@ -183,9 +237,21 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "lockallvc",
+    "description": "Verrouiller tous les salons vocaux",
+    "usage": "+lockallvc",
+    "category": "moderation"
+  },
+  {
     "name": "memberroles",
     "description": "Lister les rôles d’un membre",
     "usage": "+memberroles <membre>",
+    "category": "moderation"
+  },
+  {
+    "name": "modroles",
+    "description": "Lister les rôles disposant de permissions de modération",
+    "usage": "+modroles",
     "category": "moderation"
   },
   {
@@ -201,6 +267,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "muteallvc",
+    "description": "Rendre muets tous les membres en vocal",
+    "usage": "+muteallvc",
+    "category": "moderation"
+  },
+  {
     "name": "mutelist",
     "description": "Liste des membres actuellement exclus",
     "usage": "+mutelist [page]",
@@ -210,6 +282,12 @@ window.COMMANDS = [
     "name": "newmembers",
     "description": "Lister les derniers membres arrivés sur le serveur",
     "usage": "+newmembers",
+    "category": "moderation"
+  },
+  {
+    "name": "nickhistory",
+    "description": "Voir l’historique des pseudos d’un membre",
+    "usage": "+nickhistory <membre>",
     "category": "moderation"
   },
   {
@@ -261,9 +339,21 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "purgebetween",
+    "description": "Supprimer les messages entre deux identifiants dans un salon",
+    "usage": "+purgebetween <#salon> <id-début> <id-fin>",
+    "category": "moderation"
+  },
+  {
     "name": "purgebots",
     "description": "Supprimer les messages récents des bots dans le salon",
     "usage": "+purgebots",
+    "category": "moderation"
+  },
+  {
+    "name": "purgecommands",
+    "description": "Supprimer les messages qui ressemblent à des commandes",
+    "usage": "+purgecommands [#salon]",
     "category": "moderation"
   },
   {
@@ -285,9 +375,45 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "purgeimages",
+    "description": "Supprimer les messages contenant des images",
+    "usage": "+purgeimages [#salon]",
+    "category": "moderation"
+  },
+  {
+    "name": "purgeinvites",
+    "description": "Supprimer les messages contenant une invitation Discord",
+    "usage": "+purgeinvites [#salon]",
+    "category": "moderation"
+  },
+  {
+    "name": "purgelinks",
+    "description": "Supprimer les messages contenant des liens",
+    "usage": "+purgelinks [#salon]",
+    "category": "moderation"
+  },
+  {
+    "name": "purgeold",
+    "description": "Supprimer les messages plus anciens qu’un nombre de jours",
+    "usage": "+purgeold <jours> [#salon]",
+    "category": "moderation"
+  },
+  {
+    "name": "purgepins",
+    "description": "Dépinner et supprimer les messages épinglés d’un salon",
+    "usage": "+purgepins [#salon] confirmer",
+    "category": "moderation"
+  },
+  {
     "name": "purgeuser",
     "description": "Supprimer les messages récents d’un membre",
     "usage": "+purgeuser <membre> [nombre]",
+    "category": "moderation"
+  },
+  {
+    "name": "purgewebhooks",
+    "description": "Supprimer les messages envoyés par des webhooks",
+    "usage": "+purgewebhooks [#salon]",
     "category": "moderation"
   },
   {
@@ -315,9 +441,27 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "roleall",
+    "description": "Ajouter un rôle à tous les membres du serveur",
+    "usage": "+roleall <rôle>",
+    "category": "moderation"
+  },
+  {
+    "name": "rolecount",
+    "description": "Compter les membres qui possèdent un rôle",
+    "usage": "+rolecount <rôle>",
+    "category": "moderation"
+  },
+  {
     "name": "rolehoist",
     "description": "Afficher ou masquer un rôle séparément dans la liste des membres",
     "usage": "+rolehoist <rôle> <on|off>",
+    "category": "moderation"
+  },
+  {
+    "name": "rolemembers",
+    "description": "Lister les membres qui possèdent un rôle",
+    "usage": "+rolemembers <rôle>",
     "category": "moderation"
   },
   {
@@ -333,6 +477,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "roleremoveall",
+    "description": "Retirer un rôle à tous les membres du serveur",
+    "usage": "+roleremoveall <rôle>",
+    "category": "moderation"
+  },
+  {
     "name": "sanctions",
     "description": "Historique complet des sanctions d’un membre",
     "usage": "+sanctions <membre> [page]",
@@ -342,6 +492,12 @@ window.COMMANDS = [
     "name": "setnick",
     "description": "Changer le pseudonyme d’un membre",
     "usage": "+setnick <membre> <pseudo>",
+    "category": "moderation"
+  },
+  {
+    "name": "showallvc",
+    "description": "Rendre visibles tous les salons vocaux",
+    "usage": "+showallvc",
     "category": "moderation"
   },
   {
@@ -393,6 +549,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "threadadd",
+    "description": "Ajouter un membre à un fil",
+    "usage": "+threadadd <#fil> <membre>",
+    "category": "moderation"
+  },
+  {
     "name": "threadarchive",
     "description": "Archiver le fil courant",
     "usage": "+threadarchive",
@@ -405,9 +567,27 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "threadlist",
+    "description": "Lister les fils actifs du serveur",
+    "usage": "+threadlist",
+    "category": "moderation"
+  },
+  {
     "name": "threadlock",
     "description": "Verrouiller le fil courant",
     "usage": "+threadlock",
+    "category": "moderation"
+  },
+  {
+    "name": "threadmembers",
+    "description": "Lister les membres d’un fil",
+    "usage": "+threadmembers [#fil]",
+    "category": "moderation"
+  },
+  {
+    "name": "threadremove",
+    "description": "Retirer un membre d’un fil",
+    "usage": "+threadremove <#fil> <membre>",
     "category": "moderation"
   },
   {
@@ -420,6 +600,18 @@ window.COMMANDS = [
     "name": "threads",
     "description": "Lister les fils actifs du serveur",
     "usage": "+threads",
+    "category": "moderation"
+  },
+  {
+    "name": "threadsarchive",
+    "description": "Archiver tous les fils actifs du serveur",
+    "usage": "+threadsarchive",
+    "category": "moderation"
+  },
+  {
+    "name": "threadsclean",
+    "description": "Archiver les fils actifs inactifs depuis un nombre de jours",
+    "usage": "+threadsclean [jours]",
     "category": "moderation"
   },
   {
@@ -459,6 +651,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "undeafall",
+    "description": "Rendre l’ouïe à tous les membres en vocal",
+    "usage": "+undeafall",
+    "category": "moderation"
+  },
+  {
     "name": "undeafen",
     "description": "Remettre le son d’un membre dans le vocal",
     "usage": "+undeafen <membre> [raison]",
@@ -489,9 +687,21 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "unlockallvc",
+    "description": "Déverrouiller tous les salons vocaux",
+    "usage": "+unlockallvc",
+    "category": "moderation"
+  },
+  {
     "name": "unmute",
     "description": "Retirer l’exclusion temporaire d’un membre",
     "usage": "+unmute <membre> [raison]",
+    "category": "moderation"
+  },
+  {
+    "name": "unmuteallvc",
+    "description": "Rendre la parole à tous les membres en vocal",
+    "usage": "+unmuteallvc",
     "category": "moderation"
   },
   {
@@ -543,6 +753,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "voiceblock",
+    "description": "Bloquer un membre des salons vocaux",
+    "usage": "+voiceblock <membre>",
+    "category": "moderation"
+  },
+  {
     "name": "voicemove",
     "description": "Déplacer un membre dans un autre salon vocal",
     "usage": "+voicemove <membre> <#salon>",
@@ -552,6 +768,12 @@ window.COMMANDS = [
     "name": "voicemute",
     "description": "Rendre un membre muet dans le vocal",
     "usage": "+voicemute <membre> [raison]",
+    "category": "moderation"
+  },
+  {
+    "name": "voiceunblock",
+    "description": "Débloquer un membre des salons vocaux",
+    "usage": "+voiceunblock <membre>",
     "category": "moderation"
   },
   {
@@ -573,6 +795,12 @@ window.COMMANDS = [
     "category": "moderation"
   },
   {
+    "name": "accountcheck",
+    "description": "Analyser le compte d’un membre",
+    "usage": "+accountcheck <membre>",
+    "category": "security"
+  },
+  {
     "name": "antibot",
     "description": "Expulser les bots ajoutés sans autorisation",
     "usage": "+antibot <on|off|allow <id>|remove <id>|list|status>",
@@ -585,9 +813,45 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "antiduplicate",
+    "description": "Bloquer les messages répétés à l’identique",
+    "usage": "+antiduplicate <on|off|status> [répétitions] [action]",
+    "category": "security"
+  },
+  {
     "name": "antiemoji",
     "description": "Limiter les rafales d’émojis dans un message",
     "usage": "+antiemoji <on|off|max <nombre>|action <delete|timeout>|status>",
+    "category": "security"
+  },
+  {
+    "name": "antieveryone",
+    "description": "Bloquer les mentions @everyone et @here",
+    "usage": "+antieveryone <on|off|status> [action]",
+    "category": "security"
+  },
+  {
+    "name": "antifileext",
+    "description": "Gérer les extensions de fichiers bloquées",
+    "usage": "+antifileext <on|off|status|ajouter <ext>|retirer <ext>|reset>",
+    "category": "security"
+  },
+  {
+    "name": "antiflood",
+    "description": "Bloquer les rafales de messages",
+    "usage": "+antiflood <on|off|status> [messages] [secondes] [action]",
+    "category": "security"
+  },
+  {
+    "name": "antihomoglyph",
+    "description": "Bloquer les messages mélangeant plusieurs alphabets",
+    "usage": "+antihomoglyph <on|off|status> [action]",
+    "category": "security"
+  },
+  {
+    "name": "antiinvisible",
+    "description": "Bloquer les caractères invisibles",
+    "usage": "+antiinvisible <on|off|status> [action]",
     "category": "security"
   },
   {
@@ -609,6 +873,12 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "antinickname",
+    "description": "Retirer les pseudos contenant liens ou mentions interdites",
+    "usage": "+antinickname <on|off|status> [action]",
+    "category": "security"
+  },
+  {
     "name": "antiphish",
     "description": "Bloquer les liens de phishing connus",
     "usage": "+antiphish <on|off|action <delete|timeout>|status>",
@@ -621,15 +891,51 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "antishortlink",
+    "description": "Bloquer les liens raccourcis",
+    "usage": "+antishortlink <on|off|status> [action]",
+    "category": "security"
+  },
+  {
     "name": "antispam",
     "description": "Protection contre le spam",
     "usage": "+antispam <on|off|config <messages> <secondes> <timeout>|reset|status>",
     "category": "security"
   },
   {
+    "name": "antizalgo",
+    "description": "Bloquer les textes zalgo",
+    "usage": "+antizalgo <on|off|status> [action]",
+    "category": "security"
+  },
+  {
+    "name": "auditdanger",
+    "description": "Repérer les actions dangereuses récentes dans le journal d’audit",
+    "usage": "+auditdanger",
+    "category": "security"
+  },
+  {
     "name": "automod",
     "description": "Modération automatique native Discord",
     "usage": "+automod <on|off|status|list|sync>",
+    "category": "security"
+  },
+  {
+    "name": "automodcreate",
+    "description": "Créer une règle de filtrage automatique personnalisée",
+    "usage": "+automodcreate <motif|regex:motif> [supprimer|timeout|kick|alert]",
+    "category": "security"
+  },
+  {
+    "name": "automoddelete",
+    "description": "Supprimer une règle de filtrage automatique personnalisée",
+    "usage": "+automoddelete <numéro>",
+    "category": "security"
+  },
+  {
+    "name": "botaccounts",
+    "description": "Lister les bots présents sur le serveur",
+    "usage": "+botaccounts",
     "category": "security"
   },
   {
@@ -651,9 +957,27 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "domainage",
+    "description": "Vérifier l’âge d’un nom de domaine via RDAP",
+    "usage": "+domainage <domaine ou url>",
+    "category": "security"
+  },
+  {
+    "name": "endlockdown",
+    "description": "Lever le confinement du serveur",
+    "usage": "+endlockdown",
+    "category": "security"
+  },
+  {
     "name": "filter",
     "description": "Filtres automatiques de mots interdits",
     "usage": "+filter <add <mots>|remove <mots>|list|clear|on|off|action <delete|timeout|kick|ban>|timeout <secondes>|exempt <role|channel> <cible>|test <texte>|status>",
+    "category": "security"
+  },
+  {
+    "name": "guardalerts",
+    "description": "Définir le salon qui reçoit les alertes des gardes",
+    "usage": "+guardalerts [#salon|off|status]",
     "category": "security"
   },
   {
@@ -669,9 +993,21 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "guardstats",
+    "description": "Afficher les statistiques des protections déclenchées",
+    "usage": "+guardstats",
+    "category": "security"
+  },
+  {
     "name": "guardstatus",
     "description": "Afficher l’état des protections supplémentaires",
     "usage": "+guardstatus",
+    "category": "security"
+  },
+  {
+    "name": "guardtest",
+    "description": "Tester les protections sur un texte sans rien envoyer",
+    "usage": "+guardtest <texte>",
     "category": "security"
   },
   {
@@ -681,15 +1017,75 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "inviteaudit",
+    "description": "Auditer les invitations actives du serveur",
+    "usage": "+inviteaudit",
+    "category": "security"
+  },
+  {
+    "name": "invitefreeze",
+    "description": "Geler les invitations du serveur et bloquer leur création",
+    "usage": "+invitefreeze <on|off|status>",
+    "category": "security"
+  },
+  {
+    "name": "lockdown",
+    "description": "Confiner le serveur en bloquant l’écriture pour @everyone",
+    "usage": "+lockdown [raison]",
+    "category": "security"
+  },
+  {
+    "name": "lockedchannels",
+    "description": "Lister les salons verrouillés pour @everyone",
+    "usage": "+lockedchannels",
+    "category": "security"
+  },
+  {
     "name": "minage",
     "description": "Bloquer ou signaler les comptes trop récents à l’arrivée",
     "usage": "+minage <on|off|days <jours>|action <alert|kick>|status>",
     "category": "security"
   },
   {
+    "name": "newaccounts",
+    "description": "Lister les membres arrivés récemment sur le serveur",
+    "usage": "+newaccounts",
+    "category": "security"
+  },
+  {
+    "name": "nsfwchannels",
+    "description": "Lister les salons marqués comme NSFW",
+    "usage": "+nsfwchannels",
+    "category": "security"
+  },
+  {
+    "name": "overwriteaudit",
+    "description": "Auditer les permissions spéciales d’un salon",
+    "usage": "+overwriteaudit [#salon]",
+    "category": "security"
+  },
+  {
     "name": "panel",
     "description": "Ouvrir le panneau anti-raid, comme +antiraid",
     "usage": "+panel",
+    "category": "security"
+  },
+  {
+    "name": "phishscan",
+    "description": "Analyser un texte ou un lien contre le phishing",
+    "usage": "+phishscan <texte ou lien>",
+    "category": "security"
+  },
+  {
+    "name": "publicchannels",
+    "description": "Lister les salons visibles par @everyone",
+    "usage": "+publicchannels",
+    "category": "security"
+  },
+  {
+    "name": "raidcheck",
+    "description": "Évaluer la préparation du serveur contre les raids",
+    "usage": "+raidcheck",
     "category": "security"
   },
   {
@@ -711,9 +1107,33 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "reportclear",
+    "description": "Supprimer un signalement ou vider l’historique",
+    "usage": "+reportclear confirmer [numéro]",
+    "category": "security"
+  },
+  {
+    "name": "reportlist",
+    "description": "Lister les signalements enregistrés",
+    "usage": "+reportlist [ouverts|tous|traités]",
+    "category": "security"
+  },
+  {
+    "name": "reportview",
+    "description": "Afficher le détail d’un signalement",
+    "usage": "+reportview <numéro>",
+    "category": "security"
+  },
+  {
     "name": "security",
     "description": "Afficher l’état des protections",
     "usage": "+security [status|audit]",
+    "category": "security"
+  },
+  {
+    "name": "securityscore",
+    "description": "Calculer un score de sécurité du serveur",
+    "usage": "+securityscore",
     "category": "security"
   },
   {
@@ -729,9 +1149,21 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "slowchannels",
+    "description": "Lister les salons qui ont un mode lent actif",
+    "usage": "+slowchannels",
+    "category": "security"
+  },
+  {
     "name": "trustadd",
     "description": "Exempter un rôle des protections supplémentaires",
     "usage": "+trustadd <rôle>",
+    "category": "security"
+  },
+  {
+    "name": "trustcheck",
+    "description": "Vérifier si un membre est de confiance pour les protections",
+    "usage": "+trustcheck <membre>",
     "category": "security"
   },
   {
@@ -747,6 +1179,24 @@ window.COMMANDS = [
     "category": "security"
   },
   {
+    "name": "unshorten",
+    "description": "Suivre les redirections d’un lien raccourci",
+    "usage": "+unshorten <url>",
+    "category": "security"
+  },
+  {
+    "name": "unusedroles",
+    "description": "Lister les rôles qui n’ont aucun membre",
+    "usage": "+unusedroles",
+    "category": "security"
+  },
+  {
+    "name": "unverifiedlist",
+    "description": "Lister les comptes récents non encore vérifiés",
+    "usage": "+unverifiedlist",
+    "category": "security"
+  },
+  {
     "name": "unverify",
     "description": "Retirer la vérification à un membre",
     "usage": "+unverify <membre>",
@@ -756,6 +1206,12 @@ window.COMMANDS = [
     "name": "verify",
     "description": "Vérifier manuellement un membre",
     "usage": "+verify <membre>",
+    "category": "security"
+  },
+  {
+    "name": "webhookaudit",
+    "description": "Auditer les webhooks du serveur",
+    "usage": "+webhookaudit",
     "category": "security"
   },
   {
@@ -795,9 +1251,39 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "ticketassign",
+    "description": "Attribuer le ticket courant à un membre du support",
+    "usage": "+ticketassign <membre>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketautoclose",
+    "description": "Fermer automatiquement les tickets inactifs",
+    "usage": "+ticketautoclose <on|off|status> [heures] [avertissement]",
+    "category": "tickets"
+  },
+  {
     "name": "ticketblacklist",
     "description": "Bloquer ou débloquer un membre des tickets",
     "usage": "+ticketblacklist <membre|remove <membre>|list>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketblacklistclear",
+    "description": "Vider la liste des membres bloqués des tickets",
+    "usage": "+ticketblacklistclear confirmer",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketclaimlimit",
+    "description": "Limiter le nombre de tickets qu’un membre du support peut prendre en charge",
+    "usage": "+ticketclaimlimit <nombre|illimité|status>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketclearhistory",
+    "description": "Vider l’historique des tickets fermés",
+    "usage": "+ticketclearhistory confirmer",
     "category": "tickets"
   },
   {
@@ -813,9 +1299,21 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "ticketcooldown",
+    "description": "Imposer un délai avant de rouvrir un ticket après fermeture",
+    "usage": "+ticketcooldown <minutes|off|status>",
+    "category": "tickets"
+  },
+  {
     "name": "ticketdelnote",
     "description": "Supprimer une note interne du ticket courant",
     "usage": "+ticketdelnote <numéro>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketdmtranscript",
+    "description": "Envoyer la transcription du ticket en message privé au membre",
+    "usage": "+ticketdmtranscript <on|off|status>",
     "category": "tickets"
   },
   {
@@ -825,9 +1323,21 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "ticketgreeting",
+    "description": "Ajouter un message d’accueil personnalisé dans les nouveaux tickets",
+    "usage": "+ticketgreeting <texte|off|status>",
+    "category": "tickets"
+  },
+  {
     "name": "tickethistory",
     "description": "Afficher l’historique des tickets fermés",
     "usage": "+tickethistory",
+    "category": "tickets"
+  },
+  {
+    "name": "tickethistoryexport",
+    "description": "Exporter l’historique des tickets en JSON",
+    "usage": "+tickethistoryexport",
     "category": "tickets"
   },
   {
@@ -849,6 +1359,12 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "ticketmax",
+    "description": "Limiter le nombre de tickets ouverts par membre",
+    "usage": "+ticketmax <nombre|illimité|status>",
+    "category": "tickets"
+  },
+  {
     "name": "ticketmine",
     "description": "Lister les tickets que tu as pris en charge",
     "usage": "+ticketmine",
@@ -867,9 +1383,33 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "ticketnotify",
+    "description": "Prévenir le rôle support à l’ouverture d’un ticket",
+    "usage": "+ticketnotify <on|off|status>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketoldest",
+    "description": "Lister les tickets ouverts depuis le plus longtemps",
+    "usage": "+ticketoldest [nombre]",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketoverview",
+    "description": "Afficher un tableau de bord complet des tickets",
+    "usage": "+ticketoverview",
+    "category": "tickets"
+  },
+  {
     "name": "ticketpanel",
     "description": "Créer ou mettre à jour le panneau de tickets",
     "usage": "+ticketpanel [#salon] [update] [titre | description]",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketparticipants",
+    "description": "Lister les participants d’un ticket avec leur nombre de messages",
+    "usage": "+ticketparticipants",
     "category": "tickets"
   },
   {
@@ -885,9 +1425,21 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "ticketprofile",
+    "description": "Afficher le profil de support d’un membre",
+    "usage": "+ticketprofile [membre]",
+    "category": "tickets"
+  },
+  {
     "name": "ticketqueue",
     "description": "Afficher les tickets ouverts triés par priorité",
     "usage": "+ticketqueue",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketrecent",
+    "description": "Lister les tickets ouverts les plus récents",
+    "usage": "+ticketrecent [nombre]",
     "category": "tickets"
   },
   {
@@ -903,6 +1455,42 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "ticketreopen",
+    "description": "Rouvrir un ticket fermé pour le même membre",
+    "usage": "+ticketreopen <numéro>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketreply",
+    "description": "Envoyer une réponse rapide dans le ticket courant",
+    "usage": "+ticketreply <numéro>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketreplyadd",
+    "description": "Créer une réponse rapide pour les tickets",
+    "usage": "+ticketreplyadd <titre> | <contenu>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketreplylist",
+    "description": "Lister les réponses rapides disponibles",
+    "usage": "+ticketreplylist",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketreplyremove",
+    "description": "Supprimer une réponse rapide de ticket",
+    "usage": "+ticketreplyremove <numéro>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketreviews",
+    "description": "Afficher les derniers avis laissés sur les tickets",
+    "usage": "+ticketreviews [nombre]",
+    "category": "tickets"
+  },
+  {
     "name": "tickets",
     "description": "Ouvrir un ticket, comme +ticket",
     "usage": "+tickets",
@@ -912,6 +1500,18 @@ window.COMMANDS = [
     "name": "ticketsearch",
     "description": "Rechercher un ticket ouvert ou fermé",
     "usage": "+ticketsearch <membre, numéro ou texte>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketstafflist",
+    "description": "Lister les membres capables de répondre aux tickets",
+    "usage": "+ticketstafflist",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketstale",
+    "description": "Lister les tickets sans activité depuis un certain temps",
+    "usage": "+ticketstale [heures]",
     "category": "tickets"
   },
   {
@@ -927,9 +1527,21 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "tickettop",
+    "description": "Classer les membres du support par tickets traités",
+    "usage": "+tickettop",
+    "category": "tickets"
+  },
+  {
     "name": "tickettransfer",
     "description": "Transférer le ticket à un membre du staff",
     "usage": "+tickettransfer <membre>",
+    "category": "tickets"
+  },
+  {
+    "name": "ticketunassignall",
+    "description": "Libérer tous les tickets actuellement pris en charge",
+    "usage": "+ticketunassignall",
     "category": "tickets"
   },
   {
@@ -951,6 +1563,12 @@ window.COMMANDS = [
     "category": "tickets"
   },
   {
+    "name": "ticketwarn",
+    "description": "Définir le délai d’avertissement avant la fermeture automatique",
+    "usage": "+ticketwarn <heures|off|status>",
+    "category": "tickets"
+  },
+  {
     "name": "transcript",
     "description": "Exporter la conversation du ticket",
     "usage": "+transcript",
@@ -960,6 +1578,12 @@ window.COMMANDS = [
     "name": "activity",
     "description": "Changer le statut affiché du bot",
     "usage": "+activity <texte|reset>",
+    "category": "administration"
+  },
+  {
+    "name": "admins",
+    "description": "Lister les membres administrateurs du serveur",
+    "usage": "+admins",
     "category": "administration"
   },
   {
@@ -975,6 +1599,12 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "auditby",
+    "description": "Voir les dernières actions d’audit d’un membre",
+    "usage": "+auditby <membre> [nombre]",
+    "category": "administration"
+  },
+  {
     "name": "auditlog",
     "description": "Afficher les dernières entrées du journal d’audit",
     "usage": "+auditlog [nombre]",
@@ -984,6 +1614,12 @@ window.COMMANDS = [
     "name": "auditsearch",
     "description": "Rechercher dans le journal d’audit",
     "usage": "+auditsearch <texte>",
+    "category": "administration"
+  },
+  {
+    "name": "auditstats",
+    "description": "Résumer les actions récentes du journal d’audit",
+    "usage": "+auditstats",
     "category": "administration"
   },
   {
@@ -1005,6 +1641,12 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "blacklistlist",
+    "description": "Lister les membres sur liste noire globale du bot",
+    "usage": "+blacklistlist",
+    "category": "administration"
+  },
+  {
     "name": "boostlogs",
     "description": "Salon du journal du serveur et des boosts",
     "usage": "+boostlogs <#salon|ici|off>",
@@ -1017,15 +1659,57 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "cachestats",
+    "description": "Afficher l’état du cache et de la mémoire du bot",
+    "usage": "+cachestats",
+    "category": "administration"
+  },
+  {
+    "name": "categorychannels",
+    "description": "Lister les salons d’une catégorie",
+    "usage": "+categorychannels <#catégorie>",
+    "category": "administration"
+  },
+  {
     "name": "categorycreate",
     "description": "Créer une catégorie de salons",
     "usage": "+categorycreate <nom>",
     "category": "administration"
   },
   {
+    "name": "categorydelete",
+    "description": "Supprimer une catégorie de salons",
+    "usage": "+categorydelete <#catégorie> confirmer",
+    "category": "administration"
+  },
+  {
+    "name": "categoryinfo",
+    "description": "Afficher les informations d’une catégorie",
+    "usage": "+categoryinfo <#catégorie>",
+    "category": "administration"
+  },
+  {
+    "name": "categorylist",
+    "description": "Lister les catégories du serveur",
+    "usage": "+categorylist",
+    "category": "administration"
+  },
+  {
+    "name": "categoryrename",
+    "description": "Renommer une catégorie de salons",
+    "usage": "+categoryrename <#catégorie> <nouveau nom>",
+    "category": "administration"
+  },
+  {
     "name": "change",
     "description": "Changer le préfixe, comme +prefix",
     "usage": "+change",
+    "category": "administration"
+  },
+  {
+    "name": "channelallow",
+    "description": "Autoriser une permission à un membre ou rôle dans un salon",
+    "usage": "+channelallow <#salon> <membre|rôle> <permission>",
     "category": "administration"
   },
   {
@@ -1038,6 +1722,24 @@ window.COMMANDS = [
     "name": "channeldelete",
     "description": "Supprimer un salon",
     "usage": "+channeldelete <#salon> confirmer",
+    "category": "administration"
+  },
+  {
+    "name": "channeldeny",
+    "description": "Refuser une permission à un membre ou rôle dans un salon",
+    "usage": "+channeldeny <#salon> <membre|rôle> <permission>",
+    "category": "administration"
+  },
+  {
+    "name": "channelinfo",
+    "description": "Afficher les informations d’un salon",
+    "usage": "+channelinfo [#salon]",
+    "category": "administration"
+  },
+  {
+    "name": "channelinvites",
+    "description": "Lister les invitations d’un salon",
+    "usage": "+channelinvites [#salon]",
     "category": "administration"
   },
   {
@@ -1071,9 +1773,27 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "channelreset",
+    "description": "Réinitialiser les permissions d’un membre ou rôle dans un salon",
+    "usage": "+channelreset <#salon> <membre|rôle> [permission]",
+    "category": "administration"
+  },
+  {
     "name": "channelsync",
     "description": "Synchroniser les permissions d’un salon avec sa catégorie",
     "usage": "+channelsync [#salon]",
+    "category": "administration"
+  },
+  {
+    "name": "channeltopic",
+    "description": "Définir le sujet d’un salon",
+    "usage": "+channeltopic <#salon> <sujet|off>",
+    "category": "administration"
+  },
+  {
+    "name": "channelwebhooks",
+    "description": "Lister les webhooks d’un salon",
+    "usage": "+channelwebhooks [#salon]",
     "category": "administration"
   },
   {
@@ -1086,6 +1806,18 @@ window.COMMANDS = [
     "name": "config",
     "description": "Consulter et modifier la configuration du serveur",
     "usage": "+config [get <clé>|set <clé> <valeur>|reset <clé>|export|import confirmer]",
+    "category": "administration"
+  },
+  {
+    "name": "dbstats",
+    "description": "Afficher les statistiques de la base du serveur",
+    "usage": "+dbstats",
+    "category": "administration"
+  },
+  {
+    "name": "defaultnotifications",
+    "description": "Choisir les notifications par défaut du serveur",
+    "usage": "+defaultnotifications <tous|mentions|status>",
     "category": "administration"
   },
   {
@@ -1116,6 +1848,12 @@ window.COMMANDS = [
     "name": "emojiinfo",
     "description": "Afficher les informations d’un emoji du serveur",
     "usage": "+emojiinfo <emoji|nom|id>",
+    "category": "administration"
+  },
+  {
+    "name": "emojilist",
+    "description": "Lister les émojis du serveur",
+    "usage": "+emojilist",
     "category": "administration"
   },
   {
@@ -1173,9 +1911,33 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "hoistlist",
+    "description": "Lister les rôles affichés séparément dans la liste des membres",
+    "usage": "+hoistlist",
+    "category": "administration"
+  },
+  {
+    "name": "humour",
+    "description": "Active ou coupe les petites phrases d’humour noir",
+    "usage": "+humour <on|off>",
+    "category": "administration"
+  },
+  {
+    "name": "integrationslist",
+    "description": "Lister les intégrations du serveur",
+    "usage": "+integrationslist",
+    "category": "administration"
+  },
+  {
     "name": "invitecreate",
     "description": "Créer une invitation dans le salon courant",
     "usage": "+invitecreate [durée] [utilisations max]",
+    "category": "administration"
+  },
+  {
+    "name": "inviteinfo",
+    "description": "Afficher les informations d’une invitation Discord",
+    "usage": "+inviteinfo <code ou lien>",
     "category": "administration"
   },
   {
@@ -1188,6 +1950,12 @@ window.COMMANDS = [
     "name": "inviteslist",
     "description": "Lister les invitations actives du serveur",
     "usage": "+inviteslist",
+    "category": "administration"
+  },
+  {
+    "name": "invitetop",
+    "description": "Classer les invitations du serveur par utilisations",
+    "usage": "+invitetop",
     "category": "administration"
   },
   {
@@ -1221,6 +1989,36 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "maintenance",
+    "description": "Activer ou couper la maintenance globale du bot",
+    "usage": "+maintenance [on|off|status]",
+    "category": "administration"
+  },
+  {
+    "name": "memberdetails",
+    "description": "Afficher les informations détaillées d’un membre",
+    "usage": "+memberdetails <membre>",
+    "category": "administration"
+  },
+  {
+    "name": "memberfind",
+    "description": "Rechercher des membres par pseudo",
+    "usage": "+memberfind <texte>",
+    "category": "administration"
+  },
+  {
+    "name": "memberstats",
+    "description": "Afficher les statistiques des membres du serveur",
+    "usage": "+memberstats",
+    "category": "administration"
+  },
+  {
+    "name": "mfa",
+    "description": "Exiger l’authentification à deux facteurs pour la modération",
+    "usage": "+mfa <on|off|status>",
+    "category": "administration"
+  },
+  {
     "name": "modlog",
     "description": "Salon du journal de modération",
     "usage": "+modlog <#salon|ici|off>",
@@ -1242,6 +2040,18 @@ window.COMMANDS = [
     "name": "owner",
     "description": "Ajouter un membre aux propriétaires du bot",
     "usage": "+owner [@membre]",
+    "category": "administration"
+  },
+  {
+    "name": "permissionaudit",
+    "description": "Auditer les rôles qui possèdent des permissions sensibles",
+    "usage": "+permissionaudit",
+    "category": "administration"
+  },
+  {
+    "name": "permroles",
+    "description": "Lister les rôles qui possèdent une permission précise",
+    "usage": "+permroles [permission]",
     "category": "administration"
   },
   {
@@ -1281,6 +2091,12 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "publicupdates",
+    "description": "Définir le salon des annonces publiques du serveur",
+    "usage": "+publicupdates [#salon|off|status]",
+    "category": "administration"
+  },
+  {
     "name": "raidlogs",
     "description": "Salon du journal de sécurité",
     "usage": "+raidlogs <#salon|ici|off>",
@@ -1305,9 +2121,27 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "rolebulkcreate",
+    "description": "Créer plusieurs rôles d’un coup",
+    "usage": "+rolebulkcreate <nom1, nom2, ...> [couleur hex]",
+    "category": "administration"
+  },
+  {
     "name": "rolecolor",
     "description": "Changer la couleur d’un rôle",
     "usage": "+rolecolor <rôle> <#RRGGBB>",
+    "category": "administration"
+  },
+  {
+    "name": "rolecolorreset",
+    "description": "Réinitialiser la couleur d’un rôle",
+    "usage": "+rolecolorreset <rôle>",
+    "category": "administration"
+  },
+  {
+    "name": "rolecompare",
+    "description": "Comparer deux rôles du serveur",
+    "usage": "+rolecompare <rôle1> <rôle2>",
     "category": "administration"
   },
   {
@@ -1329,9 +2163,33 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "roleicon",
+    "description": "Définir l’icône d’un rôle",
+    "usage": "+roleicon <rôle> <url image>",
+    "category": "administration"
+  },
+  {
+    "name": "roleiconclear",
+    "description": "Retirer l’icône d’un rôle",
+    "usage": "+roleiconclear <rôle>",
+    "category": "administration"
+  },
+  {
+    "name": "rolelist",
+    "description": "Lister les rôles du serveur",
+    "usage": "+rolelist",
+    "category": "administration"
+  },
+  {
     "name": "rolelog",
     "description": "Salon du journal des rôles",
     "usage": "+rolelog <#salon|ici|off>",
+    "category": "administration"
+  },
+  {
+    "name": "rolemanaged",
+    "description": "Lister les rôles gérés par des services externes",
+    "usage": "+rolemanaged",
     "category": "administration"
   },
   {
@@ -1347,9 +2205,27 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "rolepermissions",
+    "description": "Afficher les permissions d’un rôle",
+    "usage": "+rolepermissions <rôle>",
+    "category": "administration"
+  },
+  {
     "name": "roleposition",
     "description": "Changer la position d’un rôle dans la hiérarchie",
     "usage": "+roleposition <rôle> <position>",
+    "category": "administration"
+  },
+  {
+    "name": "ruleschannel",
+    "description": "Définir le salon des règles du serveur",
+    "usage": "+ruleschannel [#salon|off|status]",
+    "category": "administration"
+  },
+  {
+    "name": "safetyalerts",
+    "description": "Définir le salon des alertes de sécurité Discord",
+    "usage": "+safetyalerts [#salon|off|status]",
     "category": "administration"
   },
   {
@@ -1371,6 +2247,30 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "serverboosts",
+    "description": "Lister les boosters et le niveau de boost du serveur",
+    "usage": "+serverboosts",
+    "category": "administration"
+  },
+  {
+    "name": "serverchannels",
+    "description": "Compter les salons du serveur par type",
+    "usage": "+serverchannels",
+    "category": "administration"
+  },
+  {
+    "name": "serverdescription",
+    "description": "Définir la description publique du serveur",
+    "usage": "+serverdescription <texte|off>",
+    "category": "administration"
+  },
+  {
+    "name": "serverdetails",
+    "description": "Afficher les informations détaillées du serveur",
+    "usage": "+serverdetails",
+    "category": "administration"
+  },
+  {
     "name": "serverfeatures",
     "description": "Afficher les fonctionnalités et boosts du serveur",
     "usage": "+serverfeatures",
@@ -1383,9 +2283,21 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "serverlimits",
+    "description": "Afficher les limites et capacités du serveur",
+    "usage": "+serverlimits",
+    "category": "administration"
+  },
+  {
     "name": "servername",
     "description": "Changer le nom du serveur",
     "usage": "+servername <nouveau nom>",
+    "category": "administration"
+  },
+  {
+    "name": "serverroles",
+    "description": "Résumer les rôles du serveur",
+    "usage": "+serverroles",
     "category": "administration"
   },
   {
@@ -1425,6 +2337,12 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "stafflist",
+    "description": "Lister les membres du staff selon leurs permissions",
+    "usage": "+stafflist",
+    "category": "administration"
+  },
+  {
     "name": "stealemoji",
     "description": "Ajouter un emoji depuis un emoji Discord ou un lien",
     "usage": "+stealemoji <emoji ou lien> [nom]",
@@ -1443,6 +2361,12 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "stickerlist",
+    "description": "Lister les stickers du serveur",
+    "usage": "+stickerlist",
+    "category": "administration"
+  },
+  {
     "name": "stickerrename",
     "description": "Renommer un sticker du serveur",
     "usage": "+stickerrename <nom|id> <nouveau nom>",
@@ -1458,6 +2382,24 @@ window.COMMANDS = [
     "name": "systemchanneloff",
     "description": "Désactiver les messages système du serveur",
     "usage": "+systemchanneloff",
+    "category": "administration"
+  },
+  {
+    "name": "templatecreate",
+    "description": "Enregistrer la configuration actuelle comme modèle",
+    "usage": "+templatecreate <nom>",
+    "category": "administration"
+  },
+  {
+    "name": "templatedelete",
+    "description": "Supprimer un modèle de configuration",
+    "usage": "+templatedelete <nom>",
+    "category": "administration"
+  },
+  {
+    "name": "templatelist",
+    "description": "Lister les modèles de configuration du serveur",
+    "usage": "+templatelist",
     "category": "administration"
   },
   {
@@ -1497,9 +2439,81 @@ window.COMMANDS = [
     "category": "administration"
   },
   {
+    "name": "webhookcreate",
+    "description": "Créer un webhook dans un salon",
+    "usage": "+webhookcreate <#salon> <nom>",
+    "category": "administration"
+  },
+  {
+    "name": "webhookdelete",
+    "description": "Supprimer un webhook par son identifiant",
+    "usage": "+webhookdelete <identifiant> confirmer",
+    "category": "administration"
+  },
+  {
+    "name": "webhookinfo",
+    "description": "Afficher les informations d’un webhook",
+    "usage": "+webhookinfo <identifiant>",
+    "category": "administration"
+  },
+  {
+    "name": "webhooklist",
+    "description": "Lister tous les webhooks du serveur",
+    "usage": "+webhooklist",
+    "category": "administration"
+  },
+  {
+    "name": "webhooksend",
+    "description": "Envoyer un message via un webhook",
+    "usage": "+webhooksend <identifiant> <message>",
+    "category": "administration"
+  },
+  {
+    "name": "autodelete",
+    "description": "Supprimer automatiquement les messages de commande après un délai",
+    "usage": "+autodelete <on|off|status> [secondes]",
+    "category": "automation"
+  },
+  {
+    "name": "automationcheck",
+    "description": "Diagnostiquer les automatisations du serveur",
+    "usage": "+automationcheck",
+    "category": "automation"
+  },
+  {
+    "name": "automationlist",
+    "description": "Lister les automatisations et leur état",
+    "usage": "+automationlist",
+    "category": "automation"
+  },
+  {
+    "name": "automationstats",
+    "description": "Afficher les statistiques des automatisations",
+    "usage": "+automationstats",
+    "category": "automation"
+  },
+  {
+    "name": "autonick",
+    "description": "Définir un pseudo automatique pour les nouveaux membres",
+    "usage": "+autonick <modèle|off|status>",
+    "category": "automation"
+  },
+  {
+    "name": "autopin",
+    "description": "Épingler automatiquement les messages d’un salon",
+    "usage": "+autopin <#salon|off|status>",
+    "category": "automation"
+  },
+  {
     "name": "autopublish",
     "description": "Publier automatiquement les messages des salons d’annonces",
     "usage": "+autopublish <on|off|status>",
+    "category": "automation"
+  },
+  {
+    "name": "autopublishchannels",
+    "description": "Choisir les salons d’annonces publiés automatiquement",
+    "usage": "+autopublishchannels <#salon|retirer #salon|off|liste|status>",
     "category": "automation"
   },
   {
@@ -1515,9 +2529,21 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
+    "name": "autoslow",
+    "description": "Activer le mode lent automatiquement en cas de flood",
+    "usage": "+autoslow <on|off|status> [messages] [secondes] [mode_lent]",
+    "category": "automation"
+  },
+  {
     "name": "autothread",
     "description": "Créer automatiquement un fil pour chaque message d’un salon",
     "usage": "+autothread <on|off|add <#salon>|remove <#salon>|list|clear|status>",
+    "category": "automation"
+  },
+  {
+    "name": "autothreadarchive",
+    "description": "Archiver automatiquement les fils inactifs",
+    "usage": "+autothreadarchive <on|off|status> [jours]",
     "category": "automation"
   },
   {
@@ -1539,6 +2565,12 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
+    "name": "birthdayrole",
+    "description": "Donner un rôle le jour de l’anniversaire d’un membre",
+    "usage": "+birthdayrole <rôle|off|status>",
+    "category": "automation"
+  },
+  {
     "name": "birthdayset",
     "description": "Enregistrer ton anniversaire (ou celui d’un membre)",
     "usage": "+birthdayset <JJ/MM> [membre]",
@@ -1551,9 +2583,21 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
+    "name": "birthdayupcoming",
+    "description": "Lister les anniversaires à venir",
+    "usage": "+birthdayupcoming [jours]",
+    "category": "automation"
+  },
+  {
     "name": "boostmsg",
     "description": "Annoncer automatiquement les boosts du serveur",
     "usage": "+boostmsg <on|off|channel <#salon|off>|message <texte>|reset|status>",
+    "category": "automation"
+  },
+  {
+    "name": "boostrole",
+    "description": "Donner un rôle aux membres qui boostent le serveur",
+    "usage": "+boostrole <rôle|off|status>",
     "category": "automation"
   },
   {
@@ -1563,9 +2607,33 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
+    "name": "countdownchannel",
+    "description": "Créer un compte à rebours affiché dans le nom d’un salon",
+    "usage": "+countdownchannel <#salon> <durée> [libellé]",
+    "category": "automation"
+  },
+  {
+    "name": "countdownlist",
+    "description": "Lister les comptes à rebours actifs",
+    "usage": "+countdownlist",
+    "category": "automation"
+  },
+  {
+    "name": "countdownremove",
+    "description": "Supprimer un compte à rebours",
+    "usage": "+countdownremove <numéro>",
+    "category": "automation"
+  },
+  {
     "name": "customadd",
     "description": "Créer une commande personnalisée en texte",
     "usage": "+customadd <nom> | <réponse>",
+    "category": "automation"
+  },
+  {
+    "name": "customcooldown",
+    "description": "Définir un délai entre deux utilisations des commandes personnalisées",
+    "usage": "+customcooldown <secondes|status>",
     "category": "automation"
   },
   {
@@ -1599,6 +2667,24 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
+    "name": "inviteroleadd",
+    "description": "Donner un rôle aux membres invités avec un lien précis",
+    "usage": "+inviteroleadd <code ou lien> <rôle>",
+    "category": "automation"
+  },
+  {
+    "name": "inviterolelist",
+    "description": "Lister les rôles attribués selon l’invitation utilisée",
+    "usage": "+inviterolelist",
+    "category": "automation"
+  },
+  {
+    "name": "inviteroleremove",
+    "description": "Retirer un rôle d’invitation",
+    "usage": "+inviteroleremove <code ou lien>",
+    "category": "automation"
+  },
+  {
     "name": "joindm",
     "description": "Envoyer un message privé automatique aux nouveaux membres",
     "usage": "+joindm <on|off|message <texte>|reset|status>",
@@ -1629,6 +2715,24 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
+    "name": "reactkeyword",
+    "description": "Ajouter une réaction automatique quand un mot-clé apparaît",
+    "usage": "+reactkeyword <mot-clé> <émoji> [#salon]",
+    "category": "automation"
+  },
+  {
+    "name": "reactkeywordlist",
+    "description": "Lister les réactions automatiques par mot-clé",
+    "usage": "+reactkeywordlist",
+    "category": "automation"
+  },
+  {
+    "name": "reactkeywordremove",
+    "description": "Supprimer une réaction automatique par mot-clé",
+    "usage": "+reactkeywordremove <numéro>",
+    "category": "automation"
+  },
+  {
     "name": "reactlist",
     "description": "Lister les réactions automatiques du serveur",
     "usage": "+reactlist",
@@ -1641,9 +2745,93 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
+    "name": "recurringadd",
+    "description": "Programmer un message récurrent dans un salon",
+    "usage": "+recurringadd <#salon> <intervalle> <message>",
+    "category": "automation"
+  },
+  {
+    "name": "recurringlist",
+    "description": "Lister les messages récurrents du serveur",
+    "usage": "+recurringlist",
+    "category": "automation"
+  },
+  {
+    "name": "recurringremove",
+    "description": "Supprimer un message récurrent",
+    "usage": "+recurringremove <numéro>",
+    "category": "automation"
+  },
+  {
+    "name": "regexadd",
+    "description": "Ajouter une réponse automatique par expression régulière",
+    "usage": "+regexadd <motif regex> <réponse>",
+    "category": "automation"
+  },
+  {
+    "name": "regexlist",
+    "description": "Lister les réponses automatiques par regex",
+    "usage": "+regexlist",
+    "category": "automation"
+  },
+  {
+    "name": "regexremove",
+    "description": "Supprimer une réponse automatique par regex",
+    "usage": "+regexremove <numéro>",
+    "category": "automation"
+  },
+  {
+    "name": "reminder",
+    "description": "Programmer un rappel dans un salon",
+    "usage": "+reminder <durée> <texte> | +reminder list | +reminder remove <id>",
+    "category": "automation"
+  },
+  {
+    "name": "respondercooldown",
+    "description": "Définir le délai minimum entre deux réponses automatiques",
+    "usage": "+respondercooldown <secondes|status>",
+    "category": "automation"
+  },
+  {
+    "name": "respondermode",
+    "description": "Choisir comment les réponses automatiques détectent leur déclencheur",
+    "usage": "+respondermode <contains|exact|starts|word|status>",
+    "category": "automation"
+  },
+  {
     "name": "schedule",
     "description": "Programmer des messages",
     "usage": "+schedule <add <#salon> <durée|daily HH:MM> <message>|list|info <id>|run <id>|remove <id>>",
+    "category": "automation"
+  },
+  {
+    "name": "scheduleedit",
+    "description": "Modifier le message d’une publication programmée",
+    "usage": "+scheduleedit <numéro> <nouveau message>",
+    "category": "automation"
+  },
+  {
+    "name": "scheduletoggle",
+    "description": "Mettre en pause ou reprendre une publication programmée",
+    "usage": "+scheduletoggle <numéro>",
+    "category": "automation"
+  },
+  {
+    "name": "statscounteradd",
+    "description": "Ajouter un salon compteur de statistiques",
+    "usage": "+statscounteradd <#salon> <type>",
+    "category": "automation"
+  },
+  {
+    "name": "statscounterlist",
+    "description": "Lister les compteurs de statistiques",
+    "usage": "+statscounterlist",
+    "category": "automation"
+  },
+  {
+    "name": "statscounterremove",
+    "description": "Supprimer un salon compteur de statistiques",
+    "usage": "+statscounterremove <numéro>",
     "category": "automation"
   },
   {
@@ -1659,9 +2847,99 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
+    "name": "stickyroles",
+    "description": "Restaurer les rôles d’un membre qui revient sur le serveur",
+    "usage": "+stickyroles <on|off|status>",
+    "category": "automation"
+  },
+  {
+    "name": "stickyrolesclean",
+    "description": "Vider la mémoire des rôles persistants",
+    "usage": "+stickyrolesclean confirmer",
+    "category": "automation"
+  },
+  {
+    "name": "stickyrolesexempt",
+    "description": "Gérer les rôles exclus de la restauration automatique",
+    "usage": "+stickyrolesexempt <ajouter|retirer|liste> [rôle]",
+    "category": "automation"
+  },
+  {
     "name": "suggestion",
     "description": "Configurer et publier des suggestions",
     "usage": "+suggestion <setup <#salon>|decisions <#salon>|list|stats|approve <id>|deny <id>|<texte>>",
+    "category": "automation"
+  },
+  {
+    "name": "tempaccess",
+    "description": "Accorder une permission temporaire dans un salon",
+    "usage": "+tempaccess <#salon> <membre|rôle> <permission> <durée>",
+    "category": "automation"
+  },
+  {
+    "name": "tempaccesscancel",
+    "description": "Annuler un accès temporaire avant son expiration",
+    "usage": "+tempaccesscancel <numéro>",
+    "category": "automation"
+  },
+  {
+    "name": "tempaccesslist",
+    "description": "Lister les accès temporaires actifs",
+    "usage": "+tempaccesslist",
+    "category": "automation"
+  },
+  {
+    "name": "temprole",
+    "description": "Donner un rôle à un membre pour une durée limitée",
+    "usage": "+temprole <membre> <rôle> <durée>",
+    "category": "automation"
+  },
+  {
+    "name": "temprolecancel",
+    "description": "Annuler les rôles temporaires d’un membre",
+    "usage": "+temprolecancel <membre> [rôle]",
+    "category": "automation"
+  },
+  {
+    "name": "temproles",
+    "description": "Lister les rôles temporaires actifs",
+    "usage": "+temproles [membre]",
+    "category": "automation"
+  },
+  {
+    "name": "variables",
+    "description": "Afficher les variables disponibles dans les messages automatiques",
+    "usage": "+variables",
+    "category": "automation"
+  },
+  {
+    "name": "voicemaster",
+    "description": "Activer les salons vocaux temporaires",
+    "usage": "+voicemaster <on|off|status>",
+    "category": "automation"
+  },
+  {
+    "name": "voicemastercategory",
+    "description": "Définir la catégorie des salons vocaux temporaires",
+    "usage": "+voicemastercategory <#catégorie|off|status>",
+    "category": "automation"
+  },
+  {
+    "name": "voicemasterhub",
+    "description": "Définir le salon vocal qui crée les salons temporaires",
+    "usage": "+voicemasterhub <#salon>",
+    "category": "automation"
+  },
+  {
+    "name": "voicemasterlimit",
+    "description": "Définir la limite de membres des salons vocaux temporaires",
+    "usage": "+voicemasterlimit <nombre|0>",
+    "category": "automation"
+  },
+  {
+    "name": "voicemastername",
+    "description": "Définir le modèle de nom des salons vocaux temporaires",
+    "usage": "+voicemastername <modèle|off>",
     "category": "automation"
   },
   {
@@ -1671,1375 +2949,103 @@ window.COMMANDS = [
     "category": "automation"
   },
   {
-    "name": "8ball",
-    "description": "Poser une question à la boule magique",
-    "usage": "+8ball <question>",
-    "category": "utilities"
-  },
-  {
-    "name": "advice",
-    "description": "Recevoir un conseil aléatoire",
-    "usage": "+advice",
-    "category": "utilities"
-  },
-  {
-    "name": "affirmation",
-    "description": "Recevoir une affirmation positive",
-    "usage": "+affirmation",
-    "category": "utilities"
-  },
-  {
-    "name": "age",
-    "description": "Calculer un âge depuis une date de naissance",
-    "usage": "+age <JJ/MM/AAAA>",
-    "category": "utilities"
-  },
-  {
-    "name": "airquality",
-    "description": "Afficher la qualité de l’air d’une ville",
-    "usage": "+airquality <ville>",
-    "category": "utilities"
-  },
-  {
-    "name": "alladmin",
-    "description": "Lister les membres qui ont la permission Administrateur",
-    "usage": "+alladmin [page]",
-    "category": "utilities"
-  },
-  {
-    "name": "allbots",
-    "description": "Lister les bots présents sur le serveur",
-    "usage": "+allbots [page]",
-    "category": "utilities"
-  },
-  {
-    "name": "allchannel",
-    "description": "Lister tous les salons du serveur",
-    "usage": "+allchannel [page]",
-    "category": "utilities"
-  },
-  {
-    "name": "anagram",
-    "description": "Vérifier si deux mots sont des anagrammes",
-    "usage": "+anagram <mot 1> <mot 2>",
-    "category": "utilities"
-  },
-  {
-    "name": "asciiart",
-    "description": "Afficher une petite œuvre en art ASCII",
-    "usage": "+asciiart",
-    "category": "utilities"
-  },
-  {
-    "name": "avatar",
-    "description": "Afficher l’avatar d’un membre",
-    "usage": "+avatar [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "banner",
-    "description": "Afficher la bannière d’un membre",
-    "usage": "+banner [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "base64",
-    "description": "Encoder un texte en base64",
-    "usage": "+base64 <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "baseconvert",
-    "description": "Convertir un nombre entre bases (2 à 36)",
-    "usage": "+baseconvert <nombre> <base source> <base cible>",
-    "category": "utilities"
-  },
-  {
-    "name": "bigtext",
-    "description": "Écrire un texte en grosses lettres",
-    "usage": "+bigtext <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "binary",
-    "description": "Convertir un texte en binaire",
-    "usage": "+binary <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "blackjack",
-    "description": "Jouer une main de blackjack contre le croupier",
-    "usage": "+blackjack",
-    "category": "utilities"
-  },
-  {
-    "name": "blush",
-    "description": "Rougir un peu",
-    "usage": "+blush",
-    "category": "utilities"
-  },
-  {
-    "name": "bonk",
-    "description": "Donner un coup sur la tête d’un membre",
-    "usage": "+bonk [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "boosters",
-    "description": "Lister les membres qui boostent le serveur",
-    "usage": "+boosters",
-    "category": "utilities"
-  },
-  {
-    "name": "botinfo",
-    "description": "Afficher l’état et la version du bot",
-    "usage": "+botinfo",
-    "category": "utilities"
-  },
-  {
-    "name": "bringall",
-    "description": "Déplacer les membres en vocal vers ton salon",
-    "usage": "+bringall",
-    "category": "utilities"
-  },
-  {
-    "name": "bubble",
-    "description": "Écrire un texte en lettres bulles",
-    "usage": "+bubble <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "caesar",
-    "description": "Décaler un texte avec le chiffre de César",
-    "usage": "+caesar <décalage> <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "calc",
-    "description": "Calculer une expression mathématique",
-    "usage": "+calc <expression>",
-    "category": "utilities"
-  },
-  {
-    "name": "card",
-    "description": "Tirer une carte à jouer au hasard",
-    "usage": "+card",
-    "category": "utilities"
-  },
-  {
-    "name": "caseconvert",
-    "description": "Changer la casse et le style d’un texte",
-    "usage": "+caseconvert <upper|lower|title|snake|kebab|camel|pascal> <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "cat",
-    "description": "Afficher une photo de chat",
-    "usage": "+cat",
-    "category": "utilities"
-  },
-  {
-    "name": "catfact",
-    "description": "Afficher une anecdote sur les chats",
-    "usage": "+catfact",
-    "category": "utilities"
-  },
-  {
-    "name": "challenge",
-    "description": "Recevoir un défi léger à réaliser",
-    "usage": "+challenge",
-    "category": "utilities"
-  },
-  {
-    "name": "channel",
-    "description": "Afficher les informations d’un salon",
-    "usage": "+channel [#salon]",
-    "category": "utilities"
-  },
-  {
     "name": "chatgpt",
     "description": "Poser une question à l’IA",
     "usage": "+chatgpt <question> | +chatgpt analyse | +chatgpt serveur | +chatgpt ping on/off | +chatgpt prompt <texte> | +chatgpt oublie",
-    "category": "utilities"
-  },
-  {
-    "name": "chucknorris",
-    "description": "Afficher une blague Chuck Norris",
-    "usage": "+chucknorris",
-    "category": "utilities"
-  },
-  {
-    "name": "cidr",
-    "description": "Calculer les informations d’un réseau IPv4 CIDR",
-    "usage": "+cidr <adresse/prefixe>",
-    "category": "utilities"
-  },
-  {
-    "name": "citation",
-    "description": "Afficher une citation inspirante",
-    "usage": "+citation",
-    "category": "utilities"
-  },
-  {
-    "name": "clap",
-    "description": "Ajouter des applaudissements entre les mots",
-    "usage": "+clap <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "coinflip",
-    "description": "Lancer une pièce : pile ou face",
-    "usage": "+coinflip",
-    "category": "utilities"
-  },
-  {
-    "name": "compliment",
-    "description": "Offrir un compliment à un membre",
-    "usage": "+compliment [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "conseil",
-    "description": "Recevoir un conseil aléatoire",
-    "usage": "+conseil",
-    "category": "utilities"
-  },
-  {
-    "name": "conversation",
-    "description": "Lancer une conversation avec une question",
-    "usage": "+conversation",
-    "category": "utilities"
-  },
-  {
-    "name": "couleur",
-    "description": "Aperçu d’une couleur hexadécimale",
-    "usage": "+couleur [#RRGGBB]",
-    "category": "utilities"
-  },
-  {
-    "name": "countdown",
-    "description": "Créer un compte à rebours depuis une durée",
-    "usage": "+countdown <durée>",
-    "category": "utilities"
-  },
-  {
-    "name": "cry",
-    "description": "Pleurer un peu, seul ou à plusieurs",
-    "usage": "+cry [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "crypto",
-    "description": "Afficher le prix d’une cryptomonnaie",
-    "usage": "+crypto <btc|eth|sol|doge|xrp|bnb|ada|dot|ltc>",
-    "category": "utilities"
-  },
-  {
-    "name": "dadjoke",
-    "description": "Afficher une blague de papa",
-    "usage": "+dadjoke",
-    "category": "utilities"
-  },
-  {
-    "name": "dance",
-    "description": "Danser avec un membre",
-    "usage": "+dance [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "dare",
-    "description": "Donner un défi à réaliser",
-    "usage": "+dare",
-    "category": "utilities"
-  },
-  {
-    "name": "dateinfo",
-    "description": "Afficher le jour, la semaine et le timestamp d’une date",
-    "usage": "+dateinfo <JJ/MM/AAAA>",
-    "category": "utilities"
-  },
-  {
-    "name": "debate",
-    "description": "Lancer un débat sur un sujet aléatoire",
-    "usage": "+debate",
-    "category": "utilities"
-  },
-  {
-    "name": "defautrole",
-    "description": "Voir le rôle automatique configuré à l’arrivée",
-    "usage": "+defautrole",
-    "category": "utilities"
-  },
-  {
-    "name": "dns",
-    "description": "Consulter les enregistrements DNS d’un domaine",
-    "usage": "+dns <domaine> [A|AAAA|MX|TXT|CNAME|NS]",
-    "category": "utilities"
-  },
-  {
-    "name": "dog",
-    "description": "Afficher une photo de chien",
-    "usage": "+dog",
-    "category": "utilities"
-  },
-  {
-    "name": "duck",
-    "description": "Afficher une photo de canard aléatoire",
-    "usage": "+duck",
-    "category": "utilities"
-  },
-  {
-    "name": "duree",
-    "description": "Convertir une durée en secondes et en texte lisible",
-    "usage": "+duree <durée>",
-    "category": "utilities"
-  },
-  {
-    "name": "emoji",
-    "description": "Ajouter un emoji au serveur ou lister les emojis",
-    "usage": "+emoji add <emoji|url> [nom] | +emoji list",
-    "category": "utilities"
-  },
-  {
-    "name": "emojify",
-    "description": "Remplacer certains mots par des émojis",
-    "usage": "+emojify <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "facepalm",
-    "description": "Faire un facepalm",
-    "usage": "+facepalm [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "fact",
-    "description": "Afficher une anecdote aléatoire",
-    "usage": "+fact",
-    "category": "utilities"
-  },
-  {
-    "name": "factorielle",
-    "description": "Calculer la factorielle d’un nombre",
-    "usage": "+factorielle <nombre>",
-    "category": "utilities"
-  },
-  {
-    "name": "favicon",
-    "description": "Afficher le favicon d’un site web",
-    "usage": "+favicon <domaine>",
-    "category": "utilities"
-  },
-  {
-    "name": "fib",
-    "description": "Calculer un nombre de la suite de Fibonacci",
-    "usage": "+fib <n>",
-    "category": "utilities"
-  },
-  {
-    "name": "fight",
-    "description": "Simuler un duel amical entre deux membres",
-    "usage": "+fight <membre> [adversaire]",
-    "category": "utilities"
-  },
-  {
-    "name": "fivem",
-    "description": "Voir l’état d’un serveur FiveM",
-    "usage": "+fivem <code ou lien cfx.re/join/…>",
-    "category": "utilities"
-  },
-  {
-    "name": "forecast",
-    "description": "Afficher la météo prévue sur trois jours",
-    "usage": "+forecast <ville>",
-    "category": "utilities"
-  },
-  {
-    "name": "fox",
-    "description": "Afficher une photo de renard aléatoire",
-    "usage": "+fox",
-    "category": "utilities"
-  },
-  {
-    "name": "fullwidth",
-    "description": "Écrire un texte en largeur complète",
-    "usage": "+fullwidth <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "ghostping",
-    "description": "Mentionner un membre puis supprimer le message",
-    "usage": "+ghostping <membre>",
-    "category": "utilities"
-  },
-  {
-    "name": "github",
-    "description": "Afficher les informations d’un dépôt GitHub",
-    "usage": "+github <owner/repo>",
-    "category": "utilities"
-  },
-  {
-    "name": "githubsearch",
-    "description": "Rechercher les dépôts GitHub les plus étoilés",
-    "usage": "+githubsearch <recherche>",
-    "category": "utilities"
-  },
-  {
-    "name": "githubuser",
-    "description": "Afficher le profil GitHub d’un utilisateur",
-    "usage": "+githubuser <pseudo>",
-    "category": "utilities"
-  },
-  {
-    "name": "guess",
-    "description": "Proposer un nombre dans la partie de devinette en cours",
-    "usage": "+guess <nombre>",
-    "category": "utilities"
-  },
-  {
-    "name": "guessnumber",
-    "description": "Lancer un jeu de devinette de nombre dans le salon",
-    "usage": "+guessnumber [maximum]",
-    "category": "utilities"
-  },
-  {
-    "name": "hash",
-    "description": "Calculer l’empreinte SHA-256 (ou SHA-512, SHA-1, MD5)",
-    "usage": "+hash [sha256|sha512|sha1|md5] <texte>",
-    "category": "utilities"
+    "category": "general"
   },
   {
     "name": "help",
     "description": "Afficher les commandes du bot",
     "usage": "+help [catégorie|commande|all]",
-    "category": "utilities"
-  },
-  {
-    "name": "heure",
-    "description": "Afficher l’heure dans un fuseau horaire",
-    "usage": "+heure [ville ou fuseau]",
-    "category": "utilities"
-  },
-  {
-    "name": "hexdecode",
-    "description": "Décoder un texte hexadécimal",
-    "usage": "+hexdecode <hexadécimal>",
-    "category": "utilities"
-  },
-  {
-    "name": "hexencode",
-    "description": "Convertir un texte en hexadécimal",
-    "usage": "+hexencode <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "highfive",
-    "description": "Taper dans la main d’un membre",
-    "usage": "+highfive [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "horoscope",
-    "description": "Afficher l’horoscope du jour pour un signe",
-    "usage": "+horoscope <signe>",
-    "category": "utilities"
-  },
-  {
-    "name": "http",
-    "description": "Expliquer un code de statut HTTP",
-    "usage": "+http <code>",
-    "category": "utilities"
-  },
-  {
-    "name": "hug",
-    "description": "Faire un câlin à un membre",
-    "usage": "+hug <membre>",
-    "category": "utilities"
-  },
-  {
-    "name": "humour",
-    "description": "Active ou coupe les petites phrases d’humour noir",
-    "usage": "+humour <on|off>",
-    "category": "utilities"
-  },
-  {
-    "name": "imc",
-    "description": "Calculer l’indice de masse corporelle",
-    "usage": "+imc <poids en kg> <taille en cm>",
-    "category": "utilities"
-  },
-  {
-    "name": "inrole",
-    "description": "Lister les membres qui ont un rôle",
-    "usage": "+inrole <rôle>",
-    "category": "utilities"
-  },
-  {
-    "name": "inviteinfo",
-    "description": "Afficher les informations d’une invitation",
-    "usage": "+inviteinfo <code|lien>",
-    "category": "utilities"
-  },
-  {
-    "name": "ipinfo",
-    "description": "Afficher les informations d’une adresse IP",
-    "usage": "+ipinfo <adresse IP>",
-    "category": "utilities"
-  },
-  {
-    "name": "iq",
-    "description": "Calculer un QI totalement fantaisiste",
-    "usage": "+iq [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "isitup",
-    "description": "Vérifier si un site répond",
-    "usage": "+isitup <site>",
-    "category": "utilities"
-  },
-  {
-    "name": "joke",
-    "description": "Raconter une blague",
-    "usage": "+joke",
-    "category": "utilities"
-  },
-  {
-    "name": "json",
-    "description": "Valider et formater un texte JSON",
-    "usage": "+json <texte JSON>",
-    "category": "utilities"
-  },
-  {
-    "name": "kaomoji",
-    "description": "Afficher un kaomoji aléatoire",
-    "usage": "+kaomoji",
-    "category": "utilities"
-  },
-  {
-    "name": "kiss",
-    "description": "Envoyer un bisou à un membre",
-    "usage": "+kiss <membre>",
-    "category": "utilities"
-  },
-  {
-    "name": "leet",
-    "description": "Transformer un texte en leet speak",
-    "usage": "+leet <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "loop",
-    "description": "Boucler la piste ou toute la file",
-    "usage": "+loop <off|song|queue>",
-    "category": "utilities"
-  },
-  {
-    "name": "lorem",
-    "description": "Générer du faux texte lorem ipsum",
-    "usage": "+lorem [nombre de phrases]",
-    "category": "utilities"
-  },
-  {
-    "name": "luck",
-    "description": "Tirer sa chance du jour",
-    "usage": "+luck",
-    "category": "utilities"
-  },
-  {
-    "name": "lyrics",
-    "description": "Chercher les paroles d’une chanson",
-    "usage": "+lyrics <titre>",
-    "category": "utilities"
-  },
-  {
-    "name": "massadd",
-    "description": "Ajouter un rôle à tous les membres humains",
-    "usage": "+massadd <@role> [confirmer]",
-    "category": "utilities"
-  },
-  {
-    "name": "massremove",
-    "description": "Retirer un rôle à tous les membres qui l’ont",
-    "usage": "+massremove <@role> [confirmer]",
-    "category": "utilities"
-  },
-  {
-    "name": "member",
-    "description": "Afficher la fiche d’un membre du serveur",
-    "usage": "+member [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "meme",
-    "description": "Afficher un meme aléatoire",
-    "usage": "+meme",
-    "category": "utilities"
-  },
-  {
-    "name": "meteo",
-    "description": "Afficher la météo d’une ville",
-    "usage": "+meteo <ville>",
-    "category": "utilities"
-  },
-  {
-    "name": "minecraft",
-    "description": "Afficher l’état d’un serveur Minecraft",
-    "usage": "+minecraft <adresse du serveur>",
-    "category": "utilities"
-  },
-  {
-    "name": "mock",
-    "description": "Écrire un texte en alternant majuscules et minuscules",
-    "usage": "+mock <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "morse",
-    "description": "Convertir un texte en code Morse",
-    "usage": "+morse <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "motivate",
-    "description": "Recevoir une phrase de motivation",
-    "usage": "+motivate",
-    "category": "utilities"
-  },
-  {
-    "name": "mots",
-    "description": "Compter les mots et caractères d’un texte",
-    "usage": "+mots <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "moyenne",
-    "description": "Calculer la moyenne d’une liste de nombres",
-    "usage": "+moyenne <nombres séparés par des espaces>",
-    "category": "utilities"
-  },
-  {
-    "name": "mybot",
-    "description": "Afficher les informations du bot et son invitation",
-    "usage": "+mybot",
-    "category": "utilities"
-  },
-  {
-    "name": "myperm",
-    "description": "Afficher les permissions d’un membre",
-    "usage": "+myperm [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "neverhaveiever",
-    "description": "Lancer une partie de « je n’ai jamais »",
-    "usage": "+neverhaveiever",
-    "category": "utilities"
-  },
-  {
-    "name": "np",
-    "description": "Afficher la musique en cours",
-    "usage": "+np",
-    "category": "utilities"
-  },
-  {
-    "name": "npm",
-    "description": "Afficher les informations d’un paquet npm",
-    "usage": "+npm <paquet>",
-    "category": "utilities"
-  },
-  {
-    "name": "npmsearch",
-    "description": "Rechercher des paquets npm",
-    "usage": "+npmsearch <recherche>",
-    "category": "utilities"
-  },
-  {
-    "name": "order",
-    "description": "Mettre des éléments dans un ordre aléatoire",
-    "usage": "+order <élément 1 | élément 2 | ...>",
-    "category": "utilities"
-  },
-  {
-    "name": "osu",
-    "description": "Statistiques osu! d’un joueur",
-    "usage": "+osu <pseudo>",
-    "category": "utilities"
-  },
-  {
-    "name": "owo",
-    "description": "Transformer un texte en langage owo",
-    "usage": "+owo <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "palette",
-    "description": "Générer une palette de couleurs harmonieuses",
-    "usage": "+palette <#RRGGBB>",
-    "category": "utilities"
-  },
-  {
-    "name": "palindrome",
-    "description": "Vérifier si un texte est un palindrome",
-    "usage": "+palindrome <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "panda",
-    "description": "Afficher une photo de panda aléatoire",
-    "usage": "+panda",
-    "category": "utilities"
-  },
-  {
-    "name": "paranoia",
-    "description": "Poser une question « qui est le plus susceptible de… »",
-    "usage": "+paranoia",
-    "category": "utilities"
-  },
-  {
-    "name": "passphrase",
-    "description": "Générer une phrase de passe avec des mots",
-    "usage": "+passphrase [nombre de mots]",
-    "category": "utilities"
-  },
-  {
-    "name": "passstrength",
-    "description": "Estimer la solidité d’un mot de passe",
-    "usage": "+passstrength <mot de passe>",
-    "category": "utilities"
-  },
-  {
-    "name": "password",
-    "description": "Générer un mot de passe sécurisé",
-    "usage": "+password [longueur]",
-    "category": "utilities"
-  },
-  {
-    "name": "pat",
-    "description": "Tapoter la tête d’un membre",
-    "usage": "+pat [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "pause",
-    "description": "Mettre la musique en pause",
-    "usage": "+pause",
-    "category": "utilities"
-  },
-  {
-    "name": "percent",
-    "description": "Calculer un pourcentage d’une valeur",
-    "usage": "+percent <pourcentage> <valeur>",
-    "category": "utilities"
-  },
-  {
-    "name": "pfp",
-    "description": "Afficher la photo de profil d’un membre",
-    "usage": "+pfp [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "pgcd",
-    "description": "Calculer le PGCD de deux nombres",
-    "usage": "+pgcd <a> <b>",
-    "category": "utilities"
-  },
-  {
-    "name": "pick",
-    "description": "Choisir une option au hasard",
-    "usage": "+pick <option 1 | option 2 | ...>",
-    "category": "utilities"
-  },
-  {
-    "name": "pickupline",
-    "description": "Afficher une phrase de drague",
-    "usage": "+pickupline",
-    "category": "utilities"
+    "category": "general"
   },
   {
     "name": "ping",
     "description": "Afficher la latence et l’état du bot",
     "usage": "+ping",
-    "category": "utilities"
+    "category": "general"
   },
   {
-    "name": "pins",
-    "description": "Lister les messages épinglés du salon",
-    "usage": "+pins",
-    "category": "utilities"
+    "name": "loop",
+    "description": "Boucler la piste ou toute la file",
+    "usage": "+loop <off|song|queue>",
+    "category": "music"
   },
   {
-    "name": "pirate",
-    "description": "Traduire un texte en langage pirate",
-    "usage": "+pirate <texte>",
-    "category": "utilities"
+    "name": "lyrics",
+    "description": "Chercher les paroles d’une chanson",
+    "usage": "+lyrics <titre>",
+    "category": "music"
+  },
+  {
+    "name": "np",
+    "description": "Afficher la musique en cours",
+    "usage": "+np",
+    "category": "music"
+  },
+  {
+    "name": "pause",
+    "description": "Mettre la musique en pause",
+    "usage": "+pause",
+    "category": "music"
   },
   {
     "name": "play",
     "description": "Jouer une musique dans le salon vocal",
     "usage": "+play <recherche|lien>",
-    "category": "utilities"
+    "category": "music"
   },
   {
     "name": "playlist",
     "description": "Sauvegarder et relancer des listes de musiques",
     "usage": "+playlist | +playlist save <nom> | +playlist play <nom> | +playlist delete <nom>",
-    "category": "utilities"
-  },
-  {
-    "name": "prevname",
-    "description": "Voir les anciens pseudonymes d’un membre",
-    "usage": "+prevname <membre>",
-    "category": "utilities"
-  },
-  {
-    "name": "prime",
-    "description": "Vérifier si un nombre est premier",
-    "usage": "+prime <nombre>",
-    "category": "utilities"
-  },
-  {
-    "name": "pseudo",
-    "description": "Générer des idées de pseudonymes",
-    "usage": "+pseudo",
-    "category": "utilities"
-  },
-  {
-    "name": "pypi",
-    "description": "Afficher les informations d’un paquet Python",
-    "usage": "+pypi <paquet>",
-    "category": "utilities"
-  },
-  {
-    "name": "qr",
-    "description": "Générer un QR code pour un texte ou un lien",
-    "usage": "+qr <texte ou lien>",
-    "category": "utilities"
+    "category": "music"
   },
   {
     "name": "queue",
     "description": "Afficher la file de lecture",
     "usage": "+queue",
-    "category": "utilities"
-  },
-  {
-    "name": "quote",
-    "description": "Citer un message du salon",
-    "usage": "+quote [réponse à un message]",
-    "category": "utilities"
-  },
-  {
-    "name": "random",
-    "description": "Tirer un nombre au hasard entre deux bornes",
-    "usage": "+random [min] [max]",
-    "category": "utilities"
-  },
-  {
-    "name": "randomuser",
-    "description": "Tirer un membre humain au hasard",
-    "usage": "+randomuser",
-    "category": "utilities"
-  },
-  {
-    "name": "randomword",
-    "description": "Afficher un mot français rare et sa définition",
-    "usage": "+randomword",
-    "category": "utilities"
-  },
-  {
-    "name": "rate",
-    "description": "Noter quelque chose sur 10",
-    "usage": "+rate <chose>",
-    "category": "utilities"
-  },
-  {
-    "name": "ratio",
-    "description": "Calculer un ratio et un pourcentage",
-    "usage": "+ratio <partie>/<total>",
-    "category": "utilities"
-  },
-  {
-    "name": "regex",
-    "description": "Tester une expression régulière sur un texte",
-    "usage": "+regex <expression> | <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "reminder",
-    "description": "Programmer un rappel dans un salon",
-    "usage": "+reminder <durée> <texte> | +reminder list | +reminder remove <id>",
-    "category": "utilities"
+    "category": "music"
   },
   {
     "name": "reprise",
     "description": "Relancer la musique après un arrêt",
     "usage": "+reprise",
-    "category": "utilities"
+    "category": "music"
   },
   {
     "name": "resume",
     "description": "Reprendre la musique après une pause",
     "usage": "+resume",
-    "category": "utilities"
-  },
-  {
-    "name": "reverse",
-    "description": "Inverser un texte",
-    "usage": "+reverse <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "rgb",
-    "description": "Convertir une couleur entre hexadécimal et RGB",
-    "usage": "+rgb <#hex | r g b>",
-    "category": "utilities"
-  },
-  {
-    "name": "riddle",
-    "description": "Proposer une devinette avec sa réponse cachée",
-    "usage": "+riddle",
-    "category": "utilities"
-  },
-  {
-    "name": "roast",
-    "description": "Clash amical sur un membre",
-    "usage": "+roast [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "roleinfo",
-    "description": "Afficher les informations d’un rôle",
-    "usage": "+roleinfo <rôle>",
-    "category": "utilities"
-  },
-  {
-    "name": "rolemenu",
-    "description": "Publier un menu de rôle par réaction",
-    "usage": "+rolemenu <@role> [titre]",
-    "category": "utilities"
-  },
-  {
-    "name": "roles",
-    "description": "Lister les rôles du serveur",
-    "usage": "+roles",
-    "category": "utilities"
-  },
-  {
-    "name": "roll",
-    "description": "Lancer des dés (par exemple 2d20)",
-    "usage": "+roll [NdN]",
-    "category": "utilities"
-  },
-  {
-    "name": "roman",
-    "description": "Convertir un nombre en chiffres romains",
-    "usage": "+roman <1-3999>",
-    "category": "utilities"
-  },
-  {
-    "name": "rot13",
-    "description": "Encoder ou décoder un texte en ROT13",
-    "usage": "+rot13 <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "rps",
-    "description": "Jouer à pierre-feuille-ciseaux contre le bot",
-    "usage": "+rps <pierre|feuille|ciseaux>",
-    "category": "utilities"
-  },
-  {
-    "name": "servericon",
-    "description": "Afficher l’icône du serveur",
-    "usage": "+servericon",
-    "category": "utilities"
-  },
-  {
-    "name": "serverinfo",
-    "description": "Afficher les informations du serveur",
-    "usage": "+serverinfo",
-    "category": "utilities"
-  },
-  {
-    "name": "serverinfos",
-    "description": "Infos du serveur, comme +serverinfo",
-    "usage": "+serverinfos",
-    "category": "utilities"
-  },
-  {
-    "name": "shibe",
-    "description": "Afficher une photo de Shiba Inu aléatoire",
-    "usage": "+shibe",
-    "category": "utilities"
-  },
-  {
-    "name": "ship",
-    "description": "Calculer la compatibilité entre deux membres",
-    "usage": "+ship @membre1 @membre2",
-    "category": "utilities"
-  },
-  {
-    "name": "shorturl",
-    "description": "Raccourcir un lien",
-    "usage": "+shorturl <lien>",
-    "category": "utilities"
-  },
-  {
-    "name": "shout",
-    "description": "Écrire un texte en criant",
-    "usage": "+shout <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "shrug",
-    "description": "Hausser les épaules",
-    "usage": "+shrug",
-    "category": "utilities"
+    "category": "music"
   },
   {
     "name": "shuffle",
     "description": "Mélanger la file de lecture",
     "usage": "+shuffle",
-    "category": "utilities"
+    "category": "music"
   },
   {
     "name": "skip",
     "description": "Passer à la piste suivante",
     "usage": "+skip",
-    "category": "utilities"
-  },
-  {
-    "name": "slap",
-    "description": "Gifler un membre (pour rire)",
-    "usage": "+slap [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "slots",
-    "description": "Jouer à la machine à sous",
-    "usage": "+slots",
-    "category": "utilities"
-  },
-  {
-    "name": "slugify",
-    "description": "Transformer un texte en slug pour URL",
-    "usage": "+slugify <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "smallcaps",
-    "description": "Écrire un texte en petites capitales",
-    "usage": "+smallcaps <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "smile",
-    "description": "Adresser un sourire à un membre",
-    "usage": "+smile <membre>",
-    "category": "utilities"
-  },
-  {
-    "name": "snipe",
-    "description": "Afficher le dernier message supprimé du salon",
-    "usage": "+snipe",
-    "category": "utilities"
-  },
-  {
-    "name": "snipedit",
-    "description": "Afficher le dernier message modifié du salon",
-    "usage": "+snipedit",
-    "category": "utilities"
-  },
-  {
-    "name": "snowflake",
-    "description": "Connaître la date de création d’un identifiant Discord",
-    "usage": "+snowflake <identifiant>",
-    "category": "utilities"
-  },
-  {
-    "name": "somme",
-    "description": "Additionner une liste de nombres",
-    "usage": "+somme <nombres séparés par des espaces>",
-    "category": "utilities"
-  },
-  {
-    "name": "sondage",
-    "description": "Créer un sondage avec des réactions numérotées",
-    "usage": "+sondage <question | option 1 | option 2 | ...>",
-    "category": "utilities"
-  },
-  {
-    "name": "soutien",
-    "description": "Afficher les aides et contacts du bot",
-    "usage": "+soutien",
-    "category": "utilities"
-  },
-  {
-    "name": "spoiler",
-    "description": "Cacher un texte dans un spoiler",
-    "usage": "+spoiler <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "staff",
-    "description": "Lister les membres du staff du serveur",
-    "usage": "+staff",
-    "category": "utilities"
-  },
-  {
-    "name": "stats",
-    "description": "Afficher l’activité du serveur",
-    "usage": "+stats",
-    "category": "utilities"
-  },
-  {
-    "name": "stickers",
-    "description": "Lister les stickers du serveur",
-    "usage": "+stickers",
-    "category": "utilities"
+    "category": "music"
   },
   {
     "name": "stop",
     "description": "Arrêter la musique et quitter le vocal",
     "usage": "+stop",
-    "category": "utilities"
-  },
-  {
-    "name": "sun",
-    "description": "Afficher l’heure du lever et du coucher du soleil",
-    "usage": "+sun <ville>",
-    "category": "utilities"
-  },
-  {
-    "name": "support",
-    "description": "Afficher les commandes d’aide et le dépôt du bot",
-    "usage": "+support",
-    "category": "utilities"
-  },
-  {
-    "name": "tableflip",
-    "description": "Renverser une table",
-    "usage": "+tableflip",
-    "category": "utilities"
-  },
-  {
-    "name": "tarot",
-    "description": "Tirer une carte de tarot avec sa signification",
-    "usage": "+tarot",
-    "category": "utilities"
-  },
-  {
-    "name": "taux",
-    "description": "Convertir un montant entre deux devises",
-    "usage": "+taux <montant> <devise source> <devise cible>",
-    "category": "utilities"
-  },
-  {
-    "name": "teams",
-    "description": "Répartir des membres en équipes aléatoires",
-    "usage": "+teams <nombre d’équipes> @membre1 @membre2 ...",
-    "category": "utilities"
-  },
-  {
-    "name": "temp",
-    "description": "Convertir une température entre °C et °F",
-    "usage": "+temp <valeur> [c|f]",
-    "category": "utilities"
-  },
-  {
-    "name": "timestamp",
-    "description": "Créer un timestamp Discord depuis une date",
-    "usage": "+timestamp [AAAA-MM-JJ HH:MM | JJ/MM/AAAA HH:MM]",
-    "category": "utilities"
-  },
-  {
-    "name": "topmots",
-    "description": "Compter les mots les plus fréquents d’un texte",
-    "usage": "+topmots <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "translate",
-    "description": "Traduire un texte vers une autre langue",
-    "usage": "+translate <langue> <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "tri",
-    "description": "Trier des nombres ou des mots",
-    "usage": "+tri <éléments séparés par des virgules>",
-    "category": "utilities"
-  },
-  {
-    "name": "trivia",
-    "description": "Poser une question de culture générale",
-    "usage": "+trivia",
-    "category": "utilities"
-  },
-  {
-    "name": "truth",
-    "description": "Poser une question « action ou vérité »",
-    "usage": "+truth",
-    "category": "utilities"
-  },
-  {
-    "name": "truthordare",
-    "description": "Tirer au sort une action ou une vérité",
-    "usage": "+truthordare",
-    "category": "utilities"
-  },
-  {
-    "name": "unbase64",
-    "description": "Décoder du base64",
-    "usage": "+unbase64 <base64>",
-    "category": "utilities"
-  },
-  {
-    "name": "unbinary",
-    "description": "Décoder du binaire en texte",
-    "usage": "+unbinary <bits>",
-    "category": "utilities"
-  },
-  {
-    "name": "unicode",
-    "description": "Afficher les codes Unicode d’un texte",
-    "usage": "+unicode <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "unit",
-    "description": "Convertir des unités courantes",
-    "usage": "+unit <valeur> <unité source> <unité cible>",
-    "category": "utilities"
-  },
-  {
-    "name": "unmorse",
-    "description": "Décoder un message en code Morse",
-    "usage": "+unmorse <code Morse>",
-    "category": "utilities"
-  },
-  {
-    "name": "upsidedown",
-    "description": "Écrire un texte à l’envers",
-    "usage": "+upsidedown <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "urban",
-    "description": "Chercher une définition sur Urban Dictionary",
-    "usage": "+urban <terme>",
-    "category": "utilities"
-  },
-  {
-    "name": "urldecode",
-    "description": "Décoder un texte encodé pour une URL",
-    "usage": "+urldecode <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "urlencode",
-    "description": "Encoder un texte pour une URL",
-    "usage": "+urlencode <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "urlinfo",
-    "description": "Vérifier le statut et les en-têtes d’une URL",
-    "usage": "+urlinfo <lien>",
-    "category": "utilities"
-  },
-  {
-    "name": "userinfo",
-    "description": "Afficher les informations d’un compte",
-    "usage": "+userinfo [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "uuid",
-    "description": "Générer un identifiant UUID v4",
-    "usage": "+uuid",
-    "category": "utilities"
-  },
-  {
-    "name": "vaporwave",
-    "description": "Transformer un texte en style vaporwave",
-    "usage": "+vaporwave <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "vocal",
-    "description": "Lister les membres connectés en vocal",
-    "usage": "+vocal",
-    "category": "utilities"
+    "category": "music"
   },
   {
     "name": "volume",
     "description": "Régler le volume de 0 à 200",
     "usage": "+volume <0-200>",
-    "category": "utilities"
-  },
-  {
-    "name": "wave",
-    "description": "Saluer un membre de la main",
-    "usage": "+wave [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "whois",
-    "description": "Afficher les informations d’un nom de domaine",
-    "usage": "+whois <domaine>",
-    "category": "utilities"
-  },
-  {
-    "name": "wikipedia",
-    "description": "Chercher un résumé sur Wikipédia en français",
-    "usage": "+wikipedia <recherche>",
-    "category": "utilities"
-  },
-  {
-    "name": "wink",
-    "description": "Faire un clin d’œil à un membre",
-    "usage": "+wink [membre]",
-    "category": "utilities"
-  },
-  {
-    "name": "wouldyourather",
-    "description": "Poser un dilemme impossible",
-    "usage": "+wouldyourather",
-    "category": "utilities"
-  },
-  {
-    "name": "yesno",
-    "description": "Poser une question fermée à l’oracle oui/non",
-    "usage": "+yesno <question>",
-    "category": "utilities"
-  },
-  {
-    "name": "youtube",
-    "description": "Chercher une vidéo sur YouTube",
-    "usage": "+youtube <recherche>",
-    "category": "utilities"
-  },
-  {
-    "name": "zalgo",
-    "description": "Transformer un texte en texte glitché",
-    "usage": "+zalgo <texte>",
-    "category": "utilities"
-  },
-  {
-    "name": "zipemoji",
-    "description": "Télécharger les emojis du serveur en ZIP",
-    "usage": "+zipemoji",
-    "category": "utilities"
-  },
-  {
-    "name": "zodiaque",
-    "description": "Trouver le signe du zodiaque d’une date",
-    "usage": "+zodiaque <JJ/MM> ou <JJ/MM/AAAA>",
-    "category": "utilities"
+    "category": "music"
   }
 ];
 window.SITE_STATS = {
   "commands": 500,
-  "modules": 6
+  "modules": 7
 };

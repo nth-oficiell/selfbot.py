@@ -14,6 +14,11 @@ const extraGuards = require('../core/extraGuards');
 const extraAutomation = require('../core/extraAutomation');
 
 const statusChecks = new Map();
+const responderCooldowns = new Map();
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 // Rattrapage : un statut peut changer sans que Discord envoie l'événement
 // de présence. On revérifie au plus une fois par minute et par membre.
@@ -57,11 +62,27 @@ function createContext({ client, message, command, args, rawArgs, config, prefix
 }
 
 async function runAutoresponders(message, config) {
-  if (!config.autoresponders.length) return;
+  if (!config.autoresponders.length) return false;
 
-  const content = message.content.toLowerCase();
-  const match = config.autoresponders.find((entry) => content.includes(entry.trigger.toLowerCase()));
-  if (!match) return;
+  const settings = config.responderSettings ?? {};
+  const mode = ['contains', 'exact', 'starts', 'word'].includes(settings.mode) ? settings.mode : 'contains';
+  const cooldownSeconds = Math.max(0, Number(settings.cooldownSeconds) || 0);
+  const key = `${message.guild?.id ?? message.guildId}:${message.author?.id}`;
+  const now = Date.now();
+  if (cooldownSeconds > 0 && now < (responderCooldowns.get(key) ?? 0)) return false;
+
+  const content = String(message.content ?? '').toLowerCase();
+  const trimmed = content.trim();
+  const match = config.autoresponders.find((entry) => {
+    const trigger = String(entry.trigger ?? '').toLowerCase().trim();
+    if (!trigger) return false;
+    if (mode === 'exact') return trimmed === trigger;
+    if (mode === 'starts') return trimmed.startsWith(trigger);
+    if (mode === 'word') return new RegExp(`(^|[^\\p{L}\\p{N}_])${escapeRegExp(trigger)}($|[^\\p{L}\\p{N}_])`, 'u').test(content);
+    return content.includes(trigger);
+  });
+  if (!match) return false;
+  if (cooldownSeconds > 0) responderCooldowns.set(key, now + cooldownSeconds * 1000);
 
   await message
     .reply(
@@ -74,6 +95,7 @@ async function runAutoresponders(message, config) {
       ),
     )
     .catch(() => null);
+  return true;
 }
 
 module.exports = {
@@ -86,12 +108,21 @@ module.exports = {
 
     const config = db.getGuild(message.guild.id);
 
+    const settings = db.getSettings();
     // Liste noire globale : le propriétaire n'est jamais bloqué.
-    const blacklist = db.getSettings().blacklist ?? [];
+    const blacklist = settings.blacklist ?? [];
     if (blacklist.includes(member.id) && !isOwner(member)) return;
 
     // Préfixe du serveur, '+' par défaut.
     const prefix = config.prefix || PREFIX;
+
+    // Maintenance globale : seuls les propriétaires gardent accès aux commandes.
+    if (settings.maintenance && !isOwner(member) && message.content.startsWith(prefix)) {
+      await message
+        .reply(comp.payload(comp.warning('Maintenance en cours', 'Le bot est en maintenance. Réessaie dans quelques instants.', [], 'Seuls les propriétaires peuvent lancer des commandes.')))
+        .catch(() => null);
+      return;
+    }
 
     // Une réponse dans un ticket remet le compteur de rappel à zéro.
     if (config.tickets.open[message.channel.id]) {
@@ -99,6 +130,7 @@ module.exports = {
       config.tickets.lastActivity = config.tickets.lastActivity ?? {};
       if (ticketNow - (config.tickets.lastActivity[message.channel.id] ?? 0) > 60_000) {
         config.tickets.lastActivity[message.channel.id] = ticketNow;
+        if (config.tickets.open[message.channel.id]) config.tickets.open[message.channel.id].autoWarned = false;
         db.save();
       }
     }
@@ -113,6 +145,10 @@ module.exports = {
     const extraBlocked = await extraGuards.handleMessage(message, member, config).catch(() => false);
     if (extraBlocked) return;
 
+    if (message.content.startsWith(prefix)) {
+      extraAutomation.scheduleAutoDelete(message, config);
+    }
+
     await extraAutomation.maybeAutoPublish(message, config).catch(() => false);
     await extraAutomation.applyAutoReactions(message, config).catch(() => 0);
     await extraAutomation.refreshSticky(message, config).catch(() => false);
@@ -122,8 +158,11 @@ module.exports = {
     if (!message.content.startsWith(prefix)) {
       // Mention du bot : LIA lit le salon et répond en texte simple.
       if (await aiChat.answerMention(client, message, config)) return;
+      await extraAutomation.maybeAutoPin(message, config).catch(() => false);
+      await extraAutomation.handleAutoSlow(message, config).catch(() => false);
       await extraAutomation.maybeAutoThread(message, config).catch(() => false);
-      await runAutoresponders(message, config);
+      const answered = await runAutoresponders(message, config);
+      if (!answered) await extraAutomation.runRegexResponders(message, config).catch(() => false);
       return;
     }
 

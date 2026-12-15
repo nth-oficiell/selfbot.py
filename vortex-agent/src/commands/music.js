@@ -59,7 +59,7 @@ async function pauseCommand(ctx, action) {
 module.exports = [
   {
     name: 'play',
-    category: 'utilities',
+    category: 'music',
     description: 'Jouer une musique dans le salon vocal',
     usage: '+play <recherche|lien>',
     async execute(ctx) {
@@ -110,7 +110,7 @@ module.exports = [
   },
   {
     name: 'skip',
-    category: 'utilities',
+    category: 'music',
     description: 'Passer à la piste suivante',
     usage: '+skip',
     async execute(ctx) {
@@ -129,7 +129,7 @@ module.exports = [
   },
   {
     name: 'stop',
-    category: 'utilities',
+    category: 'music',
     description: 'Arrêter la musique et quitter le vocal',
     usage: '+stop',
     async execute(ctx) {
@@ -142,7 +142,7 @@ module.exports = [
   },
   {
     name: 'pause',
-    category: 'utilities',
+    category: 'music',
     description: 'Mettre la musique en pause',
     usage: '+pause',
     async execute(ctx) {
@@ -151,7 +151,7 @@ module.exports = [
   },
   {
     name: 'resume',
-    category: 'utilities',
+    category: 'music',
     description: 'Reprendre la musique après une pause',
     usage: '+resume',
     async execute(ctx) {
@@ -160,7 +160,7 @@ module.exports = [
   },
   {
     name: 'np',
-    category: 'utilities',
+    category: 'music',
     description: 'Afficher la musique en cours',
     usage: '+np',
     async execute(ctx) {
@@ -181,7 +181,7 @@ module.exports = [
   },
   {
     name: 'queue',
-    category: 'utilities',
+    category: 'music',
     description: 'Afficher la file de lecture',
     usage: '+queue',
     async execute(ctx) {
@@ -199,7 +199,7 @@ module.exports = [
   },
   {
     name: 'volume',
-    category: 'utilities',
+    category: 'music',
     description: 'Régler le volume de 0 à 200',
     usage: '+volume <0-200>',
     async execute(ctx) {
@@ -222,7 +222,7 @@ module.exports = [
   },
   {
     name: 'loop',
-    category: 'utilities',
+    category: 'music',
     description: 'Boucler la piste ou toute la file',
     usage: '+loop <off|song|queue>',
     async execute(ctx) {
@@ -242,7 +242,7 @@ module.exports = [
   },
   {
     name: 'shuffle',
-    category: 'utilities',
+    category: 'music',
     description: 'Mélanger la file de lecture',
     usage: '+shuffle',
     async execute(ctx) {
@@ -256,7 +256,7 @@ module.exports = [
   },
   {
     name: 'reprise',
-    category: 'utilities',
+    category: 'music',
     description: 'Relancer la musique après un arrêt',
     usage: '+reprise',
     async execute(ctx) {
@@ -277,7 +277,7 @@ module.exports = [
   },
   {
     name: 'lyrics',
-    category: 'utilities',
+    category: 'music',
     description: 'Chercher les paroles d’une chanson',
     usage: '+lyrics <titre>',
     async execute(ctx) {
@@ -325,7 +325,7 @@ module.exports = [
   },
   {
     name: 'playlist',
-    category: 'utilities',
+    category: 'music',
     description: 'Sauvegarder et relancer des listes de musiques',
     usage: '+playlist | +playlist save <nom> | +playlist play <nom> | +playlist delete <nom>',
     async execute(ctx) {

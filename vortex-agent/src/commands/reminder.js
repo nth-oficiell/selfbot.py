@@ -74,7 +74,7 @@ function resume(client) {
 const commands = [
   {
     name: 'reminder',
-    category: 'utilities',
+    category: 'automation',
     description: 'Programmer un rappel dans un salon',
     usage: '+reminder <durée> <texte> | +reminder list | +reminder remove <id>',
     async execute(ctx) {

@@ -32,16 +32,20 @@ const DETAILS = {
     icon: '<path d="M4 9V7h16v2a3 3 0 000 6v2H4v-2a3 3 0 000-6z"/><path d="M12 7.5v1.5M12 11v2M12 15v1.5"/>',
   },
   administration: {
-    blurb: 'Configuration clé par clé, salons, rôles, sauvegardes et giveaways.',
+    blurb: 'Salons, catégories, rôles, webhooks, invitations, journal d’audit et modèles de configuration.',
     icon: '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/>',
   },
   automation: {
     blurb: 'Bienvenue, commandes personnalisées, réactions auto, sticky, fils auto et planifications.',
     icon: '<path d="M13 2L4 13h6l-1 9 9-11h-6z"/>',
   },
-  utilities: {
-    blurb: 'Aide filtrable, fiches détaillées, jeux, conversions et outils réseau.',
+  general: {
+    blurb: 'Aide filtrable, diagnostic du bot et LIA, l’IA intégrée.',
     icon: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 113.5 2.3c-.7.4-1 .9-1 1.7"/><circle cx="12" cy="17" r="0.7" fill="currentColor" stroke="none"/>',
+  },
+  music: {
+    blurb: 'Lecture vocale, file d’attente, paroles et playlists.',
+    icon: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
   },
 };
 
@@ -59,7 +63,7 @@ for (const file of fs.readdirSync(commandsDir).filter((name) => name.endsWith('.
       name: command.name,
       description: command.description || '',
       usage: usage.startsWith('+') ? usage : `+${usage}`,
-      category: order.includes(command.category) ? command.category : 'utilities',
+      category: order.includes(command.category) ? command.category : 'general',
     });
   }
 }

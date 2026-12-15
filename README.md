@@ -41,29 +41,23 @@ Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et apr�
 
 ## <a id="commandes"></a>🧩 〢 Commandes
 
-500 commandes à préfixe `+` (préfixe modifiable avec `+prefix`), dont les fonctionnalités de **Snoway Bot** et **Snoway V3** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank, clearallwars), journaux dédiés, snipe et snipedit, musique (play, queue, skip, pause, resume, np, volume, loop, lyrics), captcha à boutons, modèles de messages, outils propriétaire, utilitaires et commandes amusantes.
+**500 commandes utiles** à préfixe `+` (préfixe modifiable avec `+prefix`), réparties dans **7 modules** :
+
+- **Modération (125)** : sanctions, dossiers et historique (`+caseedit`, `+casereopen`, `+caseassign`, `+casepriority`, `+caseexport`, `+banlistsearch`), purges ciblées (`+purgebetween`, `+purgeinvites`, `+purgelinks`, `+purgeimages`, `+purgewebhooks`, `+purgecommands`, `+purgepins`, `+purgeold`), fils (`+threadlist`, `+threadsarchive`, `+threadsclean`, `+threadadd`, `+threadremove`, `+threadmembers`), vocal (`+voiceblock`, `+voiceunblock`, `+deafall`, `+muteallvc`, `+lockallvc`, `+hideallvc` et leurs inverses) et rôles (`+roleall`, `+roleremoveall`, `+rolecount`, `+rolemembers`, `+modroles`).
+- **Sécurité (70)** : anti-raid, anti-spam, filtres, gardes avancées (`+antizalgo`, `+antiflood`, `+antiduplicate`, `+antishortlink`, `+antifileext`, `+antieveryone`, `+antihomoglyph`, `+antiinvisible`, `+antinickname`, `+guardalerts`, `+trustcheck`, `+guardtest`, `+guardstats`), règles automatiques (`+automodcreate`, `+automoddelete`), analyse de liens (`+phishscan`, `+unshorten`, `+domainage`), audits (`+webhookaudit`, `+inviteaudit`, `+overwriteaudit`, `+securityscore`, `+raidcheck`, `+auditdanger`), confinement (`+lockdown`, `+endlockdown`, `+invitefreeze`) et signalements (`+reportlist`, `+reportview`, `+reportclear`).
+- **Tickets (60)** : support, file d’attente, notes internes, historique et transcriptions, plus les réglages avancés (`+ticketautoclose`, `+ticketwarn`, `+ticketmax`, `+ticketcooldown`, `+ticketgreeting`, `+ticketdmtranscript`, `+ticketnotify`, `+ticketclaimlimit`), l’attribution (`+ticketassign`, `+ticketparticipants`, `+tickettop`, `+ticketreviews`, `+ticketoverview`, `+ticketoldest`, `+ticketrecent`, `+ticketstale`, `+ticketprofile`, `+ticketstafflist`) et les réponses rapides (`+ticketreplyadd`, `+ticketreply`, `+ticketreplyremove`, `+ticketreplylist`).
+- **Administration (149)** : configuration, journaux, salons, rôles, permissions et embeds, plus les outils avancés (`+channeltopic`, `+channelinfo`, `+categoryrename`, `+categorydelete`, `+categorylist`, `+categorychannels`, `+categoryinfo`, `+channelinvites`, `+webhookcreate`, `+webhooklist`, `+webhookdelete`, `+webhooksend`, `+webhookinfo`, `+channelallow`, `+channeldeny`, `+channelreset`, `+rolepermissions`, `+rolelist`, `+roleicon`, `+roleiconclear`, `+rolecolorreset`, `+rolebulkcreate`, `+rolecompare`, `+auditby`, `+auditstats`, `+securityscore`, `+maintenance`, `+templatecreate`, `+templatelist`, `+templatedelete`, `+serverdescription`, `+integrationslist`).
+- **Automatisation (80)** : bienvenue, commandes personnalisées, réactions auto, sticky, fils auto, anniversaires et planning, plus les automatisations avancées (`+autodelete`, `+autopin`, `+autoslow`, `+autothreadarchive`, `+autonick`, `+temprole`, `+temproles`, `+temprolecancel`, `+stickyroles`, `+stickyrolesexempt`, `+stickyrolesclean`, `+voicemaster`, `+voicemasterhub`, `+voicemastername`, `+voicemasterlimit`, `+voicemastercategory`, `+recurringadd`, `+recurringremove`, `+recurringlist`, `+countdownchannel`, `+countdownremove`, `+countdownlist`, `+boostrole`, `+reactkeyword`, `+statscounteradd`, `+statscounterlist`, `+tempaccess`, `+regexadd`, `+regexlist`, `+scheduleedit`, `+scheduletoggle`, `+inviteroleadd`, `+respondercooldown`, `+customcooldown`, `+birthdayupcoming`, `+birthdayrole`, `+autopublishchannels`, `+variables`, `+automationcheck`, `+automationlist`, `+automationstats`, `+respondermode`).
+- **Général (3)** : `+help`, `+ping` et `+chatgpt` (alias `+ai`, `+lia`, `+ia`).
+- **Musique (13)** : `+play`, `+queue`, `+skip`, `+pause`, `+resume`, `+np`, `+volume`, `+loop`, `+shuffle`, `+lyrics`, `+playlist`, `+stop` et les commandes associées.
+
+La catégorie **Utilitaires** a été supprimée : les commandes de jeux, blagues, conversions, dés, citations, fiches d’informations et outils réseau qui la composaient ne sont plus là. Les 210 nouvelles commandes ajoutées en remplacement sont toutes utiles à la gestion d’un serveur, dans les modules Modération, Administration, Sécurité, Automatisation et Tickets.
 
 Tous les panneaux et embeds utilisent un seul gris classique Discord (`#99AAB5`). La commande `+setup` est supprimée : `+checkup` vérifie la configuration sans créer de salon, et `+ticketpanel` publie le panneau de support.
 
-Les 222 dernières commandes ajoutées couvrent la modération, l’administration, la sécurité, l’automatisation, les tickets, les jeux et les outils :
+La configuration se fait aussi par menus de sélection : `+config` ouvre les sections, puis un menu pour le réglage et un menu pour la valeur (salon, rôle, on/off, nombre). `+captcha`, `+logs` et `+ticket` utilisent des sélecteurs.
 
-- **Modération** : `+note`, `+notes`, `+modstats`, `+casesearch`, `+baninfo`, `+timeoutlist`, `+tempbanlist`, `+canceltempban`, `+purgebots`, `+purgeembeds`, `+purgefiles`, `+purgecontains`, `+purgebefore`, `+purgeafter`, `+slowmodeall`, `+caseclose`, `+memberroles`, `+joinpos`, `+newmembers`, `+oldestmembers`, `+threadcreate`, `+threads`, `+threadlock`, `+threadrename`, `+voicemute`, `+vcinfo`, `+vcmoveall`, `+roleadd`, `+rolemove`.
-- **Administration** : `+roleduplicate`, `+servername`, `+serverbanner`, `+servericonreset`, `+verificationlevel`, `+explicitfilter`, `+locale`, `+inviteslist`, `+invitesdelete`, `+invitecreate`, `+channelnsfw`, `+channelrename`, `+channelperms`, `+categorycreate`, `+channelcreate`, `+channeldelete`, `+channelmove`, `+rolecreate`, `+roledelete`, `+roleposition`, `+roleorder`, `+emojidelete`, `+emojiinfo`, `+auditlog`, `+auditsearch`, `+botperms`, `+serverfeatures`.
-- **Sécurité** : `+minage`, `+antimention`, `+anticaps`, `+antiemoji`, `+antiphish`, `+antibot`, `+trustadd`, `+trustremove`, `+trustlist`, `+guardignore`, `+guardstatus`, `+guardreset`, `+captcharole`, `+captchachannel`, `+verify`, `+unverify`, `+report`, `+reportchannel`, `+securitywhitelist`.
-- **Automatisation** : `+joindm`, `+boostmsg`, `+reactadd`, `+reactremove`, `+reactlist`, `+reactclear`, `+customadd`, `+customedit`, `+customremove`, `+customlist`, `+customshow`, `+autopublish`, `+autothread`, `+botrole`, `+membercount`, `+birthdayset`, `+birthdayremove`, `+birthdaylist`, `+birthdaychannel`, `+birthdaytoggle`, `+sticky`.
-- **Tickets** : `+ticketlist`, `+ticketqueue`, `+ticketmine`, `+ticketunclaimed`, `+ticketinfo`, `+ticketnotes`, `+ticketeditnote`, `+ticketdelnote`, `+ticketclearnotes`, `+ticketunclaim`, `+ticketuser`, `+tickethistory`, `+ticketlast`, `+ticketsupport`, `+ticketping`, `+ticketsearch`.
-- **Jeux** : `+trivia`, `+riddle`, `+guessnumber`, `+guess`, `+randomword`, `+horoscope`, `+luck`, `+motivate`, `+paranoia`, `+emojify`, `+pirate`, `+shout`, `+smallcaps`, `+bubble`, `+fullwidth`, `+rot13`, `+caesar`, `+hexencode`, `+hexdecode`, `+urlencode`, `+urldecode`, `+bigtext`, `+slots`, `+blackjack`, `+card`, `+tarot`, `+conversation`, `+debate`, `+truthordare`, `+challenge`, `+iq`, `+asciiart`, `+dadjoke`, `+chucknorris`, `+advice`, `+yesno`, `+fox`, `+duck`, `+shibe`, `+panda`, `+affirmation`.
-- **Outils** : `+baseconvert`, `+rgb`, `+unit`, `+duree`, `+dateinfo`, `+countdown`, `+caseconvert`, `+slugify`, `+palindrome`, `+anagram`, `+passstrength`, `+lorem`, `+imc`, `+moyenne`, `+somme`, `+tri`, `+factorielle`, `+passphrase`, `+pseudo`, `+dns`, `+whois`, `+http`, `+urlinfo`, `+favicon`, `+forecast`, `+sun`, `+airquality`, `+crypto`, `+taux`, `+minecraft`, `+githubuser`, `+githubsearch`, `+npmsearch`, `+pypi`, `+unicode`, `+unmorse`, `+topmots`, `+cidr`, `+palette`, `+json`, `+regex`.
-
-Environ 100 commandes avaient déjà été ajoutées :
-
-- **Fun et texte** : `+coinflip`, `+roll`, `+pick`, `+rps`, `+rate`, `+ship`, `+joke`, `+fact`, `+citation`, `+truth`, `+dare`, `+wouldyourather`, `+compliment`, `+roast`, `+reverse`, `+mock`, `+binary`, `+morse`, `+base64`, `+zalgo`, `+owo`, `+leet`, `+vaporwave`, `+meme`, `+cat`, `+dog`, `+age`, `+zodiaque` et des actions comme `+pat`, `+slap`, `+bonk`, `+wave`.
-- **Outils** : `+calc`, `+password`, `+uuid`, `+hash`, `+temp`, `+percent`, `+prime`, `+roman`, `+fib`, `+qr`, `+shorturl`, `+github`, `+npm`, `+wikipedia`, `+meteo`, `+ipinfo`, `+isitup`, `+translate`, `+heure`, `+sondage`, `+urban`, `+quote`, `+youtube`, `+pins`, `+inrole`, `+staff`.
-- **Modération et administration** : `+softban`, `+tempban`, `+nuke`, `+setnick`, `+resetnick`, `+topic`, `+rolecolor`, `+rolename`, `+stealemoji`, `+emojirename`, `+disconnect`, `+deafen`, `+undeafen`, `+clonechannel`, `+pin`, `+unpin`, `+purgeuser`, `+seticon`.
-
-La configuration se fait par menus de sélection : `+config` ouvre les sections, puis un menu pour le réglage et un menu pour la valeur (salon, rôle, on/off, nombre). `+captcha`, `+logs` et `+ticket` utilisent aussi des sélecteurs.
-
-Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `+kick`, `+m` pour `+mute`, `+w` pour `+warn`, `+c` pour `+clear`, `+t` pour `+ticket`, `+cfg` pour `+config`, `+av` pour `+avatar`, `+si` pour `+serverinfo`, `+ui` pour `+userinfo`, `+ai` pour `+chatgpt`, et d'autres dans `src/core/aliases.js`.
+Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `+kick`, `+m` pour `+mute`, `+w` pour `+warn`, `+c` pour `+clear`, `+t` pour `+ticket`, `+cfg` pour `+config`, `+ai` pour `+chatgpt`, et d’autres dans `src/core/aliases.js`.
 
 `+chatgpt` (ou `+ai`, `+lia`, `+ia`) est **LIA**, l’IA du bot. Elle garde les 8 derniers messages de chaque membre pendant 6 heures : une question de suivi marche donc. `+ai oublie` efface la mémoire du membre.
 
@@ -118,7 +112,7 @@ Gemini utilise `gemini-3.8-flash` (Gemini 2.5 Flash est retiré depuis le 1er d�
 
 Gemini est appelé au format natif avec l’en-tête `x-goog-api-key` : les nouvelles clés Google (`AQ.…`, créées dans AI Studio) refusent `Authorization: Bearer`.
 
-`+ai cle` montre la clé reçue, masquée au milieu (`xai-…9f2a`), avec sa longueur et son fournisseur probable : c’est le moyen de voir si GitHub a stocké la bonne valeur. En cas d’échec, le panneau affiche le message exact du fournisseur. `+osu` attend `OSU_API_KEY`.
+`+ai cle` montre la clé reçue, masquée au milieu (`xai-…9f2a`), avec sa longueur et son fournisseur probable : c’est le moyen de voir si GitHub a stocké la bonne valeur. En cas d’échec, le panneau affiche le message exact du fournisseur.
 
 ### Musique
 
@@ -137,12 +131,13 @@ Gemini est appelé au format natif avec l’en-tête `x-goog-api-key` : les nouv
 
 Catégories :
 
-- **Modération** : sanctions, salons, avertissements, historique, notes, cas, purge ciblée et vocal.
-- **Sécurité** : anti-raid, anti-spam, filtres, auto-modération, gardes avancées et signalements.
-- **Tickets** : support, file d’attente, notes internes, historique, transcriptions et priorités.
-- **Administration** : configuration, journaux, sauvegardes, salons, rôles, embeds et giveaways.
-- **Automatisation** : bienvenue, commandes personnalisées, réactions auto, sticky, fils auto, anniversaires et planning.
-- **Utilitaires** : aide, informations, avatar, serveur, jeux, conversions et outils réseau.
+- **Modération** : sanctions, dossiers, purges, fils, vocal et rôles.
+- **Sécurité** : anti-raid, anti-spam, filtres, gardes avancées, analyse de liens et signalements.
+- **Tickets** : support, file d’attente, attribution, réponses rapides, fermeture automatique et historique.
+- **Administration** : configuration, journaux, salons, catégories, rôles, webhooks, journal d’audit et modèles.
+- **Automatisation** : bienvenue, rôles temporaires, vocaux temporaires, messages récurrents, compteurs, anniversaires et planning.
+- **Général** : aide, ping et LIA.
+- **Musique** : lecture vocale et file d’attente.
 
 Tous les panneaux utilisent le même gris classique Discord `#99AAB5`.
 

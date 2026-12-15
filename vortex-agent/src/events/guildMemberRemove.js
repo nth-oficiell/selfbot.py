@@ -6,6 +6,7 @@ const logs = require('../core/logs');
 const { COLORS } = require('../core/constants');
 const { replacePlaceholders } = require('../core/helpers');
 const extraGuards = require('../core/extraGuards');
+const extraAutomation = require('../core/extraAutomation');
 
 module.exports = {
   name: 'guildMemberRemove',
@@ -13,6 +14,8 @@ module.exports = {
     if (member.user?.bot) return;
 
     const config = db.getGuild(member.guild.id);
+    const stickySaved = await extraAutomation.saveStickyRoles(member, config).catch(() => 0);
+    if (stickySaved) db.save();
     await extraGuards.updateMemberCount(member.guild, config).catch(() => null);
 
     await logs

@@ -37,6 +37,9 @@ async function handleTicket(interaction, action, extra) {
         { name: 'Numéro', value: `#${ticket.id}` },
       ])));
     } catch (error) {
+      if (error.code === 'TICKET_BLACKLIST' || error.code === 'TICKET_MAX_OPEN' || error.code === 'TICKET_COOLDOWN') {
+        return interaction.reply(ephemeral(comp.warn('Ouverture refusée', error.message)));
+      }
       return interaction.reply(ephemeral(comp.fail('Ouverture impossible', `Discord a refusé la création.\n\`\`\`${error.message.slice(0, 300)}\`\`\``)));
     }
   }
@@ -49,6 +52,10 @@ async function handleTicket(interaction, action, extra) {
   if (action === 'claim') {
     if (ticket.claimedBy && ticket.claimedBy !== interaction.user.id) {
       return interaction.reply(ephemeral(comp.warn('Déjà pris en charge', `Ce ticket est suivi par <@${ticket.claimedBy}>.`)));
+    }
+
+    if (ticket.claimedBy !== interaction.user.id && tickets.claimLimitReached(config, interaction.user.id, interaction.channelId)) {
+      return interaction.reply(ephemeral(comp.warn('Limite atteinte', 'Tu as atteint la limite de tickets pris en charge simultanément.')));
     }
 
     ticket.claimedBy = interaction.user.id;

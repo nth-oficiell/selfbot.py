@@ -452,13 +452,29 @@ const securityCommands = [
       if (!settings.enabled || !settings.channelId) return ctx.fail('Signalements désactivés', 'Un administrateur doit configurer `+reportchannel #salon`.');
       const channel = ctx.guild.channels.cache.get(settings.channelId) ?? (await ctx.guild.channels.fetch(settings.channelId).catch(() => null));
       if (!channel?.isSendable?.()) return ctx.fail('Salon introuvable', 'Le salon des signalements est introuvable.');
+      if (!Array.isArray(ctx.cfg.reports.entries)) ctx.cfg.reports.entries = [];
+      ctx.cfg.reports.counter = (Number(ctx.cfg.reports.counter) || 0) + 1;
+      const reportId = ctx.cfg.reports.counter;
+      ctx.cfg.reports.entries.unshift({
+        id: reportId,
+        targetId: member.id,
+        authorId: ctx.author.id,
+        reason: cut(reason, 800),
+        channelId: ctx.channel.id,
+        status: 'open',
+        handledBy: null,
+        createdAt: Date.now(),
+      });
+      if (ctx.cfg.reports.entries.length > 200) ctx.cfg.reports.entries.length = 200;
+      db.save();
       await channel
         .send(
           comp.payload(
             comp.panel({
-              title: 'Nouveau signalement',
+              title: `Signalement #${reportId}`,
               body: cut(reason, 800),
               fields: [
+                { name: 'Référence', value: `#${reportId}` },
                 { name: 'Membre signalé', value: `<@${member.id}> (${member.user?.tag ?? member.id})` },
                 { name: 'Signalé par', value: `<@${ctx.author.id}>` },
                 { name: 'Salon', value: `<#${ctx.channel.id}>` },
@@ -472,6 +488,7 @@ const securityCommands = [
         )
         .catch(() => null);
       return ctx.ok('Signalement envoyé', 'Le staff a reçu ton signalement.', [
+        { name: 'Référence', value: `#${reportId}` },
         { name: 'Membre', value: `<@${member.id}>` },
         { name: 'Raison', value: cut(reason, 200) },
       ]);

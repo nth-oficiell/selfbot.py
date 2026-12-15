@@ -95,6 +95,8 @@ module.exports = {
       }
     }
 
+    await extraAutomation.restoreStickyRoles(member, config).catch(() => []);
+
     if (config.autorole.enabled && config.autorole.roles.length) {
       const roles = config.autorole.roles.filter((roleId) => {
         const role = member.guild.roles.cache.get(roleId);
@@ -106,6 +108,8 @@ module.exports = {
       }
     }
 
+    await extraAutomation.applyInviteRole(member, usedInvite, config).catch(() => null);
+    await extraAutomation.applyAutoNick(member, config).catch(() => false);
     await extraAutomation.sendJoinDm(member, config).catch(() => false);
     await extraGuards.updateMemberCount(member.guild, config).catch(() => null);
     await presence.syncMember(member.guild, member, config).catch(() => 0);

@@ -4,6 +4,7 @@ const { Events } = require('discord.js');
 const db = require('../core/database');
 const logs = require('../core/logs');
 const music = require('../core/music');
+const extraAutomation = require('../core/extraAutomation');
 const { COLORS } = require('../core/constants');
 
 module.exports = {
@@ -19,6 +20,7 @@ module.exports = {
     if (!member) return;
 
     const config = db.getGuild(newState.guild.id);
+    await extraAutomation.handleVoiceState(oldState, newState, config).catch(() => null);
     if (!config.logs.channels?.voice && !config.logs.channelId) return;
 
     let title = 'Vocal';

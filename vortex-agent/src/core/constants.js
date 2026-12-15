@@ -33,9 +33,10 @@ const CATEGORIES = [
   { id: 'moderation', label: 'Modération', description: 'Sanctions, salons et historique' },
   { id: 'security', label: 'Sécurité', description: 'Anti-raid, filtres et automatisations' },
   { id: 'tickets', label: 'Tickets', description: 'Support, notes et transcriptions' },
-  { id: 'administration', label: 'Administration', description: 'Configuration et outils serveur' },
+  { id: 'administration', label: 'Administration', description: 'Configuration et gestion du serveur' },
   { id: 'automation', label: 'Automatisation', description: 'Messages, rôles et réponses automatiques' },
-  { id: 'utilities', label: 'Utilitaires', description: 'Aide et informations' },
+  { id: 'general', label: 'Général', description: 'Aide, diagnostic et LIA' },
+  { id: 'music', label: 'Musique', description: 'Lecture vocale et file d’attente' },
 ];
 
 // Journal : un salon dédié par type d'événement.

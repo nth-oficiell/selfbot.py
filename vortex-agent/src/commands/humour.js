@@ -7,7 +7,7 @@ const { COLORS } = require('../core/constants');
 const commands = [
   {
     name: 'humour',
-    category: 'utilities',
+    category: 'administration',
     description: 'Active ou coupe les petites phrases d’humour noir',
     userPerms: ['Administrator'],
     usage: '+humour <on|off>',

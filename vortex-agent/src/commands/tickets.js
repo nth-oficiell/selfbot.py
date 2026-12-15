@@ -260,6 +260,9 @@ async function openTicket(ctx) {
       { name: 'Suite', value: 'Décris ta demande dans le salon du ticket.' },
     ]);
   } catch (error) {
+    if (error.code === 'TICKET_BLACKLIST' || error.code === 'TICKET_MAX_OPEN' || error.code === 'TICKET_COOLDOWN') {
+      return ctx.warn('Ouverture refusée', error.message);
+    }
     return ctx.fail('Ouverture impossible', `Discord a refusé la création du salon.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
   }
 }
@@ -766,6 +769,10 @@ const commands = [
 
       if (ticket.claimedBy) {
         return ctx.warn('Ticket déjà pris en charge', `Ce ticket est suivi par <@${ticket.claimedBy}>.`);
+      }
+
+      if (tickets.claimLimitReached(ctx.cfg, ctx.author.id)) {
+        return ctx.warn('Limite atteinte', 'Tu as atteint la limite de tickets pris en charge simultanément.');
       }
 
       ticket.claimedBy = ctx.author.id;

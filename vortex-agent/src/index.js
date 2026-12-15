@@ -41,7 +41,7 @@ for (const file of fs.readdirSync(path.join(__dirname, 'commands'))) {
   for (const command of commands) {
     if (!command?.name || typeof command.execute !== 'function') continue;
 
-    command.category = command.category ?? 'utilities';
+    command.category = command.category ?? 'general';
     command.usage = command.usage ?? `${PREFIX}${command.name}`;
 
     if (client.commands.has(command.name)) {

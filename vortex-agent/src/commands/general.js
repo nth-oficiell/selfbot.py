@@ -90,10 +90,10 @@ function searchResults(client, query, prefix) {
     .slice(0, MAX_RESULTS);
 }
 
-const utilities = [
+const commands = [
   {
     name: 'help',
-    category: 'utilities',
+    category: 'general',
     description: 'Afficher les commandes du bot',
     usage: '+help [catégorie|commande|all]',
     async execute(ctx) {
@@ -142,7 +142,7 @@ const utilities = [
   },
   {
     name: 'ping',
-    category: 'utilities',
+    category: 'general',
     description: 'Afficher la latence et l’état du bot',
     usage: '+ping',
     async execute(ctx) {
@@ -193,4 +193,4 @@ const utilities = [
   },
 ];
 
-module.exports = utilities;
+module.exports = commands;
