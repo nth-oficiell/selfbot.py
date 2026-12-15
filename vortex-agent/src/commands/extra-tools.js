@@ -512,13 +512,13 @@ const extraTools = [
       return ctx.reply(comp.panel({
         eyebrow: 'Couleur',
         title: `#${hex.toUpperCase()}`,
-        body: `Aperçu dans la couleur du panneau.`,
+        body: 'Valeurs de la couleur demandée. Les panneaux du bot restent gris classique.',
         fields: [
           { name: 'HEX', value: `\`#${hex.toUpperCase()}\`` },
           { name: 'RGB', value: `\`rgb(${red}, ${green}, ${blue})\`` },
           { name: 'Décimal', value: `\`${value}\`` },
         ],
-        color: value || 0x000001,
+        color: COLORS.base,
         humor: false,
       }));
     },

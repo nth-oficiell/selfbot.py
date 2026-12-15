@@ -8,18 +8,29 @@ const logs = require('../core/logs');
 const invites = require('../core/invites');
 const captcha = require('../core/captcha');
 const antiraid = require('../core/antiraid');
+const extraGuards = require('../core/extraGuards');
+const extraAutomation = require('../core/extraAutomation');
 const { COLORS } = require('../core/constants');
 const { replacePlaceholders } = require('../core/helpers');
 
 module.exports = {
   name: 'guildMemberAdd',
   async execute(client, member) {
+    const config = db.getGuild(member.guild.id);
+
     if (member.user.bot) {
+      if (await extraGuards.handleBotJoin(member, config).catch(() => false)) return;
+      if (config.botRoleId) {
+        const role = member.guild.roles.cache.get(config.botRoleId);
+        const me = member.guild.members.me;
+        if (role && !role.managed && (!me || role.position < me.roles.highest.position)) {
+          await member.roles.add(role, 'Rôle automatique des bots VORTEX').catch(() => null);
+        }
+      }
       await antiraid.guard(member.guild, 'botAdd', member).catch(() => null);
       return;
     }
 
-    const config = db.getGuild(member.guild.id);
     const security = config.security;
 
     const usedInvite = await invites.resolve(member.guild).catch(() => null);
@@ -54,6 +65,9 @@ module.exports = {
       return;
     }
 
+    // Comptes trop récents : alerte ou expulsion selon la configuration.
+    if (await extraGuards.handleJoin(member, config).catch(() => false)) return;
+
     // Captcha : le rôle vérifié n'arrive qu'après le bon clic.
     await captcha.start(member, config).catch(() => false);
 
@@ -72,7 +86,7 @@ module.exports = {
                 body: content,
                 fields: [{ name: 'Membre', value: `<@${member.id}>` }],
                 footer: 'VORTEX AGENT - Bienvenue',
-                color: 0xa78bfa,
+                color: COLORS.base,
               }),
               { mentions: { users: [member.id] } },
             ),
@@ -92,6 +106,8 @@ module.exports = {
       }
     }
 
+    await extraAutomation.sendJoinDm(member, config).catch(() => false);
+    await extraGuards.updateMemberCount(member.guild, config).catch(() => null);
     await presence.syncMember(member.guild, member, config).catch(() => 0);
 
     await logs

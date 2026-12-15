@@ -2,7 +2,7 @@
 
 const comp = require('../core/components');
 const db = require('../core/database');
-const { PREFIX } = require('../core/constants');
+const { PREFIX, COLORS } = require('../core/constants');
 const { missingPermissions } = require('../core/guards');
 const { isOwner } = require('../core/owners');
 const filters = require('../security/filters');
@@ -10,6 +10,8 @@ const automod = require('../core/automod');
 const logs = require('../core/logs');
 const presence = require('./presenceUpdate');
 const aiChat = require('../core/ai-chat');
+const extraGuards = require('../core/extraGuards');
+const extraAutomation = require('../core/extraAutomation');
 
 const statusChecks = new Map();
 
@@ -67,7 +69,7 @@ async function runAutoresponders(message, config) {
         comp.panel({
           body: match.response,
           footer: 'Réponse automatique',
-          color: 0x8b5cf6,
+          color: COLORS.base,
         }),
       ),
     )
@@ -107,11 +109,20 @@ module.exports = {
     const wordBlocked = await automod.handleMessage({ message, member, config }).catch(() => false);
     if (wordBlocked) return;
 
+    // Protections supplémentaires : liens suspects, mentions, majuscules, émojis.
+    const extraBlocked = await extraGuards.handleMessage(message, member, config).catch(() => false);
+    if (extraBlocked) return;
+
+    await extraAutomation.maybeAutoPublish(message, config).catch(() => false);
+    await extraAutomation.applyAutoReactions(message, config).catch(() => 0);
+    await extraAutomation.refreshSticky(message, config).catch(() => false);
+
     await refreshStatusRoles(member, config);
 
     if (!message.content.startsWith(prefix)) {
       // Mention du bot : LIA lit le salon et répond en texte simple.
       if (await aiChat.answerMention(client, message, config)) return;
+      await extraAutomation.maybeAutoThread(message, config).catch(() => false);
       await runAutoresponders(message, config);
       return;
     }
@@ -120,10 +131,14 @@ module.exports = {
     if (!withoutPrefix) return;
 
     const [name, ...args] = withoutPrefix.split(/\s+/);
+    const rawArgs = withoutPrefix.slice(name.length).trim();
     const command =
       client.commands.get(name.toLowerCase()) ??
       client.commands.get(require('../core/aliases').resolve(name.toLowerCase()) ?? '');
-    if (!command) return;
+    if (!command) {
+      await extraAutomation.runCustomCommand(message, member, config, prefix, name.toLowerCase(), rawArgs).catch(() => false);
+      return;
+    }
 
     // Autorisations spéciales : rôle ou membre ajouté avec +setperm.
     const grant = config.permissionGrants?.[command.name];
@@ -160,8 +175,6 @@ module.exports = {
       return;
     }
 
-    // Texte après le nom de la commande, retours à la ligne conservés.
-    const rawArgs = withoutPrefix.slice(name.length).trim();
     const context = createContext({ client, message, command, args, rawArgs, config, prefix });
 
     try {

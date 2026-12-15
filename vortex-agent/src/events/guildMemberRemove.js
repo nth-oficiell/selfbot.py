@@ -5,6 +5,7 @@ const db = require('../core/database');
 const logs = require('../core/logs');
 const { COLORS } = require('../core/constants');
 const { replacePlaceholders } = require('../core/helpers');
+const extraGuards = require('../core/extraGuards');
 
 module.exports = {
   name: 'guildMemberRemove',
@@ -12,6 +13,7 @@ module.exports = {
     if (member.user?.bot) return;
 
     const config = db.getGuild(member.guild.id);
+    await extraGuards.updateMemberCount(member.guild, config).catch(() => null);
 
     await logs
       .emit(member.guild, config, 'members', {
@@ -45,7 +47,7 @@ module.exports = {
             body: rendered.replace(/<@\d+>/g, `**${member.user?.username ?? 'Membre'}**`),
             fields: [{ name: 'Membre', value: `${member.user?.tag ?? 'Inconnu'}` }],
             footer: 'VORTEX AGENT - Départ',
-            color: 0x6d28d9,
+            color: COLORS.base,
           }),
         ),
       )

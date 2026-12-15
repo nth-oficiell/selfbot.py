@@ -1,6 +1,5 @@
 'use strict';
 
-const { ChannelType } = require('discord.js');
 const comp = require('../core/components');
 const db = require('../core/database');
 const configMenu = require('../core/configMenu');
@@ -9,7 +8,6 @@ const tickets = require('../core/tickets');
 const { resolveChannel, resolveRole, parseColor, cut, cleanText, truncateText, randomId } = require('../core/helpers');
 const { parseDuration, formatTimestamp, formatDuration } = require('../core/duration');
 const { COLORS } = require('../core/constants');
-const { OWNER_IDS } = require('../core/owners');
 
 const MAX_GIVEAWAY = 7 * 24 * 60 * 60 * 1000;
 const MAX_BACKUPS = 5;
@@ -175,17 +173,7 @@ function applyConfig(target, source) {
   return target;
 }
 
-async function findOrCreateChannel(guild, name, options = {}) {
-  const existing = guild.channels.cache.find(
-    (channel) => channel.name === name && channel.type === (options.type ?? ChannelType.GuildText),
-  );
-  if (existing) return { channel: existing, created: false };
-
-  const channel = await guild.channels.create({ name, ...options });
-  return { channel, created: true };
-}
-
-async function verifySetup(ctx) {
+async function configurationCheck(ctx) {
   const me = ctx.guild.members.me;
   const config = ctx.cfg;
   const checks = [];
@@ -202,7 +190,7 @@ async function verifySetup(ctx) {
   push('Journal accessible en écriture', Boolean(logs?.isSendable?.()), 'Donner au bot le droit d’écrire dans le salon de journal.');
 
   const securityLogs = config.logs.securityChannelId ? ctx.guild.channels.cache.get(config.logs.securityChannelId) : null;
-  push('Journal de sécurité configuré', Boolean(securityLogs), 'Lancer `+setup` ou `+setlogs securite #vortex-securite`.');
+  push('Journal de sécurité configuré', Boolean(securityLogs), 'Utiliser `+setlogs securite #vortex-securite`.');
   push('Journal de sécurité accessible en écriture', Boolean(securityLogs?.isSendable?.()), 'Donner au bot le droit d’écrire dans le salon vortex-securite.');
 
   const category = config.tickets.categoryId ? ctx.guild.channels.cache.get(config.tickets.categoryId) : null;
@@ -248,189 +236,13 @@ async function verifySetup(ctx) {
 
 const administration = [
   {
-    name: 'setup',
+    name: 'checkup',
     category: 'administration',
-    description: 'Configuration initiale du serveur',
-    usage: '+setup | +setup verify',
-    userPerms: ['ManageGuild', 'ManageChannels'],
-    botPerms: ['ManageChannels', 'ManageGuild'],
+    description: 'Vérifier les permissions, journaux et modules du serveur',
+    usage: '+checkup',
+    userPerms: ['ManageGuild'],
     async execute(ctx) {
-      if ((ctx.args[0] || '').toLowerCase() === 'verify') return verifySetup(ctx);
-
-      const created = [];
-      const steps = [];
-      let logChannels = [];
-      const reason = 'Configuration VORTEX AGENT';
-
-      const staffOverwrites = [
-        { id: ctx.guild.roles.everyone.id, deny: ['ViewChannel'] },
-        { id: ctx.client.user.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'ManageMessages'] },
-        ...[...OWNER_IDS].map((id) => ({ id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] })),
-      ];
-      const openOverwrites = [
-        { id: ctx.guild.roles.everyone.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] },
-        { id: ctx.client.user.id, allow: ['ViewChannel', 'SendMessages', 'ManageMessages', 'ReadMessageHistory'] },
-      ];
-
-      try {
-        await ctx.guild.channels.fetch();
-
-        const securityCategory = await findOrCreateChannel(ctx.guild, '🛡️・SÉCURITÉ', {
-          type: ChannelType.GuildCategory,
-          position: 0,
-          reason,
-        });
-        if (securityCategory.created) created.push('Catégorie 🛡️・SÉCURITÉ');
-
-        const logs = await findOrCreateChannel(ctx.guild, '📋・vortex-logs', {
-          type: ChannelType.GuildText,
-          parent: securityCategory.channel.id,
-          topic: 'Sanctions et événements généraux VORTEX AGENT',
-          permissionOverwrites: staffOverwrites,
-          reason,
-        });
-        if (logs.created) created.push('📋・vortex-logs');
-        ctx.cfg.logs.channelId = logs.channel.id;
-
-        const securityLogs = await findOrCreateChannel(ctx.guild, '🚨・vortex-securite', {
-          type: ChannelType.GuildText,
-          parent: securityCategory.channel.id,
-          topic: 'Alertes de sécurité VORTEX AGENT',
-          permissionOverwrites: staffOverwrites,
-          reason,
-        });
-        if (securityLogs.created) created.push('🚨・vortex-securite');
-        ctx.cfg.logs.securityChannelId = securityLogs.channel.id;
-
-        const honeypot = await findOrCreateChannel(ctx.guild, '🍯・honeypot', {
-          type: ChannelType.GuildText,
-          parent: securityCategory.channel.id,
-          topic: 'Salon leurre : écrire ici déclenche une sanction',
-          permissionOverwrites: openOverwrites,
-          reason,
-        });
-        if (honeypot.created) created.push('🍯・honeypot');
-        ctx.cfg.security.honeypot.channelId = honeypot.channel.id;
-        ctx.cfg.security.honeypot.enabled = true;
-
-        const supportCategory = await findOrCreateChannel(ctx.guild, '🎫・SUPPORT', {
-          type: ChannelType.GuildCategory,
-          position: 1,
-          reason,
-        });
-        if (supportCategory.created) created.push('Catégorie 🎫・SUPPORT');
-
-        const ticketLogs = await findOrCreateChannel(ctx.guild, '📩・vortex-tickets', {
-          type: ChannelType.GuildText,
-          parent: supportCategory.channel.id,
-          topic: 'Transcriptions et fermetures de tickets',
-          permissionOverwrites: staffOverwrites,
-          reason,
-        });
-        if (ticketLogs.created) created.push('📩・vortex-tickets');
-        ctx.cfg.tickets.logChannelId = ticketLogs.channel.id;
-
-        const panel = await findOrCreateChannel(ctx.guild, '🎟️・tickets', {
-          type: ChannelType.GuildText,
-          parent: supportCategory.channel.id,
-          topic: 'Ouvre un ticket avec le panneau ci-dessous',
-          reason,
-        });
-        if (panel.created) created.push('🎟️・tickets');
-        ctx.cfg.tickets.panelChannelId = panel.channel.id;
-
-        const ticketCategory = await findOrCreateChannel(ctx.guild, '📂・TICKETS', {
-          type: ChannelType.GuildCategory,
-          position: 2,
-          reason,
-        });
-        if (ticketCategory.created) created.push('Catégorie 📂・TICKETS');
-        ctx.cfg.tickets.categoryId = ticketCategory.channel.id;
-
-        const communityCategory = await findOrCreateChannel(ctx.guild, '💬・COMMUNAUTÉ', {
-          type: ChannelType.GuildCategory,
-          position: 3,
-          reason,
-        });
-        if (communityCategory.created) created.push('Catégorie 💬・COMMUNAUTÉ');
-
-        const welcome = await findOrCreateChannel(ctx.guild, '👋・vortex-bienvenue', {
-          type: ChannelType.GuildText,
-          parent: communityCategory.channel.id,
-          topic: 'Messages de bienvenue',
-          reason,
-        });
-        if (welcome.created) created.push('👋・vortex-bienvenue');
-        ctx.cfg.welcome.channelId = welcome.channel.id;
-        ctx.cfg.welcome.enabled = true;
-
-        const goodbye = await findOrCreateChannel(ctx.guild, '🚪・vortex-depart', {
-          type: ChannelType.GuildText,
-          parent: communityCategory.channel.id,
-          topic: 'Messages de départ',
-          reason,
-        });
-        if (goodbye.created) created.push('🚪・vortex-depart');
-        ctx.cfg.goodbye.channelId = goodbye.channel.id;
-        ctx.cfg.goodbye.enabled = true;
-
-        const suggestions = await findOrCreateChannel(ctx.guild, '💡・vortex-suggestions', {
-          type: ChannelType.GuildText,
-          parent: communityCategory.channel.id,
-          topic: 'Suggestions des membres',
-          reason,
-        });
-        if (suggestions.created) created.push('💡・vortex-suggestions');
-        ctx.cfg.suggestions.channelId = suggestions.channel.id;
-
-        let panelMessage = null;
-        if (ctx.cfg.tickets.panelMessageId) {
-          panelMessage = await panel.channel.messages.fetch(ctx.cfg.tickets.panelMessageId).catch(() => null);
-        }
-        if (!panelMessage) {
-          panelMessage = await panel.channel.send(comp.payload(tickets.buildPanel()));
-          ctx.cfg.tickets.panelMessageId = panelMessage.id;
-          steps.push('Panneau de tickets publié');
-        } else {
-          steps.push('Panneau de tickets déjà présent');
-        }
-
-        // Un salon de journal par type d'événement (messages, vocal, rôles...).
-        logChannels = await require('../core/logs').ensureChannels(ctx.guild, ctx.cfg).catch(() => []);
-        if (logChannels.length) steps.push(`${logChannels.length} salon(s) de journal créé(s)`);
-
-        ctx.cfg.security.antispam.enabled = true;
-        ctx.cfg.security.antiinvite.enabled = true;
-
-        db.save();
-
-        steps.push(`Journal général : <#${logs.channel.id}>`);
-        steps.push(`Journal de sécurité : <#${securityLogs.channel.id}>`);
-        steps.push(`Journal des tickets : <#${ticketLogs.channel.id}>`);
-        steps.push(`Honeypot : <#${honeypot.channel.id}>`);
-        steps.push(`Bienvenue : <#${welcome.channel.id}> - Départ : <#${goodbye.channel.id}>`);
-        steps.push(`Suggestions : <#${suggestions.channel.id}>`);
-        steps.push(`Tickets : <#${panel.channel.id}>`);
-        steps.push('Anti-spam et anti-invitation activés');
-      } catch (error) {
-        return ctx.fail('Configuration impossible', `Discord a refusé une étape.\n\`\`\`${String(error.message ?? error).slice(0, 300)}\`\`\``);
-      }
-
-      const fixes = [];
-      if (!ctx.cfg.security.antiraid.enabled) fixes.push('`+antiraid on` pour surveiller les raids');
-      if (!ctx.cfg.security.antilink.enabled) fixes.push('`+antilink on` pour filtrer les liens');
-
-      return ctx.ok('Configuration terminée', cut(steps.map((step) => `- ${step}`).join('\n'), MAX_TEXT), [
-        { name: 'Éléments créés', value: created.length ? created.join(', ') : 'Aucun, tout existait déjà' },
-        {
-          name: 'Journaux',
-          value: logChannels.length
-            ? `${logChannels.length} salon(s) créé(s) : ${logChannels.map((channel) => `<#${channel.id}>`).join(' · ')}`
-            : 'Tous les salons de journal existent déjà.',
-        },
-        { name: 'Étapes suivantes', value: fixes.length ? fixes.join(' - ') : '`+config` pour vérifier, `+setup verify` pour contrôler' },
-        { name: 'Contrôle', value: '`+setup verify` liste les permissions et modules manquants.' },
-      ]);
+      return configurationCheck(ctx);
     },
   },
   {
@@ -611,7 +423,7 @@ const administration = [
         return ctx.ok('Configuration importée', null, [
           { name: 'Modules importés', value: `${roots.length}` },
           { name: 'Modules', value: cut(roots.join(', '), 500) },
-          { name: 'Contrôle', value: '`+config` et `+setup verify`' },
+          { name: 'Contrôle', value: '`+config` et `+checkup`' },
         ]);
       }
 
@@ -802,7 +614,7 @@ const administration = [
         return ctx.ok('Sauvegarde restaurée', null, [
           { name: 'Sauvegarde', value: `${entry.id} - ${entry.label || 'Sans libellé'}` },
           { name: 'Date', value: formatTimestamp(entry.createdAt) },
-          { name: 'Contrôle', value: '`+config` et `+setup verify`' },
+          { name: 'Contrôle', value: '`+config` et `+checkup`' },
         ]);
       }
 
@@ -911,10 +723,10 @@ const administration = [
             title: 'Publier un message',
             body: 'Écris le titre puis la description. Les retours à la ligne sont conservés.',
             fields: [
-              { name: 'Format', value: '`+embed #salon Titre | Description | #8b5cf6 | pied de page`' },
+              { name: 'Format', value: '`+embed #salon Titre | Description | | pied de page`' },
               { name: 'Lignes', value: 'Un vrai retour à la ligne est gardé. Le code `\\n` marche aussi.' },
               { name: 'Séparateur', value: 'Le `|` sépare le titre, la description, la couleur et le pied de page.' },
-              { name: 'Couleur', value: 'Hexadécimal `#8b5cf6` ou `0x8b5cf6`' },
+              { name: 'Couleur', value: 'Gris classique fixe `#99AAB5`' },
               { name: 'Aperçu', value: '`+embed preview Titre | Description`' },
               { name: 'Sans séparateur', value: 'La première ligne sert de titre, les suivantes de description.' },
             ],
@@ -958,7 +770,8 @@ const administration = [
         return ctx.fail('Contenu incomplet', 'Format attendu :\n`+embed #salon Titre | Description | #8b5cf6 | pied de page`\nSeuls le titre et la description sont obligatoires.');
       }
 
-      const color = parseColor(colorInput) ?? COLORS.primary;
+      const color = COLORS.base;
+      void colorInput;
       const container = comp.panel({
         title,
         body: description,

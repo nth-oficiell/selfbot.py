@@ -25,7 +25,7 @@ function buildPanel(title = 'Support') {
     ],
     rows: [comp.row(comp.button('ticket:open', 'Ouvrir un ticket', 1))],
     footer: 'VORTEX AGENT - Système de tickets',
-    color: 0xa78bfa,
+    color: COLORS.base,
   });
 }
 
@@ -42,7 +42,7 @@ function buildTicketWelcome(ticket) {
       ),
     ],
     footer: 'VORTEX AGENT - Ticket',
-    color: 0xa78bfa,
+    color: COLORS.base,
   });
 }
 
@@ -166,7 +166,7 @@ async function sendTranscript(channel, config, { title = 'Transcription du ticke
               body: `Salon : #${transcript.channelName}\nMessages : ${transcript.count}`,
               files: [comp.file(`attachment://${transcript.fileName}`)],
               footer: 'VORTEX AGENT - Transcriptions',
-              color: 0x5b21b6,
+              color: COLORS.base,
             }),
           ),
           files: [{ attachment: Buffer.from(transcript.html), name: transcript.fileName }],
@@ -180,6 +180,21 @@ async function sendTranscript(channel, config, { title = 'Transcription du ticke
 
 async function closeTicket({ channel, ticket, config, closedBy, reason }) {
   const transcript = await sendTranscript(channel, config, { title: 'Ticket fermé' }).catch(() => null);
+
+  if (!Array.isArray(config.tickets.history)) config.tickets.history = [];
+  config.tickets.history.unshift({
+    id: ticket.id,
+    userId: ticket.userId,
+    userTag: ticket.userTag,
+    claimedBy: ticket.claimedBy ?? null,
+    priority: ticket.priority ?? null,
+    notes: Array.isArray(ticket.notes) ? ticket.notes.length : 0,
+    closedBy: closedBy?.id ?? null,
+    closedByTag: closedBy?.tag ?? null,
+    closedAt: Date.now(),
+    reason: reason || 'Aucune raison fournie',
+  });
+  if (config.tickets.history.length > 200) config.tickets.history.length = 200;
 
   delete config.tickets.open[channel.id];
   db.save();
@@ -201,7 +216,7 @@ async function closeTicket({ channel, ticket, config, closedBy, reason }) {
                 { name: 'Fermé par', value: closedBy ? `<@${closedBy.id}>` : 'Automatique' },
                 { name: 'Raison', value: reason || 'Aucune raison fournie' },
               ],
-              color: 0x6d28d9,
+              color: COLORS.base,
             }),
           ),
         )

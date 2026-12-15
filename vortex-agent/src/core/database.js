@@ -36,6 +36,16 @@ function defaultGuildConfig() {
       },
       raidmode: { enabled: false, kick: true },
       honeypot: { enabled: false, channelId: null, action: 'timeout', durationSeconds: 3600 },
+      botGuard: { enabled: false, whitelist: [] },
+      guards: {
+        minAccountAge: { enabled: false, days: 7, action: 'alert' },
+        antiMention: { enabled: false, max: 5, action: 'delete' },
+        antiCaps: { enabled: false, percent: 70, minLength: 8, action: 'delete' },
+        antiEmoji: { enabled: false, max: 8, action: 'delete' },
+        antiPhish: { enabled: false, action: 'delete' },
+        trustedRoles: [],
+        ignoredChannels: [],
+      },
     },
     captcha: {
       enabled: false,
@@ -61,6 +71,7 @@ function defaultGuildConfig() {
       lastActivity: {},
       reminders: { enabled: true, hours: 12 },
       ratings: { enabled: true, counter: 0, entries: [], pending: {} },
+      history: [],
     },
     cases: {
       counter: 0,
@@ -98,6 +109,22 @@ function defaultGuildConfig() {
       counter: 0,
       entries: [],
     },
+    notes: [],
+    notesCounter: 0,
+    tempbans: [],
+    customCommands: [],
+    autoReactions: [],
+    autoReactCounter: 0,
+    stickies: [],
+    customCommandCounter: 0,
+    joinDm: { enabled: false, message: 'Bienvenue {user} sur {server} !' },
+    boostMessage: { enabled: false, channelId: null, message: '{user} vient de booster {server} ! Merci !' },
+    botRoleId: null,
+    autoPublish: false,
+    autoThread: { enabled: false, channels: [] },
+    memberCount: { enabled: false, channelId: null },
+    birthdays: { enabled: false, channelId: null, entries: [] },
+    reports: { enabled: false, channelId: null },
   };
 }
 

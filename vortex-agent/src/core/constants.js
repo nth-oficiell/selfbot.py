@@ -1,20 +1,20 @@
 'use strict';
 
-// Palette violette unifiée : une seule teinte, plusieurs niveaux.
-// Les écarts de luminosité servent à distinguer le type de message.
+// Gris classique Discord : une seule couleur pour tous les panneaux.
+const GRAY = 0x99aab5;
 const PREFIX = process.env.PREFIX || '+';
 
 const COLORS = {
-  base: 0x5b21b6,
-  primary: 0x7c3aed,
-  info: 0x7c3aed,
-  success: 0x8b5cf6,
-  warning: 0xa78bfa,
-  error: 0x3b0764,
-  security: 0x6d28d9,
-  ticket: 0x9333ea,
-  muted: 0x4c1d95,
-  boost: 0xc084fc,
+  base: GRAY,
+  primary: GRAY,
+  info: GRAY,
+  success: GRAY,
+  warning: GRAY,
+  error: GRAY,
+  security: GRAY,
+  ticket: GRAY,
+  muted: GRAY,
+  boost: GRAY,
 };
 
 // Symboles typographiques discrets : pas d'émojis surchargés.
@@ -71,6 +71,7 @@ const LINK_PATTERN = /https?:\/\/[^\s<>]+/gi;
 
 module.exports = {
   PREFIX,
+  GRAY,
   COLORS,
   ICONS,
   CATEGORIES,

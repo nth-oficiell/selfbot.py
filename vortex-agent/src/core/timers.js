@@ -4,6 +4,7 @@ const db = require('./database');
 const comp = require('./components');
 const giveaways = require('./giveaways');
 const reminders = require('./reminders');
+const { COLORS } = require('./constants');
 
 let interval = null;
 
@@ -28,7 +29,7 @@ async function runSchedules(client) {
       const channel = await resolveChannel(client, guild.id, item.channelId);
       if (channel?.isSendable?.()) {
         await channel
-          .send(comp.payload(comp.panel({ body: item.content, footer: `Message programmé - ${item.id}`, color: 0x8b5cf6 })))
+          .send(comp.payload(comp.panel({ body: item.content, footer: `Message programmé - ${item.id}`, color: COLORS.base })))
           .catch(() => null);
       }
 
@@ -64,6 +65,37 @@ async function runTempbans(client) {
   }
 }
 
+// Anniversaires : un message par membre le jour J, une seule fois par an.
+async function runBirthdays(client) {
+  const now = new Date();
+  const day = now.getUTCDate();
+  const month = now.getUTCMonth() + 1;
+  const year = now.getUTCFullYear();
+
+  for (const guild of client.guilds.cache.values()) {
+    const config = db.getGuild(guild.id);
+    const settings = config.birthdays;
+    if (!settings?.enabled || !settings.channelId || !Array.isArray(settings.entries)) continue;
+    const todays = settings.entries.filter((entry) => entry.day === day && entry.month === month && entry.lastYear !== year);
+    if (!todays.length) continue;
+    const channel = await resolveChannel(client, guild.id, settings.channelId);
+    if (!channel?.isSendable?.()) continue;
+    for (const entry of todays) {
+      await channel
+        .send(comp.payload(comp.panel({
+          title: 'Anniversaire',
+          body: `Joyeux anniversaire <@${entry.userId}> !`,
+          footer: 'VORTEX AGENT - Anniversaires',
+          color: COLORS.base,
+          humor: false,
+        }), { mentions: { users: [entry.userId] } }))
+        .catch(() => null);
+      entry.lastYear = year;
+    }
+    db.save();
+  }
+}
+
 async function tick(client) {
   try {
     await runSchedules(client);
@@ -75,6 +107,12 @@ async function tick(client) {
     await runTempbans(client);
   } catch (error) {
     console.error('[MINUTEUR] Erreur bannissements temporaires :', error.message);
+  }
+
+  try {
+    await runBirthdays(client);
+  } catch (error) {
+    console.error('[MINUTEUR] Erreur anniversaires :', error.message);
   }
 
   try {

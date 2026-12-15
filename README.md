@@ -41,9 +41,21 @@ Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et apr�
 
 ## <a id="commandes"></a>🧩 〢 Commandes
 
-278 commandes à préfixe `+` (préfixe modifiable avec `+prefix`), dont les fonctionnalités de **Snoway Bot** et **Snoway V3** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank, clearallwars), journaux dédiés, snipe et snipedit, musique (play, queue, skip, pause, resume, np, volume, loop, lyrics), captcha à boutons, modèles de messages, outils propriétaire, utilitaires et commandes amusantes.
+500 commandes à préfixe `+` (préfixe modifiable avec `+prefix`), dont les fonctionnalités de **Snoway Bot** et **Snoway V3** : informations membres et serveur, modération avancée (hide, lockall, mute, banlist, derank, clearallwars), journaux dédiés, snipe et snipedit, musique (play, queue, skip, pause, resume, np, volume, loop, lyrics), captcha à boutons, modèles de messages, outils propriétaire, utilitaires et commandes amusantes.
 
-Environ 100 commandes ont été ajoutées :
+Tous les panneaux et embeds utilisent un seul gris classique Discord (`#99AAB5`). La commande `+setup` est supprimée : `+checkup` vérifie la configuration sans créer de salon, et `+ticketpanel` publie le panneau de support.
+
+Les 222 dernières commandes ajoutées couvrent la modération, l’administration, la sécurité, l’automatisation, les tickets, les jeux et les outils :
+
+- **Modération** : `+note`, `+notes`, `+modstats`, `+casesearch`, `+baninfo`, `+timeoutlist`, `+tempbanlist`, `+canceltempban`, `+purgebots`, `+purgeembeds`, `+purgefiles`, `+purgecontains`, `+purgebefore`, `+purgeafter`, `+slowmodeall`, `+caseclose`, `+memberroles`, `+joinpos`, `+newmembers`, `+oldestmembers`, `+threadcreate`, `+threads`, `+threadlock`, `+threadrename`, `+voicemute`, `+vcinfo`, `+vcmoveall`, `+roleadd`, `+rolemove`.
+- **Administration** : `+roleduplicate`, `+servername`, `+serverbanner`, `+servericonreset`, `+verificationlevel`, `+explicitfilter`, `+locale`, `+inviteslist`, `+invitesdelete`, `+invitecreate`, `+channelnsfw`, `+channelrename`, `+channelperms`, `+categorycreate`, `+channelcreate`, `+channeldelete`, `+channelmove`, `+rolecreate`, `+roledelete`, `+roleposition`, `+roleorder`, `+emojidelete`, `+emojiinfo`, `+auditlog`, `+auditsearch`, `+botperms`, `+serverfeatures`.
+- **Sécurité** : `+minage`, `+antimention`, `+anticaps`, `+antiemoji`, `+antiphish`, `+antibot`, `+trustadd`, `+trustremove`, `+trustlist`, `+guardignore`, `+guardstatus`, `+guardreset`, `+captcharole`, `+captchachannel`, `+verify`, `+unverify`, `+report`, `+reportchannel`, `+securitywhitelist`.
+- **Automatisation** : `+joindm`, `+boostmsg`, `+reactadd`, `+reactremove`, `+reactlist`, `+reactclear`, `+customadd`, `+customedit`, `+customremove`, `+customlist`, `+customshow`, `+autopublish`, `+autothread`, `+botrole`, `+membercount`, `+birthdayset`, `+birthdayremove`, `+birthdaylist`, `+birthdaychannel`, `+birthdaytoggle`, `+sticky`.
+- **Tickets** : `+ticketlist`, `+ticketqueue`, `+ticketmine`, `+ticketunclaimed`, `+ticketinfo`, `+ticketnotes`, `+ticketeditnote`, `+ticketdelnote`, `+ticketclearnotes`, `+ticketunclaim`, `+ticketuser`, `+tickethistory`, `+ticketlast`, `+ticketsupport`, `+ticketping`, `+ticketsearch`.
+- **Jeux** : `+trivia`, `+riddle`, `+guessnumber`, `+guess`, `+randomword`, `+horoscope`, `+luck`, `+motivate`, `+paranoia`, `+emojify`, `+pirate`, `+shout`, `+smallcaps`, `+bubble`, `+fullwidth`, `+rot13`, `+caesar`, `+hexencode`, `+hexdecode`, `+urlencode`, `+urldecode`, `+bigtext`, `+slots`, `+blackjack`, `+card`, `+tarot`, `+conversation`, `+debate`, `+truthordare`, `+challenge`, `+iq`, `+asciiart`, `+dadjoke`, `+chucknorris`, `+advice`, `+yesno`, `+fox`, `+duck`, `+shibe`, `+panda`, `+affirmation`.
+- **Outils** : `+baseconvert`, `+rgb`, `+unit`, `+duree`, `+dateinfo`, `+countdown`, `+caseconvert`, `+slugify`, `+palindrome`, `+anagram`, `+passstrength`, `+lorem`, `+imc`, `+moyenne`, `+somme`, `+tri`, `+factorielle`, `+passphrase`, `+pseudo`, `+dns`, `+whois`, `+http`, `+urlinfo`, `+favicon`, `+forecast`, `+sun`, `+airquality`, `+crypto`, `+taux`, `+minecraft`, `+githubuser`, `+githubsearch`, `+npmsearch`, `+pypi`, `+unicode`, `+unmorse`, `+topmots`, `+cidr`, `+palette`, `+json`, `+regex`.
+
+Environ 100 commandes avaient déjà été ajoutées :
 
 - **Fun et texte** : `+coinflip`, `+roll`, `+pick`, `+rps`, `+rate`, `+ship`, `+joke`, `+fact`, `+citation`, `+truth`, `+dare`, `+wouldyourather`, `+compliment`, `+roast`, `+reverse`, `+mock`, `+binary`, `+morse`, `+base64`, `+zalgo`, `+owo`, `+leet`, `+vaporwave`, `+meme`, `+cat`, `+dog`, `+age`, `+zodiaque` et des actions comme `+pat`, `+slap`, `+bonk`, `+wave`.
 - **Outils** : `+calc`, `+password`, `+uuid`, `+hash`, `+temp`, `+percent`, `+prime`, `+roman`, `+fib`, `+qr`, `+shorturl`, `+github`, `+npm`, `+wikipedia`, `+meteo`, `+ipinfo`, `+isitup`, `+translate`, `+heure`, `+sondage`, `+urban`, `+quote`, `+youtube`, `+pins`, `+inrole`, `+staff`.
@@ -125,12 +137,14 @@ Gemini est appelé au format natif avec l’en-tête `x-goog-api-key` : les nouv
 
 Catégories :
 
-- **Modération** : sanctions, salons, avertissements, historique.
-- **Sécurité** : anti-raid, anti-spam, filtres, auto-modération.
-- **Tickets** : support, notes, réclamations, transcriptions, notes.
-- **Administration** : configuration, journaux, sauvegardes, embeds, giveaways.
-- **Automatisation** : bienvenue, départ, rôles automatiques, réponses, planning.
-- **Utilitaires** : aide, informations, avatar, serveur, fun, rôle-menu.
+- **Modération** : sanctions, salons, avertissements, historique, notes, cas, purge ciblée et vocal.
+- **Sécurité** : anti-raid, anti-spam, filtres, auto-modération, gardes avancées et signalements.
+- **Tickets** : support, file d’attente, notes internes, historique, transcriptions et priorités.
+- **Administration** : configuration, journaux, sauvegardes, salons, rôles, embeds et giveaways.
+- **Automatisation** : bienvenue, commandes personnalisées, réactions auto, sticky, fils auto, anniversaires et planning.
+- **Utilitaires** : aide, informations, avatar, serveur, jeux, conversions et outils réseau.
+
+Tous les panneaux utilisent le même gris classique Discord `#99AAB5`.
 
 ## <a id="terms"></a>💼 〢 Conditions
 

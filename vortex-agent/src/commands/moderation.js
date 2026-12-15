@@ -28,7 +28,7 @@ async function protectTarget(ctx, target, { allowSelf = false } = {}) {
   }
 
   if (target.member) {
-    const problem = hierarchyProblem(ctx.author, target.member, ctx.guild);
+    const problem = hierarchyProblem(ctx.member ?? ctx.author, target.member, ctx.guild);
     if (problem) {
       await ctx.fail('Hiérarchie insuffisante', problem);
       return false;

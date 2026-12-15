@@ -20,27 +20,27 @@ const { CATEGORIES } = require(path.join(botDir, 'src', 'core', 'constants'));
 // Accroche et icône de chaque module : même source que les libellés.
 const DETAILS = {
   moderation: {
-    blurb: 'Sanctions, historique paginé, verrous de salon et purge ciblée.',
+    blurb: 'Sanctions, historique paginé, notes, verrous de salon et purge ciblée.',
     icon: '<path d="M3 21h10"/><path d="M8.5 17.5L15 11"/><path d="M13 4.5l6.5 6.5"/><path d="M15.5 3l5.5 5.5-2.5 2.5L13 5.5z"/>',
   },
   security: {
-    blurb: 'Anti-raid, anti-spam, anti-invite, honeypot et contrôles vérifiables.',
+    blurb: 'Anti-raid, anti-spam, filtres, gardes avancées et contrôles vérifiables.',
     icon: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>',
   },
   tickets: {
-    blurb: 'Panneau, claim, transcription HTML et statistiques de support.',
+    blurb: 'File d’attente, notes internes, historique, transcription HTML et statistiques de support.',
     icon: '<path d="M4 9V7h16v2a3 3 0 000 6v2H4v-2a3 3 0 000-6z"/><path d="M12 7.5v1.5M12 11v2M12 15v1.5"/>',
   },
   administration: {
-    blurb: 'Setup guidé, configuration clé par clé, sauvegardes et giveaways.',
+    blurb: 'Configuration clé par clé, salons, rôles, sauvegardes et giveaways.',
     icon: '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/>',
   },
   automation: {
-    blurb: 'Bienvenue, rôles par boutons, réponses automatiques et planifications.',
+    blurb: 'Bienvenue, commandes personnalisées, réactions auto, sticky, fils auto et planifications.',
     icon: '<path d="M13 2L4 13h6l-1 9 9-11h-6z"/>',
   },
   utilities: {
-    blurb: "Aide filtrable, fiches détaillées et diagnostic de latence.",
+    blurb: 'Aide filtrable, fiches détaillées, jeux, conversions et outils réseau.',
     icon: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 113.5 2.3c-.7.4-1 .9-1 1.7"/><circle cx="12" cy="17" r="0.7" fill="currentColor" stroke="none"/>',
   },
 };

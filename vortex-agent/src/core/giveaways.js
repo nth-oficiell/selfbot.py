@@ -3,6 +3,7 @@
 const { ButtonStyle } = require('discord.js');
 const db = require('./database');
 const comp = require('./components');
+const { COLORS } = require('./constants');
 const { formatTimestamp } = require('./duration');
 const { pickWinners } = require('./helpers');
 
@@ -31,7 +32,7 @@ function buildPanel(giveaway, { disabled = false } = {}) {
       ),
     ],
     footer: `Concours ${giveaway.id} - organisé par ${giveaway.hostTag ?? 'un membre'}`,
-    color: 0xc084fc,
+    color: COLORS.base,
   });
 }
 
@@ -73,7 +74,7 @@ async function endGiveaway(client, guildId, giveawayId, { reroll = false } = {})
             ? `**Prix**\n${giveaway.prize}\n\n**Gagnant(s)**\n${winners.map((id) => `<@${id}>`).join(', ')}`
             : `**Prix**\n${giveaway.prize}\n\nAucun participant n’a été enregistré.`,
           footer: `Concours ${giveaway.id}`,
-          color: winners.length ? 0xa78bfa : 0x6d28d9,
+          color: COLORS.base,
         }),
       ),
     )

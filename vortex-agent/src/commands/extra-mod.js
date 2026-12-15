@@ -41,7 +41,7 @@ const extraMod = [
       const member = await fetchMember(ctx, target);
       if (!member) return ctx.fail('Membre introuvable', 'Mentionne un membre présent sur le serveur.');
 
-      const problem = hierarchyProblem(ctx.author, member, ctx.guild);
+      const problem = hierarchyProblem(ctx.member ?? ctx.author, member, ctx.guild);
       if (problem) return ctx.fail('Hiérarchie insuffisante', problem);
       if (botBelow(ctx, member)) return ctx.fail('Hiérarchie insuffisante', 'Mon rôle est trop bas pour sanctionner ce membre.');
 
@@ -94,7 +94,7 @@ const extraMod = [
         return ctx.fail('Durée invalide', 'La durée doit être comprise entre 1 minute et 30 jours.');
       }
 
-      const problem = hierarchyProblem(ctx.author, member, ctx.guild);
+      const problem = hierarchyProblem(ctx.member ?? ctx.author, member, ctx.guild);
       if (problem) return ctx.fail('Hiérarchie insuffisante', problem);
       if (botBelow(ctx, member)) return ctx.fail('Hiérarchie insuffisante', 'Mon rôle est trop bas pour bannir ce membre.');
 
@@ -186,7 +186,7 @@ const extraMod = [
       const member = await fetchMember(ctx, target);
       if (!member) return ctx.fail('Membre introuvable', 'Mentionne un membre valide.');
       if (member.id === ctx.guild.members.me?.id) return ctx.fail('Action refusée', 'Je ne peux pas changer mon propre pseudo.');
-      const problem = hierarchyProblem(ctx.author, member, ctx.guild);
+      const problem = hierarchyProblem(ctx.member ?? ctx.author, member, ctx.guild);
       if (problem) return ctx.fail('Hiérarchie insuffisante', problem);
       if (botBelow(ctx, member)) return ctx.fail('Hiérarchie insuffisante', 'Mon rôle est trop bas pour renommer ce membre.');
 
@@ -217,7 +217,7 @@ const extraMod = [
       const target = resolveTarget(ctx.message, ctx.args);
       const member = await fetchMember(ctx, target);
       if (!member) return ctx.fail('Membre introuvable', 'Mentionne un membre valide.');
-      const problem = hierarchyProblem(ctx.author, member, ctx.guild);
+      const problem = hierarchyProblem(ctx.member ?? ctx.author, member, ctx.guild);
       if (problem) return ctx.fail('Hiérarchie insuffisante', problem);
       if (botBelow(ctx, member)) return ctx.fail('Hiérarchie insuffisante', 'Mon rôle est trop bas pour renommer ce membre.');
 

@@ -5,6 +5,7 @@ const db = require('../core/database');
 const logs = require('../core/logs');
 const { COLORS } = require('../core/constants');
 const { cut } = require('../core/helpers');
+const extraAutomation = require('../core/extraAutomation');
 
 module.exports = {
   name: Events.GuildMemberUpdate ?? 'guildMemberUpdate',
@@ -12,6 +13,10 @@ module.exports = {
     if (!newMember?.guild || newMember.user?.bot) return;
 
     const config = db.getGuild(newMember.guild.id);
+
+    if (!oldMember.premiumSince && newMember.premiumSince) {
+      await extraAutomation.sendBoostMessage(newMember.guild, newMember, config).catch(() => false);
+    }
 
     if (oldMember.nickname !== newMember.nickname) {
       await logs

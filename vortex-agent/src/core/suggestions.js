@@ -2,6 +2,7 @@
 
 const { ButtonStyle } = require('discord.js');
 const comp = require('./components');
+const { COLORS } = require('./constants');
 const { formatTimestamp } = require('./duration');
 const { cut } = require('./helpers');
 
@@ -41,7 +42,7 @@ function buildPanel(suggestion) {
       ),
     ],
     footer: cut(`Auteur ${suggestion.authorTag}`, 120),
-    color: suggestion.status === 'accepted' ? 0xa78bfa : suggestion.status === 'denied' ? 0x6d28d9 : 0x8b5cf6,
+    color: COLORS.base,
   });
 }
 

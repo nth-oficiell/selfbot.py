@@ -41,9 +41,11 @@ function hierarchyProblem(author, target, guild) {
   if (isOwner(author)) return null;
   if (guild.ownerId === author.id) return null;
 
-  const authorTop = author.roles.highest.position;
-  const targetTop = target.roles.highest.position;
-  if (targetTop >= authorTop) return 'Ce membre possède un rôle égal ou supérieur au tien.';
+  // ctx.author est un User : on récupère le membre du serveur pour lire ses rôles.
+  const authorMember = author.roles ? author : guild.members.cache.get(author.id);
+  const authorTop = authorMember?.roles?.highest?.position ?? 0;
+  const targetTop = target.roles?.highest?.position ?? 0;
+  if (!authorMember || targetTop >= authorTop) return 'Ce membre possède un rôle égal ou supérieur au tien.';
   return null;
 }
 

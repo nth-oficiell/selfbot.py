@@ -73,7 +73,9 @@ function panel({
   divider = true,
   humor = true,
 } = {}) {
-  const container = new ContainerBuilder().setAccentColor(Number(color) || COLORS.base);
+  // Une seule couleur pour tous les panneaux : le gris classique Discord.
+  void color;
+  const container = new ContainerBuilder().setAccentColor(COLORS.base);
 
   // Le plus court possible : une phrase, puis les champs et les boutons.
   const text = body || title || subtitle || eyebrow;
@@ -144,11 +146,12 @@ function secure(title, body, fields, hint) {
   return panel({ body: joinLine(title, body), fields, color: COLORS.security, hint });
 }
 
-function payload(container, { ephemeral = false, mentions = { parse: [] } } = {}) {
+function payload(container, { ephemeral = false, mentions = { parse: [] }, files } = {}) {
   return {
     flags: ephemeral ? COMPONENTS_V2 | MessageFlags.Ephemeral : COMPONENTS_V2,
     components: [container],
     allowedMentions: mentions,
+    ...(Array.isArray(files) && files.length ? { files } : {}),
   };
 }
 

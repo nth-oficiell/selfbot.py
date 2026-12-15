@@ -28,7 +28,7 @@ async function handleTicket(interaction, action, extra) {
     }
 
     if (!config.tickets.categoryId) {
-      return interaction.reply(ephemeral(comp.fail('Configuration manquante', 'Lance `+setup` pour configurer les tickets.')));
+      return interaction.reply(ephemeral(comp.fail('Configuration manquante', 'Configure les tickets avec `+ticketpanel`.')));
     }
 
     try {
@@ -73,13 +73,13 @@ async function handleTicket(interaction, action, extra) {
         comp.button(`ticket:close-confirm:${interaction.channelId}`, 'Confirmer', 4),
         comp.button('ticket:close-cancel', 'Annuler', 2),
       )],
-      color: 0x6d28d9,
+      color: COLORS.base,
       footer: 'VORTEX AGENT - Ticket',
     })));
   }
 
   if (action === 'close-cancel') {
-    return interaction.update({ components: [comp.panel({ title: 'Fermeture annulée', body: 'Le ticket reste ouvert.', color: 0xa78bfa, footer: 'VORTEX AGENT - Ticket' })] });
+    return interaction.update({ components: [comp.panel({ title: 'Fermeture annulée', body: 'Le ticket reste ouvert.', color: COLORS.base, footer: 'VORTEX AGENT - Ticket' })] });
   }
 
   if (action === 'close-confirm') {
@@ -87,7 +87,7 @@ async function handleTicket(interaction, action, extra) {
       return interaction.reply(ephemeral(comp.fail('Salon invalide', 'Cette confirmation ne concerne pas ce salon.')));
     }
 
-    await interaction.update({ components: [comp.panel({ title: 'Fermeture en cours', body: 'Transcription puis suppression du salon.', color: 0x6d28d9, footer: 'VORTEX AGENT - Ticket' })] });
+    await interaction.update({ components: [comp.panel({ title: 'Fermeture en cours', body: 'Transcription puis suppression du salon.', color: COLORS.base, footer: 'VORTEX AGENT - Ticket' })] });
 
     const reason = `Fermeture par ${interaction.user.tag}`;
     await tickets.closeTicket({
@@ -118,7 +118,7 @@ async function handleTicket(interaction, action, extra) {
         body: `Conversation exportée.\nMessages : ${transcript.count}`,
         files: [comp.file(`attachment://${transcript.fileName}`)],
         footer: 'VORTEX AGENT - Transcriptions',
-        color: 0xa78bfa,
+        color: COLORS.base,
       })),
       files: [{ attachment: Buffer.from(transcript.html), name: transcript.fileName }],
     });
@@ -324,7 +324,7 @@ async function handleSuggestion(interaction, action, id) {
           { name: 'Votes', value: `Pour : ${suggestion.up.length} - Contre : ${suggestion.down.length}` },
         ],
         footer: 'VORTEX AGENT - Suggestions',
-        color: action === 'accept' ? 0xa78bfa : 0x6d28d9,
+        color: COLORS.base,
       }))).catch(() => null);
     }
 
