@@ -9,7 +9,7 @@ const comp = require('../core/components');
 const db = require('../core/database');
 const { COLORS } = require('../core/constants');
 const { isOwner } = require('../core/owners');
-const { cut, resolveTarget, stripId } = require('../core/helpers');
+const { cut, resolveTarget, stripId, splitText } = require('../core/helpers');
 const { buildTranscript } = require('../core/ai-context');
 
 const OSU_KEY_URL = 'https://osu.ppy.sh/home/account/edit#new-oauth-application';
@@ -291,6 +291,7 @@ function composeQuestion(prompt, question) {
 const AI_MEMORY_FILE = path.join(__dirname, '..', '..', 'data', 'ai-memory.json');
 const AI_MEMORY_MAX = 8;
 const AI_MEMORY_TTL = 6 * 60 * 60 * 1000;
+const AI_MEMORY_CHARS = 3000;
 let aiMemory = null;
 
 function loadMemoryFile() {
@@ -322,7 +323,7 @@ function memoryFor(userId) {
     .slice(-AI_MEMORY_MAX)
     .map((entry) => ({
       role: entry.role === 'assistant' ? 'assistant' : 'user',
-      content: String(entry.content ?? '').slice(0, 1500),
+      content: String(entry.content ?? '').slice(0, AI_MEMORY_CHARS),
     }));
 }
 
@@ -332,8 +333,8 @@ function rememberTurn(userId, question, answer) {
   const key = String(userId);
   const list = Array.isArray(memory[key]) ? memory[key] : [];
   const at = Date.now();
-  list.push({ role: 'user', content: String(question).slice(0, 1500), at });
-  list.push({ role: 'assistant', content: String(answer).slice(0, 1500), at });
+  list.push({ role: 'user', content: String(question).slice(0, AI_MEMORY_CHARS), at });
+  list.push({ role: 'assistant', content: String(answer).slice(0, AI_MEMORY_CHARS), at });
   memory[key] = list.slice(-AI_MEMORY_MAX);
   saveMemoryFile();
 }
@@ -355,7 +356,7 @@ function buildMessages(prompt, history, question) {
   return [
     { role: 'system', content: prompt },
     ...(history ?? []).map((entry) => ({ role: entry.role, content: entry.content })),
-    { role: 'user', content: String(question).slice(0, 2000) },
+    { role: 'user', content: String(question) },
   ];
 }
 
@@ -365,7 +366,7 @@ function buildContents(history, question) {
       role: entry.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: entry.content }],
     })),
-    { role: 'user', parts: [{ text: String(question).slice(0, 2000) }] },
+    { role: 'user', parts: [{ text: String(question) }] },
   ];
 }
 
@@ -457,14 +458,103 @@ function pause(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Un 400 peut venir du modèle ou d'un paramètre : on réessaie sans limite de
-// tokens, puis avec les modèles de repli. Une limite de débit annonce un délai :
-// on l'attend une fois au lieu d'abandonner.
-async function askProvider(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = []) {
+function contentText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => (typeof part === 'string' ? part : part?.text ?? '')).join('');
+  }
+  return '';
+}
+
+function openAIText(body) {
+  const choice = body?.choices?.[0];
+  return contentText(choice?.delta?.content ?? choice?.message?.content ?? choice?.text);
+}
+
+function geminiText(body) {
+  return (body?.candidates?.[0]?.content?.parts ?? []).map((part) => part?.text ?? '').join('');
+}
+
+// Lit une réponse en flux SSE (OpenAI et Gemini) et transmet le texte déjà
+// écrit au fur et à mesure. Le texte final reste le même qu'en réponse normale.
+async function readEventStream(response, extract, onText) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let answer = '';
+  let finished = false;
+
+  const handleLine = (rawLine) => {
+    const line = rawLine.trim();
+    if (!line || !line.startsWith('data:')) return;
+    const data = line.slice(5).trim();
+    if (!data) return;
+    if (data === '[DONE]') {
+      finished = true;
+      return;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (parsed?.error) {
+      const message =
+        typeof parsed.error === 'string'
+          ? parsed.error
+          : parsed.error.message ?? JSON.stringify(parsed.error);
+      const error = new Error(message);
+      error.stream = true;
+      error.status = Number(parsed.error.code ?? parsed.error.status ?? 0) || 'erreur';
+      throw error;
+    }
+    const piece = extract(parsed);
+    if (piece) {
+      answer += piece;
+      onText?.(answer);
+    }
+  };
+
+  while (!finished) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let index;
+    while (!finished && (index = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, index);
+      buffer = buffer.slice(index + 1);
+      handleLine(line);
+    }
+  }
+  if (!finished && buffer.trim()) handleLine(buffer);
+  return answer;
+}
+
+// Un fournisseur peut ignorer « stream » et renvoyer un JSON normal : on
+// accepte les deux formats.
+async function readProviderAnswer(response, streaming, extract, onText) {
+  const type = String(response.headers?.get?.('content-type') ?? '');
+  if (streaming && typeof response.body?.getReader === 'function' && (type.includes('text/event-stream') || !type)) {
+    return readEventStream(response, extract, onText);
+  }
+  const body = await response.json();
+  const answer = extract(body);
+  if (answer) onText?.(answer);
+  return answer;
+}
+
+// Un 400 peut venir du modèle ou d'un paramètre : on réessaie sans
+// température, puis avec les modèles de repli. Une limite de débit annonce un
+// délai : on l'attend une fois au lieu d'abandonner. Aucune limite de tokens
+// n'est envoyée : le modèle écrit la réponse complète. Avec onText, la réponse
+// arrive en flux et le texte déjà écrit est transmis au fur et à mesure.
+async function askProvider(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = [], onText = null) {
   // Fournisseur déjà gagnant : on réutilise son modèle sans relire la liste.
   const known = AI_LAST_OK?.label === provider.label ? AI_LAST_OK.model : null;
   const discovered = known ?? (await providerModel(provider, key));
   const url = chatUrl(provider);
+  let canStream = typeof onText === 'function';
   let last = { status: 'réseau' };
 
   for (const model of providerModels(provider, discovered)) {
@@ -481,18 +571,18 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
           // consigne dans le message de l'utilisateur.
           payload.messages[payload.messages.length - 1] = {
             role: 'user',
-            content: composeQuestion(prompt, question.slice(0, 2000)),
+            content: composeQuestion(prompt, question),
           };
         }
-        if (!minimal) {
-          payload[provider.tokenParam || 'max_tokens'] = 400;
-          payload.temperature = 0.8;
-        }
+        // Pas de max_tokens : pas de limite de tokens sur la réponse.
+        if (!minimal) payload.temperature = 0.8;
+        if (canStream) payload.stream = true;
 
         try {
+          if (canStream) onText('');
           const response = await fetch(url, {
             method: 'POST',
-            signal: timeout(12000),
+            signal: timeout(Math.max(1000, Math.min(60000, deadline - Date.now()))),
             headers: provider.keyless
               ? { 'Content-Type': 'application/json' }
               : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -500,8 +590,9 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
           });
 
           if (response.ok) {
-            const body = await response.json();
-            const answer = body?.choices?.[0]?.message?.content;
+            const answer = String(
+              (await readProviderAnswer(response, canStream, openAIText, onText)) ?? '',
+            ).trim();
             if (answer) {
               AI_LAST_OK = { label: provider.label, model };
               return { answer, provider: provider.label, model };
@@ -515,6 +606,13 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
 
           if (status === 401 || status === 403) return last;
 
+          // Certains fournisseurs refusent « stream » : on réessaie la même
+          // demande sans flux avant de passer au modèle suivant.
+          if (canStream && (status === 400 || status === 404 || status === 415 || status === 422)) {
+            canStream = false;
+            continue;
+          }
+
           const wait = Number((last.detail.match(/retry after (\d+)s/i) ?? [])[1]);
           const limited = status === 402 || status === 429;
           if (limited && wait && wait <= 12 && attempt === 0 && Date.now() + wait * 1000 < deadline) {
@@ -524,6 +622,9 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
           if (limited) return last;
           break;
         } catch (error) {
+          if (error?.stream) {
+            return { status: error.status ?? 'erreur', detail: shortError(error.message) };
+          }
           return { status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' };
         }
       }
@@ -570,9 +671,10 @@ async function geminiModel(key) {
 
 // Appel Gemini au format natif. Les clés « AQ. » de Google refusent
 // « Authorization: Bearer » : seul l'en-tête x-goog-api-key est accepté.
-async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = []) {
+async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = [], onText = null) {
   const discovered = AI_LAST_OK?.label === 'Gemini' ? AI_LAST_OK.model : await geminiModel(key);
   const models = [discovered, provider.model, ...(provider.fallbacks ?? []), AI_MODEL_CACHE.get('Gemini')].filter(Boolean);
+  const streaming = typeof onText === 'function';
   let last = { status: 'réseau' };
 
   for (const model of [...new Set(models)].slice(0, 5)) {
@@ -583,25 +685,26 @@ async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_
         systemInstruction: { parts: [{ text: prompt }] },
         contents: buildContents(history, question),
       };
-      if (!minimal) payload.generationConfig = { maxOutputTokens: 400, temperature: 0.9 };
+      // Pas de maxOutputTokens : aucune limite de tokens sur la réponse.
+      if (!minimal) payload.generationConfig = { temperature: 0.9 };
 
+      const method = streaming ? 'streamGenerateContent?alt=sse' : 'generateContent';
       try {
+        if (streaming) onText('');
         const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${method}`,
           {
             method: 'POST',
-            signal: timeout(12000),
+            signal: timeout(Math.max(1000, Math.min(60000, deadline - Date.now()))),
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             body: JSON.stringify(payload),
           },
         );
 
         if (response.ok) {
-          const body = await response.json();
-          const answer = (body?.candidates?.[0]?.content?.parts ?? [])
-            .map((part) => part?.text ?? '')
-            .join('')
-            .trim();
+          const answer = String(
+            (await readProviderAnswer(response, streaming, geminiText, onText)) ?? '',
+          ).trim();
           if (answer) {
             AI_LAST_OK = { label: 'Gemini', model };
             return { answer, provider: 'Gemini', model };
@@ -620,6 +723,9 @@ async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_
         if (status === 404) AI_MODEL_CACHE.delete('Gemini');
         if (status === 401 || status === 403 || status === 429) return last;
       } catch (error) {
+        if (error?.stream) {
+          return { status: error.status ?? 'erreur', detail: shortError(error.message) };
+        }
         return { status: error?.name === 'TimeoutError' ? 'lent' : 'réseau' };
       }
     }
@@ -635,7 +741,7 @@ function remember(cacheKey, result) {
   }
 }
 
-async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, rememberAs = question) {
+async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, rememberAs = question, options = {}) {
   // La mémoire fait partie de la réponse : le cache est propre à chaque membre
   // et à chaque serveur Discord.
   const cacheKey = `${scope ?? 'anon'}:${question.trim().toLowerCase()}`;
@@ -647,7 +753,22 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, remembe
   const errors = [];
   const tried = new Set();
   const history = memoryFor(scope);
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + (Number(options.timeoutMs) || 90000);
+  const onText = typeof options.onText === 'function' ? options.onText : null;
+
+  // Le résumé automatique du serveur donne à LIA la mémoire longue.
+  let fullPrompt = prompt;
+  const guildId = String(scope ?? '').split(':')[0];
+  if (/^\d{15,25}$/.test(guildId)) {
+    try {
+      const summary = require('../core/ai-autonome').summaryFor(guildId);
+      if (summary) {
+        fullPrompt = `${prompt}\n\nMémoire du serveur (analyse automatique toutes les 10 minutes) :\n${summary}`;
+      }
+    } catch {
+      // Résumé indisponible : on répond sans.
+    }
+  }
 
   // Gemini d'abord, puis le dernier fournisseur qui a répondu, puis les
   // fournisseurs avec clé, et le service gratuit sans clé en dernier.
@@ -658,7 +779,7 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, remembe
     if (!providerDefaultModel(provider) || !providerUrl(provider)) continue;
     if ((AI_COOLDOWN.get(provider.label) ?? 0) > Date.now()) continue;
     if (provider.keyless) {
-      const result = await askProvider(provider, '', question, deadline, prompt, history);
+      const result = await askProvider(provider, '', question, deadline, fullPrompt, history, onText);
       if (result.answer) {
         remember(cacheKey, result);
         if (rememberAs) rememberTurn(scope, rememberAs, result.answer);
@@ -682,8 +803,9 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, remembe
         key,
         question,
         deadline,
-        prompt,
+        fullPrompt,
         history,
+        onText,
       );
       if (result.answer) {
         remember(cacheKey, result);
@@ -784,6 +906,114 @@ function ownerOnly(ctx) {
   if (isOwner(ctx.member)) return false;
   ctx.fail('Réservé au propriétaire', 'Seul le propriétaire du bot peut utiliser cette commande.');
   return true;
+}
+
+function wordCount(text) {
+  const words = String(text ?? '').trim().match(/\S+/g);
+  return words ? words.length : 0;
+}
+
+async function replyLong(ctx, text) {
+  const chunks = splitText(text, 1900);
+  if (!chunks.length) return null;
+  let first;
+  try {
+    first = await ctx.message.reply({
+      content: chunks[0],
+      allowedMentions: { parse: [], repliedUser: false },
+    });
+  } catch {
+    first = await ctx.channel?.send?.({ content: chunks[0], allowedMentions: { parse: [] } }).catch(() => null);
+  }
+  for (const chunk of chunks.slice(1)) {
+    await ctx.channel?.send?.({ content: chunk, allowedMentions: { parse: [] } }).catch(() => null);
+  }
+  return first;
+}
+
+// « +ai <question> » : un message s'affiche tout de suite, puis il est actualisé
+// toutes les 0,5 s avec le nombre de mots déjà écrits pendant que LIA répond.
+async function answerWithProgress(ctx, question, prompt, scope) {
+  const placeholder = '💭 **LIA commence à répondre… 0 mot écrit**';
+  let progress = null;
+  try {
+    progress = await ctx.message.reply({
+      content: placeholder,
+      allowedMentions: { parse: [], repliedUser: false },
+    });
+  } catch {
+    progress = null;
+  }
+
+  let partial = '';
+  let shownWords = 0;
+  let shownLength = 0;
+  let drawing = false;
+  let closed = false;
+
+  const draw = async () => {
+    if (!progress || closed || drawing) return;
+    const text = partial;
+    const words = wordCount(text);
+    if (words === shownWords && text.length === shownLength) return;
+    shownWords = words;
+    shownLength = text.length;
+    drawing = true;
+    try {
+      let content = placeholder;
+      if (text.trim()) {
+        const head = `✍️ **LIA écrit… ${words} mot${words > 1 ? 's' : ''}**\n\n`;
+        const room = Math.max(100, 1900 - head.length);
+        const visible = text.length > room ? `…${text.slice(-(room - 1))}` : text;
+        content = `${head}${visible}`;
+      }
+      await progress.edit({ content, allowedMentions: { parse: [] } }).catch(() => null);
+    } finally {
+      drawing = false;
+    }
+  };
+
+  const timer = setInterval(() => {
+    draw().catch(() => null);
+  }, 500);
+
+  let result;
+  let thrown = null;
+  try {
+    result = await askAI(question, prompt || AI_DEFAULT_PROMPT, scope, question, {
+      onText: (text) => {
+        partial = String(text ?? '');
+      },
+    });
+  } catch (error) {
+    thrown = error;
+  } finally {
+    clearInterval(timer);
+    closed = true;
+    while (drawing) await pause(25);
+  }
+
+  if (thrown) {
+    if (progress) await progress.delete().catch(() => null);
+    throw thrown;
+  }
+
+  const { answer, errors = [] } = result ?? {};
+  if (answer) {
+    const chunks = splitText(answer, 1900);
+    if (progress) {
+      await progress.edit({ content: chunks[0], allowedMentions: { parse: [] } }).catch(() => null);
+      for (const chunk of chunks.slice(1)) {
+        await ctx.channel?.send?.({ content: chunk, allowedMentions: { parse: [] } }).catch(() => null);
+      }
+    } else {
+      await replyLong(ctx, answer);
+    }
+    return { answer };
+  }
+
+  if (progress) await progress.delete().catch(() => null);
+  return { errors };
 }
 
 module.exports = [
@@ -911,7 +1141,7 @@ module.exports = [
       }
 
       // « +ai analyse » : LIA lit les derniers messages du salon et les résume.
-      const analyse = question.match(/^analyse(?:\s+(\d{1,2}))?$/i);
+      const analyse = question.match(/^analyse(?:\s+(\d{1,3}))?$/i);
       if (analyse) {
         const cooldownKey = `${ctx.channel.id}:${ctx.author?.id ?? 'anon'}`;
         if (Date.now() - (AI_ANALYSE_COOLDOWN.get(cooldownKey) ?? 0) < AI_ANALYSE_COOLDOWN_MS) {
@@ -920,10 +1150,15 @@ module.exports = [
         AI_ANALYSE_COOLDOWN.set(cooldownKey, Date.now());
         if (AI_ANALYSE_COOLDOWN.size > 500) AI_ANALYSE_COOLDOWN.clear();
 
-        const count = Math.min(Math.max(Number(analyse[1]) || 30, 10), 50);
+        const count = Math.min(Math.max(Number(analyse[1]) || 50, 10), 100);
         const recent = await ctx.channel.messages.fetch({ limit: count }).catch(() => null);
         const transcript = recent
-          ? buildTranscript(recent, { prefix: ctx.cfg?.prefix || '+', limit: 40, maxLength: 2400 })
+          ? buildTranscript(recent, {
+              prefix: ctx.cfg?.prefix || '+',
+              limit: 100,
+              maxLength: 12000,
+              maxLine: 400,
+            })
           : '';
         if (!transcript) return ctx.fail('Rien à analyser', 'Ce salon n’a pas assez de messages récents.');
 
@@ -938,10 +1173,7 @@ module.exports = [
           null,
         );
         if (answer) {
-          return ctx.message.reply({
-            content: cut(answer, 1900),
-            allowedMentions: { parse: [], repliedUser: false },
-          });
+          return replyLong(ctx, answer);
         }
         const first = errors[0];
         return ctx.fail(
@@ -1072,14 +1304,13 @@ module.exports = [
       }
 
       const custom = String(db.getSettings().aiPrompt ?? '').trim();
-      const { answer, errors = [] } = await askAI(question, custom || AI_DEFAULT_PROMPT, scope);
-      if (answer) {
-        // Réponse en texte simple, sans embed.
-        return ctx.message.reply({
-          content: cut(answer, 1900),
-          allowedMentions: { parse: [], repliedUser: false },
-        });
-      }
+      const { answer, errors = [] } = await answerWithProgress(
+        ctx,
+        question,
+        custom || AI_DEFAULT_PROMPT,
+        scope,
+      );
+      if (answer) return;
 
       const detail = errors
         .map((entry) =>

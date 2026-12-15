@@ -82,6 +82,9 @@ module.exports = {
 
     timers.start(client);
 
+    // Analyse automatique des messages de tous les serveurs toutes les 10 minutes.
+    require('../core/ai-autonome').start(client);
+
     // Relance les rappels enregistrés après un redémarrage.
     require('../commands/reminder').resume(client);
   },

@@ -51,6 +51,27 @@ function cut(value, max = 100) {
   return text.length > max ? `${text.slice(0, Math.max(0, max - 3))}...` : text;
 }
 
+// Découpe un texte long en morceaux de 1900 caractères pour Discord.
+function splitText(value, max = 1900) {
+  const text = String(value ?? '');
+  if (!text) return [];
+  const limit = Math.max(100, Number(max) || 1900);
+  if (text.length <= limit) return [text];
+
+  const chunks = [];
+  let rest = text;
+  while (rest.length > limit) {
+    let at = rest.lastIndexOf('\n', limit);
+    if (at < limit * 0.6) at = rest.lastIndexOf(' ', limit);
+    if (at < limit * 0.6) at = limit;
+    const piece = rest.slice(0, at).trimEnd();
+    if (piece) chunks.push(piece);
+    rest = rest.slice(at).replace(/^\s+/, '');
+  }
+  if (rest.trim()) chunks.push(rest.trimEnd());
+  return chunks;
+}
+
 // Garde les retours à la ligne et les espaces internes, nettoie seulement les bords.
 function cleanText(value) {
   return String(value ?? '')
@@ -130,6 +151,7 @@ module.exports = {
   resolveRole,
   resolveChannel,
   cut,
+  splitText,
   cleanText,
   truncateText,
   escapeHtml,

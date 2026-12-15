@@ -49,9 +49,13 @@ Raccourcis : `+h` pour `+help`, `+p` pour `+ping`, `+b` pour `+ban`, `+k` pour `
 
 `+chatgpt` (ou `+ai`, `+lia`, `+ia`) est **LIA**, l’IA du bot. Elle garde les 8 derniers messages de chaque membre pendant 6 heures : une question de suivi marche donc. `+ai oublie` efface la mémoire du membre.
 
-Quand on mentionne le bot (`@VORTEX`) ou qu’on répond à un de ses messages, LIA lit les 15 derniers messages du salon et répond en texte simple, avec le contexte. Elle ne répond qu’une fois toutes les 6 secondes par membre, et un appel toutes les 4 secondes par salon. La consigne de `+ai prompt` s’applique aussi aux mentions.
+Quand on mentionne le bot (`@VORTEX`) ou qu’on répond à un de ses messages, LIA lit les 40 derniers messages du salon et répond en texte simple, avec le contexte. Elle ne répond qu’une fois toutes les 6 secondes par membre, et un appel toutes les 4 secondes par salon. La consigne de `+ai prompt` s’applique aussi aux mentions.
 
-`+ai analyse` (ou `+ai analyse 50`) résume les derniers messages du salon : sujets, ambiance, tensions, décisions. Une analyse toutes les 10 secondes par membre.
+Toutes les 10 minutes, LIA lit toute seule les nouveaux messages de **tous les serveurs** (salons où le bot peut voir l’historique) et met à jour un résumé par serveur dans `data/ai-serveurs.json`. Ce résumé lui sert de mémoire longue pour les mentions et `+ai`. Au premier passage, elle regarde les 10 dernières minutes ; ensuite, seuls les nouveaux messages sont lus.
+
+Quand on écrit `+ai <question>`, le bot poste tout de suite un message « LIA commence à répondre… », puis LIA écrit en flux : le message s’actualise toutes les 0,5 seconde avec le texte déjà écrit et le nombre de mots. La réponse finale remplace ce message (plusieurs messages si elle dépasse 2 000 caractères).
+
+`+ai analyse` (ou `+ai analyse 100`) résume les derniers messages du salon (jusqu’à 100) : sujets, ambiance, tensions, décisions. Une analyse toutes les 10 secondes par membre.
 
 `+ai ping` affiche l’état des réponses aux mentions sur le serveur. `+ai ping off` les coupe et `+ai ping on` les remet (propriétaire seulement).
 
@@ -76,15 +80,15 @@ Le nom du secret importe peu : le bot lit la clé, puis l’essaie sur chaque se
 
 Le prompt système demande une réponse en français, juste et courte (1 à 3 phrases), et indique que le créateur du bot est **nth**. LIA donne d’abord la bonne réponse, puis une pique. Le ton est volontairement grande gueule : elle a le droit d’insulter, de clasher et d’être sadique, sans haine raciale ou religieuse, sans homophobie et sans menace réelle.
 
-La réponse part en **texte simple**, sans embed. Les erreurs gardent leur panneau.
+La réponse part en **texte simple**, sans embed, sans limite de tokens : elle n’est pas coupée à 400 tokens ni à 1 900 caractères, et part en plusieurs messages si besoin. Les erreurs gardent leur panneau.
 
 `+ai test` (propriétaire) essaie chaque serveur et affiche son état : ✅ avec le temps et le modèle, ou ❌ avec le code et le message.
 
-Vitesse : Gemini passe en premier, le dernier serveur qui a répondu repasse avant les autres, son modèle est gardé en mémoire et un serveur qui refuse la clé est ignoré 3 minutes. Le bot abandonne après 25 secondes au total et répond en texte simple, sans embed.
+Vitesse : Gemini passe en premier, le dernier serveur qui a répondu repasse avant les autres, son modèle est gardé en mémoire et un serveur qui refuse la clé est ignoré 3 minutes. Le bot abandonne après 90 secondes au total et répond en texte simple, sans embed.
 
 `+ai prompt` affiche la consigne envoyée au modèle. `+ai prompt <texte>` la remplace et `+ai prompt reset` remet celle d’origine (propriétaire seulement). Une même question reposée dans les 10 minutes par le même membre reçoit la réponse du cache, sans nouvel appel.
 
-Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle ne casse rien. Après une erreur `400`, le bot réessaie sans limite de tokens, puis avec un autre modèle. Une clé est nettoyée avant usage : guillemets, `Bearer`, nom de variable et espaces en trop sont retirés.
+Le modèle est lu dans la liste du fournisseur, donc un nouveau nom de modèle ne casse rien. La limite de tokens n’est plus envoyée : le modèle écrit la réponse complète. Après une erreur `400`, le bot réessaie sans température, puis avec un autre modèle. Une clé est nettoyée avant usage : guillemets, `Bearer`, nom de variable et espaces en trop sont retirés.
 
 `+restart confirmer` (propriétaire) coupe le bot et le relance sur place en une dizaine de secondes : le processus sort avec le code 75, et le workflow GitHub le relance dans la même tâche.
 

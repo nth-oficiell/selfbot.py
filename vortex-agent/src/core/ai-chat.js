@@ -4,7 +4,7 @@
 // salon et répond en texte simple, avec la mémoire de la conversation.
 const db = require('./database');
 const { PREFIX } = require('./constants');
-const { cut } = require('./helpers');
+const { cut, splitText } = require('./helpers');
 const { buildTranscript } = require('./ai-context');
 const { askAI, AI_DEFAULT_PROMPT } = require('../commands/snoway-web');
 
@@ -54,9 +54,15 @@ async function answerMention(client, message, config) {
       await message.channel.sendTyping().catch(() => null);
     }
 
-    const recent = await message.channel.messages.fetch({ limit: 15 }).catch(() => null);
+    const recent = await message.channel.messages.fetch({ limit: 50 }).catch(() => null);
     const transcript = recent
-      ? buildTranscript(recent, { prefix: config?.prefix || PREFIX, ignoreId: message.id })
+      ? buildTranscript(recent, {
+          prefix: config?.prefix || PREFIX,
+          ignoreId: message.id,
+          limit: 40,
+          maxLength: 8000,
+          maxLine: 400,
+        })
       : '';
     const asked = stripMention(client, message.content) || 'Présente-toi en une phrase.';
     const author = message.member?.displayName ?? message.author?.username ?? 'ce membre';
@@ -78,10 +84,14 @@ async function answerMention(client, message, config) {
     );
 
     if (answer) {
+      const chunks = splitText(answer, 1900);
       await message.reply({
-        content: cut(answer, 1900),
+        content: chunks[0],
         allowedMentions: { parse: [], repliedUser: false },
       });
+      for (const chunk of chunks.slice(1)) {
+        await message.channel.send({ content: chunk, allowedMentions: { parse: [] } }).catch(() => null);
+      }
     } else {
       const first = errors[0];
       const reason = first ? `${first.provider} ${first.status}` : 'aucune réponse';
