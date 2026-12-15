@@ -56,6 +56,21 @@ function summaryFor(guildId) {
   return entry && typeof entry.summary === 'string' ? entry.summary.trim() : '';
 }
 
+// Résumé d'un serveur avec sa date et le nombre de salons suivis.
+function infoFor(guildId) {
+  if (!guildId) return null;
+  const entry = loadAutoState()[String(guildId)];
+  if (!entry || typeof entry !== 'object') return null;
+  const summary = typeof entry.summary === 'string' ? entry.summary.trim() : '';
+  if (!summary) return null;
+  const channels = entry.channels && typeof entry.channels === 'object' ? Object.keys(entry.channels).length : 0;
+  return {
+    summary,
+    updatedAt: Number(entry.updatedAt) || 0,
+    channels,
+  };
+}
+
 function readableChannels(guild) {
   const me = guild?.members?.me ?? null;
   return [...(guild?.channels?.cache?.values?.() ?? [])].filter((channel) => {
@@ -234,6 +249,7 @@ module.exports = {
   run,
   analyseGuild,
   summaryFor,
+  infoFor,
   AI_AUTO_INTERVAL,
   AI_AUTO_PROMPT,
 };

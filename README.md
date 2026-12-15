@@ -57,6 +57,8 @@ Quand on écrit `+ai <question>`, le bot poste tout de suite un message « LIA c
 
 `+ai analyse` (ou `+ai analyse 100`) résume les derniers messages du salon (jusqu’à 100) : sujets, ambiance, tensions, décisions. Une analyse toutes les 10 secondes par membre.
 
+`+ai serveur` affiche le résumé automatique que LIA garde de ce serveur, avec la date de la dernière analyse et le nombre de salons suivis.
+
 `+ai ping` affiche l’état des réponses aux mentions sur le serveur. `+ai ping off` les coupe et `+ai ping on` les remet (propriétaire seulement).
 
 LIA essaie les serveurs dans cet ordre : **Gemini** (le plus intelligent, essayé en premier), Groq, Cerebras, Mistral, OpenRouter, Together, DeepInfra, HuggingFace, Nvidia, SambaNova, Grok, serveur maison, Baseten, puis **Pollinations** (gratuit, sans clé, plus lent et moins fiable). Une seule clé valide suffit.

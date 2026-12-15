@@ -1125,7 +1125,7 @@ module.exports = [
     name: 'chatgpt',
     category: 'utilities',
     description: 'Poser une question à l’IA',
-    usage: '+chatgpt <question> | +chatgpt analyse | +chatgpt ping on/off | +chatgpt prompt <texte> | +chatgpt oublie',
+    usage: '+chatgpt <question> | +chatgpt analyse | +chatgpt serveur | +chatgpt ping on/off | +chatgpt prompt <texte> | +chatgpt oublie',
     async execute(ctx) {
       const question = ctx.args.join(' ').trim();
       if (!question) return ctx.fail('Question manquante', 'Exemple : `+chatgpt explique les intents Discord`.');
@@ -1138,6 +1138,39 @@ module.exports = [
         clearMemory(scope);
         clearUserCache(scope);
         return ctx.ok('Mémoire effacée', 'LIA a oublié tes messages. La conversation repart de zéro.');
+      }
+
+      // « +ai serveur » : montre le résumé automatique que LIA garde de ce serveur.
+      if (/^serveur$/i.test(question)) {
+        if (!ctx.guild?.id) {
+          return ctx.fail('Serveur uniquement', 'Cette commande marche dans un serveur, pas en message privé.');
+        }
+        let entry = null;
+        try {
+          entry = require('../core/ai-autonome').infoFor(ctx.guild.id);
+        } catch {
+          entry = null;
+        }
+        if (!entry?.summary) {
+          return ctx.info(
+            'Résumé du serveur',
+            'LIA n’a pas encore de résumé automatique pour ce serveur. Elle analyse les nouveaux messages toutes les 10 minutes. Réessaie après le prochain passage.',
+            [],
+            'Premier passage : environ 20 secondes après le démarrage du bot.',
+          );
+        }
+        return ctx.info(
+          'Résumé automatique',
+          cut(entry.summary, 3500),
+          [
+            {
+              name: 'Dernière analyse',
+              value: entry.updatedAt ? `<t:${Math.floor(entry.updatedAt / 1000)}:R>` : 'inconnue',
+            },
+            { name: 'Salons suivis', value: String(entry.channels) },
+          ],
+          'Mémoire de LIA sur ce serveur · mise à jour toutes les 10 minutes',
+        );
       }
 
       // « +ai analyse » : LIA lit les derniers messages du salon et les résume.
