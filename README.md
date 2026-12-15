@@ -65,7 +65,7 @@ Quand on mentionne le bot (`@VORTEX`) ou qu’on répond à un de ses messages, 
 
 Toutes les 10 minutes, LIA lit toute seule les nouveaux messages de **tous les serveurs** (salons où le bot peut voir l’historique) et met à jour un résumé par serveur dans `data/ai-serveurs.json`. Ce résumé lui sert de mémoire longue pour les mentions et `+ai`. Au premier passage, elle regarde les 10 dernières minutes ; ensuite, seuls les nouveaux messages sont lus.
 
-Quand on écrit `+ai <question>`, le bot poste tout de suite un message « LIA commence à répondre… », puis LIA écrit en flux : le message s’actualise toutes les 0,5 seconde avec le texte déjà écrit et le nombre de mots. La réponse finale remplace ce message (plusieurs messages si elle dépasse 2 000 caractères).
+Quand on écrit `+ai <question>`, le bot poste tout de suite un message « LIA commence à répondre… ». LIA lance les fournisseurs disponibles en parallèle : Gemini part en premier ; s’il ne répond pas en 1,2 seconde, les autres prennent le relais, et le premier qui répond gagne. Une question simple répond en général en 1 à 3 secondes, avec un plafond de 12 secondes. Le message s’actualise pendant que le premier fournisseur écrit ; la réponse finale remplace ce message (plusieurs messages si elle dépasse 2 000 caractères).
 
 `+ai analyse` (ou `+ai analyse 100`) résume les derniers messages du salon (jusqu’à 100) : sujets, ambiance, tensions, décisions. Une analyse toutes les 10 secondes par membre.
 
@@ -73,9 +73,9 @@ Quand on écrit `+ai <question>`, le bot poste tout de suite un message « LIA c
 
 `+ai ping` affiche l’état des réponses aux mentions sur le serveur. `+ai ping off` les coupe et `+ai ping on` les remet (propriétaire seulement).
 
-LIA essaie les serveurs dans cet ordre : **Gemini** (le plus intelligent, essayé en premier), Groq, Cerebras, Mistral, OpenRouter, Together, DeepInfra, HuggingFace, Nvidia, SambaNova, Grok, serveur maison, Baseten, puis les services gratuits sans clé **Free.ai**, **Kilo** et **Pollinations**. Une seule clé valide suffit.
+LIA lance les serveurs par vagues : **Gemini** (le plus intelligent) part seul en premier, puis Groq, Cerebras, Mistral, OpenRouter, Together, DeepInfra, HuggingFace, Nvidia, SambaNova, Grok, serveur maison, Baseten, et enfin les services gratuits sans clé **Free.ai**, **Kilo** et **Pollinations**. Le premier qui répond gagne ; les autres sont abandonnés. Une seule clé valide suffit.
 
-Si la clé Gemini atteint son quota (erreur `429`), LIA essaie les autres modèles Gemini (chacun a son propre quota gratuit), met Gemini de côté 5 minutes puis passe aux services gratuits : `+ai` répond quand même. L’analyse automatique toutes les 10 minutes utilise d’abord les services gratuits pour garder le quota Gemini pour les questions des membres. En cas d’échec total, le panneau affiche les dernières erreurs de chaque serveur.
+Si la clé Gemini atteint son quota (erreur `429`), LIA essaie rapidement les autres modèles Gemini (chacun a son propre quota gratuit), met Gemini de côté 5 minutes, et les autres fournisseurs déjà lancés prennent le relais : `+ai` répond quand même. L’analyse automatique toutes les 10 minutes utilise d’abord les services gratuits pour garder le quota Gemini pour les questions des membres. En cas d’échec total, le panneau affiche les dernières erreurs de chaque serveur.
 
 | Secret (exemple) | Serveur |
 | --- | --- |

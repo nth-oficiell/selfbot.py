@@ -408,6 +408,15 @@ const AI_KEYLESS_COOLDOWN_MS = 60 * 1000;
 const AI_ANALYSE_COOLDOWN = new Map();
 const AI_ANALYSE_COOLDOWN_MS = 10 * 1000;
 
+// Réponse rapide : les fournisseurs disponibles sont lancés par vagues et le
+// premier qui répond gagne. Une question simple ne doit jamais attendre 90 s.
+const AI_FAST_TIMEOUT_MS = 12000;
+const AI_FAST_REQUEST_MS = 8000;
+// Gemini part seul. S'il ne répond pas en 1,2 s, une vague de 3 fournisseurs
+// démarre sans attendre ; les vagues suivantes prennent le relais si besoin.
+const AI_FAST_WAVE_MS = 1200;
+const AI_FAST_WAVE_SIZE = 3;
+
 function chooseModel(provider, ids) {
   const usable = ids.filter(
     (id) => typeof id === 'string' && !/embed|whisper|tts|guard|moderation|rerank|dall|image|audio|transcri/i.test(id),
@@ -573,15 +582,16 @@ async function readProviderAnswer(response, streaming, extract, onText) {
 // délai : on l'attend une fois au lieu d'abandonner. Aucune limite de tokens
 // n'est envoyée : le modèle écrit la réponse complète. Avec onText, la réponse
 // arrive en flux et le texte déjà écrit est transmis au fur et à mesure.
-async function askProvider(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = [], onText = null) {
+async function askProvider(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = [], onText = null, fast = false) {
   // Fournisseur déjà gagnant : on réutilise son modèle sans relire la liste.
+  // En mode rapide, on ne perd pas de temps à télécharger la liste des modèles.
   const known = AI_LAST_OK?.label === provider.label ? AI_LAST_OK.model : null;
-  const discovered = known ?? (await providerModel(provider, key));
+  const discovered = known ?? (fast ? null : await providerModel(provider, key));
   const url = chatUrl(provider);
   let canStream = typeof onText === 'function' && !provider.noStream;
   let last = { status: 'réseau' };
 
-  for (const model of providerModels(provider, discovered)) {
+  for (const model of providerModels(provider, discovered).slice(0, fast ? 2 : 3)) {
     for (const minimal of [false, true]) {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         if (Date.now() > deadline) return last;
@@ -606,7 +616,7 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
           if (canStream) onText('');
           const response = await fetch(url, {
             method: 'POST',
-            signal: timeout(Math.max(1000, Math.min(60000, deadline - Date.now()))),
+            signal: timeout(Math.max(1000, Math.min(fast ? AI_FAST_REQUEST_MS : 60000, deadline - Date.now()))),
             headers: provider.keyless
               ? { 'Content-Type': 'application/json' }
               : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -639,7 +649,8 @@ async function askProvider(provider, key, question, deadline, prompt = AI_DEFAUL
 
           const wait = Number((last.detail.match(/retry after (\d+)s/i) ?? [])[1]);
           const limited = status === 402 || status === 429;
-          if (limited && wait && wait <= 12 && attempt === 0 && Date.now() + wait * 1000 < deadline) {
+          const maxWait = fast ? 0 : 12;
+          if (limited && wait && wait <= maxWait && attempt === 0 && Date.now() + wait * 1000 < deadline) {
             await pause(wait * 1000 + 700);
             continue;
           }
@@ -695,13 +706,15 @@ async function geminiModel(key) {
 
 // Appel Gemini au format natif. Les clés « AQ. » de Google refusent
 // « Authorization: Bearer » : seul l'en-tête x-goog-api-key est accepté.
-async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = [], onText = null) {
-  const discovered = AI_LAST_OK?.label === 'Gemini' ? AI_LAST_OK.model : await geminiModel(key);
+async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_PROMPT, history = [], onText = null, fast = false) {
+  // En mode rapide, le modèle configuré part tout de suite : la liste des
+  // modèles n'est lue qu'en mode normal, où la latence n'est pas critique.
+  const discovered = AI_LAST_OK?.label === 'Gemini' ? AI_LAST_OK.model : (fast ? null : await geminiModel(key));
   const models = [discovered, provider.model, ...(provider.fallbacks ?? []), AI_MODEL_CACHE.get('Gemini')].filter(Boolean);
   const streaming = typeof onText === 'function';
   let last = { status: 'réseau' };
 
-  for (const model of [...new Set(models)].slice(0, 5)) {
+  for (const model of [...new Set(models)].slice(0, fast ? 3 : 5)) {
     for (const minimal of [false, true]) {
       if (Date.now() > deadline) return last;
 
@@ -719,7 +732,7 @@ async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${method}`,
           {
             method: 'POST',
-            signal: timeout(Math.max(1000, Math.min(60000, deadline - Date.now()))),
+            signal: timeout(Math.max(1000, Math.min(fast ? AI_FAST_REQUEST_MS : 60000, deadline - Date.now()))),
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             body: JSON.stringify(payload),
           },
@@ -762,6 +775,139 @@ async function askGemini(provider, key, question, deadline, prompt = AI_DEFAULT_
   return last;
 }
 
+// Un fournisseur en échec est mis de côté : les questions suivantes ne
+// repartent pas dans une longue boucle d'attente sur le même service.
+function markProviderFailure(provider, result) {
+  const now = Date.now();
+  if (result.status === 401 || result.status === 403) {
+    AI_COOLDOWN.set(provider.label, now + AI_COOLDOWN_MS);
+  } else if (result.status === 402 || result.status === 429) {
+    AI_COOLDOWN.set(provider.label, now + (provider.keyless ? AI_KEYLESS_COOLDOWN_MS : AI_QUOTA_COOLDOWN_MS));
+  } else if (result.status === 'réseau' || result.status === 'lent') {
+    AI_COOLDOWN.set(provider.label, now + 30_000);
+  }
+}
+
+// Un candidat = un fournisseur et ses clés. En mode rapide, chaque requête est
+// coupée après AI_FAST_REQUEST_MS pour ne jamais bloquer la course.
+async function runFastCandidate(entry, question, fullPrompt, history, deadline, onText) {
+  const { provider, keys } = entry;
+  let last = { status: 'réseau' };
+  let refused = keys.length > 0;
+  let quotaLimited = false;
+
+  for (const key of keys) {
+    if (Date.now() > deadline) break;
+    const result = await (provider.native === 'gemini' ? askGemini : askProvider)(
+      provider,
+      key,
+      question,
+      deadline,
+      fullPrompt,
+      history,
+      onText,
+      true,
+    );
+    if (result.answer) return result;
+    last = result;
+    if (result.status !== 401 && result.status !== 403) refused = false;
+    if (result.status === 402 || result.status === 429) quotaLimited = true;
+  }
+
+  if (provider.keyless) markProviderFailure(provider, last);
+  else if (refused) markProviderFailure(provider, { status: 401 });
+  else if (quotaLimited) markProviderFailure(provider, { status: 429 });
+  else markProviderFailure(provider, last);
+  return last;
+}
+
+// Course rapide : Gemini part en premier. S'il tarde plus de 1,2 s, les autres
+// fournisseurs prennent le relais par vagues. Le premier qui répond gagne ;
+// les autres sont laissés de côté et leurs erreurs sont collectées.
+async function askAIFast({ question, fullPrompt, history, scope, rememberAs, cacheKey, onText, deadline, errors }) {
+  const rank = (provider) => {
+    if (provider.keyless) return 1;
+    if (provider.label === 'Gemini') return -2;
+    if (provider.label === AI_LAST_OK?.label) return -1;
+    return 0;
+  };
+
+  const entries = [];
+  for (const provider of [...AI_PROVIDERS].sort((a, b) => rank(a) - rank(b))) {
+    if (!providerDefaultModel(provider) || !providerUrl(provider)) continue;
+    if ((AI_COOLDOWN.get(provider.label) ?? 0) > Date.now()) continue;
+    const keys = provider.keyless ? [''] : keysFor(provider);
+    if (!keys.length) continue;
+    entries.push({ provider, keys });
+  }
+
+  if (!entries.length) {
+    errors.push({ provider: 'aucun', status: 'aucune clé' });
+    return { errors };
+  }
+
+  const started = [];
+  let cursor = 0;
+  let winner = null;
+
+  const timeoutPromise = new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()));
+    timer.unref?.();
+  });
+
+  while (!winner && cursor < entries.length && Date.now() < deadline) {
+    // Le premier fournisseur (Gemini quand sa clé existe) a 1,2 s d'avance.
+    // Ensuite, les vagues suivantes partent par trois pour trouver vite un
+    // remplaçant.
+    const waveSize = started.length === 0 ? 1 : AI_FAST_WAVE_SIZE;
+    const wave = entries.slice(cursor, cursor + waveSize);
+    cursor += wave.length;
+    const attempts = wave.map((entry) => (async () => {
+      if (Date.now() > deadline) {
+        const error = { provider: entry.provider.label, status: 'lent' };
+        errors.push(error);
+        throw error;
+      }
+      // Un seul flux visible : les réponses partielles de plusieurs fournisseurs
+      // ne doivent pas se mélanger dans le message Discord.
+      const result = await runFastCandidate(
+        entry,
+        question,
+        fullPrompt,
+        history,
+        deadline,
+        started.length === 0 ? onText : null,
+      );
+      if (result.answer) return { result, provider: entry.provider };
+      const error = { provider: entry.provider.label, ...result };
+      errors.push(error);
+      throw error;
+    })());
+    started.push(...attempts);
+
+    const waveOutcome = await Promise.race([
+      Promise.any(attempts).catch(() => null),
+      pause(AI_FAST_WAVE_MS).then(() => null),
+      timeoutPromise,
+    ]);
+    if (waveOutcome?.result?.answer) winner = waveOutcome;
+  }
+
+  if (!winner) {
+    winner = await Promise.race([
+      Promise.any(started).catch(() => null),
+      timeoutPromise,
+    ]);
+  }
+
+  if (winner?.result?.answer) {
+    remember(cacheKey, winner.result);
+    if (rememberAs) rememberTurn(scope, rememberAs, winner.result.answer);
+    return winner.result;
+  }
+  return { errors };
+}
+
 function remember(cacheKey, result) {
   AI_ANSWER_CACHE.set(cacheKey, { answer: result.answer, provider: result.provider, model: result.model, at: Date.now() });
   if (AI_ANSWER_CACHE.size > 50) {
@@ -781,7 +927,7 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, remembe
   const errors = [];
   const tried = new Set();
   const history = memoryFor(scope);
-  const deadline = Date.now() + (Number(options.timeoutMs) || 90000);
+  const deadline = Date.now() + (Number(options.timeoutMs) || (options.preferKeyless ? 120000 : AI_FAST_TIMEOUT_MS));
   const onText = typeof options.onText === 'function' ? options.onText : null;
 
   // Le résumé automatique du serveur donne à LIA la mémoire longue.
@@ -798,10 +944,14 @@ async function askAI(question, prompt = AI_DEFAULT_PROMPT, scope = null, remembe
     }
   }
 
-  // Gemini d'abord, puis le dernier fournisseur qui a répondu, puis les
-  // fournisseurs avec clé, et les services gratuits sans clé en dernier.
-  // L'analyse automatique demande l'inverse : services gratuits d'abord pour
-  // garder le quota Gemini pour les questions des membres.
+  // Les questions des membres passent par la course rapide. L'analyse
+  // automatique garde l'ancien chemin séquentiel, en arrière-plan.
+  if (!options.preferKeyless) {
+    return askAIFast({ question, fullPrompt, history, scope, rememberAs, cacheKey, onText, deadline, errors });
+  }
+
+  // L'analyse automatique demande les services gratuits d'abord pour garder
+  // le quota Gemini pour les questions des membres.
   const rank = (provider) => {
     if (options.preferKeyless) return provider.keyless ? -1 : 0;
     if (provider.keyless) return 1;
