@@ -6,6 +6,7 @@ const { PREFIX } = require('../core/constants');
 const { missingPermissions } = require('../core/guards');
 const { isOwner } = require('../core/owners');
 const automod = require('../core/automod');
+const statusRoles = require('../core/statusRoles');
 
 function createContext({ client, message, command, args, rawArgs, config, prefix }) {
   const reply = (container, options) => message.reply(comp.payload(container, options));
@@ -41,6 +42,8 @@ module.exports = {
 
     const config = db.getGuild(message.guild.id);
     const prefix = config.prefix || PREFIX;
+
+    await statusRoles.refreshMember(member, config).catch(() => 0);
 
     const blocked = await automod.handleMessage(message, member, config).catch(() => false);
     if (blocked) return;

@@ -54,6 +54,11 @@ function defaultGuildConfig() {
       enabled: false,
       roles: [],
     },
+    statusRoles: {
+      enabled: true,
+      entries: [],
+      counter: 0,
+    },
   };
 }
 
@@ -96,6 +101,8 @@ function load() {
     if (!Array.isArray(config.tickets.history)) config.tickets.history = [];
     if (!isPlainObject(config.logs.channels)) config.logs.channels = {};
     if (!Array.isArray(config.cases.entries)) config.cases.entries = [];
+    if (!Array.isArray(config.statusRoles.entries)) config.statusRoles.entries = [];
+    if (!Number.isFinite(Number(config.statusRoles.counter))) config.statusRoles.counter = 0;
   }
 }
 

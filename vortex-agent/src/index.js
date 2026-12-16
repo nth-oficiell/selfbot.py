@@ -21,6 +21,7 @@ const client = new Client({
     GatewayIntentBits.GuildModeration,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildPresences,
     GatewayIntentBits.GuildVoiceStates,
   ],
   partials: [Partials.GuildMember, Partials.User, Partials.Message, Partials.Channel],
@@ -74,6 +75,8 @@ process.on('uncaughtException', (error) => {
 
 client.login(token).catch((error) => {
   console.error('[VORTEX] Connexion impossible :', error.message);
+  if (/disallowed intents/i.test(String(error.message)))
+    console.error('[VORTEX] Active Presence Intent et Server Members Intent dans le portail développeur Discord.');
   process.exit(1);
 });
 

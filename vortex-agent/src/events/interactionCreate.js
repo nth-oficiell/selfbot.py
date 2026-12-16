@@ -5,6 +5,7 @@ const db = require('../core/database');
 const logs = require('../core/logs');
 const ticketsCore = require('../core/tickets');
 const automod = require('../core/automod');
+const statusRoles = require('../core/statusRoles');
 const configMenu = require('../core/configMenu');
 const { buildHelp } = require('../core/help');
 const { isOwner } = require('../core/owners');
@@ -631,6 +632,81 @@ async function handleConfig(interaction, action, rest) {
     return interaction.update(updateView(configMenu.buildAutorolePanel(guild, config)));
   }
 
+  if (action === 'statusrole') {
+    statusRoles.entriesOf(config);
+
+    if (interaction.isRoleSelectMenu()) {
+      const role = guild.roles.cache.get(interaction.values[0]);
+      const problem = statusRoles.roleProblem(guild, role);
+      if (problem) {
+        return interaction.update(
+          updateView(statusRoles.buildPanel(guild, config, `Association impossible : ${problem}.`)),
+        );
+      }
+      return interaction.showModal(
+        comp.modal(`m:cfg:statusrole:${role.id}`, 'Rôle de statut', [
+          {
+            id: 'text',
+            label: 'Texte à détecter dans le statut',
+            placeholder: 'ex : youtube',
+            required: true,
+            maxLength: statusRoles.MAX_TEXT,
+          },
+        ]),
+      );
+    }
+
+    if (interaction.isStringSelectMenu()) {
+      const removed = statusRoles.removeEntry(config, interaction.values[0]);
+      if (removed) db.save();
+      return interaction.update(
+        updateView(
+          statusRoles.buildPanel(guild, config, removed ? 'Association retirée.' : 'Association introuvable.'),
+        ),
+      );
+    }
+
+    if (interaction.isButton()) {
+      if (rest[0] === 'toggle') {
+        config.statusRoles.enabled = !config.statusRoles.enabled;
+        db.save();
+        return interaction.update(
+          updateView(
+            statusRoles.buildPanel(
+              guild,
+              config,
+              config.statusRoles.enabled ? 'Rôles de statut activés.' : 'Rôles de statut désactivés.',
+            ),
+          ),
+        );
+      }
+
+      if (rest[0] === 'clear') {
+        if (!statusRoles.entriesOf(config).length) {
+          return interaction.update(
+            updateView(statusRoles.buildPanel(guild, config, 'Aucune association à retirer.')),
+          );
+        }
+        const total = statusRoles.clearEntries(config);
+        db.save();
+        return interaction.update(
+          updateView(statusRoles.buildPanel(guild, config, `${total} association(s) retirée(s).`)),
+        );
+      }
+
+      if (rest[0] === 'sync') {
+        await interaction.deferUpdate();
+        const result = await statusRoles.syncGuild(guild, config);
+        const flash = result.ok
+          ? `Synchronisation terminée : ${result.changed} rôle(s) mis à jour sur ${result.scanned} membre(s) en ligne.`
+          : result.message;
+        return interaction.editReply(updateView(statusRoles.buildPanel(guild, config, flash)));
+      }
+    }
+
+    return interaction.update(updateView(statusRoles.buildPanel(guild, config)));
+  }
+
   return interaction.reply(eph(comp.failure('Action inconnue', 'Ce bouton n’est plus valide.')));
 }
 
@@ -912,6 +988,39 @@ async function handleModal(interaction) {
       db.save();
       return interaction.update(
         updateView(configMenu.buildWelcomePanel(guild, config, 'Message de départ enregistré.')),
+      );
+    }
+
+    if (id.startsWith('m:cfg:statusrole:')) {
+      const role = guild.roles.cache.get(id.split(':')[3]);
+      const problem = statusRoles.roleProblem(guild, role);
+      if (problem) {
+        return interaction.update(
+          updateView(statusRoles.buildPanel(guild, config, `Association impossible : ${problem}.`)),
+        );
+      }
+      const text = statusRoles.normalizeText(interaction.fields.getTextInputValue('text'));
+      if (!text) {
+        return interaction.update(
+          updateView(statusRoles.buildPanel(guild, config, 'Texte vide : l’association n’est pas enregistrée.')),
+        );
+      }
+      const result = statusRoles.addEntry(config, role.id, text);
+      if (!result.ok) {
+        return interaction.update(updateView(statusRoles.buildPanel(guild, config, result.message)));
+      }
+      db.save();
+      const label = `Association ajoutée : ${role.name} si le statut contient « ${result.entry.text} ».`;
+      return interaction.update(
+        updateView(
+          statusRoles.buildPanel(
+            guild,
+            config,
+            config.statusRoles.enabled
+              ? label
+              : `${label} Active les rôles de statut pour l’appliquer.`,
+          ),
+        ),
       );
     }
   }

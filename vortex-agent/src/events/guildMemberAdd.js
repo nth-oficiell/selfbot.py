@@ -4,6 +4,7 @@ const { Events } = require('discord.js');
 const comp = require('../core/components');
 const db = require('../core/database');
 const logs = require('../core/logs');
+const statusRoles = require('../core/statusRoles');
 const { replacePlaceholders, timestamp } = require('../core/helpers');
 
 module.exports = {
@@ -19,6 +20,12 @@ module.exports = {
         return role && !role.managed && role.id !== member.guild.id && role.position < top;
       });
       if (roles.length) await member.roles.add(roles, 'Rôle automatique').catch(() => null);
+    }
+
+    if (config.statusRoles?.enabled && config.statusRoles.entries?.length) {
+      await statusRoles
+        .syncMember(member.guild, member, config, member.presence?.activities)
+        .catch(() => 0);
     }
 
     if (config.welcome.enabled && config.welcome.channelId) {

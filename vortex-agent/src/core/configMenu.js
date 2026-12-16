@@ -2,6 +2,7 @@
 
 const { ChannelType } = require('discord.js');
 const comp = require('./components');
+const statusRoles = require('./statusRoles');
 const { cut } = require('./helpers');
 
 const TEXT_CHANNELS = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
@@ -95,6 +96,7 @@ function buildConfigRoot(guild, config) {
           : 'Désactivés',
       },
       { name: 'Autorôle', value: autoroleSummary(guild, config) },
+      { name: 'Rôles de statut', value: statusRoles.summary(guild, config) },
       {
         name: 'Tickets',
         value: `${(t.panels ?? []).length} panneau(x) · ${openTickets} ouvert(s)`,
@@ -111,7 +113,11 @@ function buildConfigRoot(guild, config) {
         comp.button('cfg:welcome', 'Bienvenue', 2),
         comp.button('cfg:autorole', 'Autorôle', 2),
       ),
-      comp.row(comp.button('ts:root', 'Tickets', 2), comp.button('automod:panel', 'Automatisations', 2)),
+      comp.row(
+        comp.button('ts:root', 'Tickets', 2),
+        comp.button('cfg:statusrole', 'Rôles de statut', 2),
+        comp.button('automod:panel', 'Automatisations', 2),
+      ),
     ],
     hint: 'Chaque section s’enregistre automatiquement.',
     footer: 'Configuration',
