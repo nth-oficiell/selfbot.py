@@ -128,6 +128,11 @@ function canConfigure(member, permissions = null) {
   return Boolean(perms?.has?.('ManageGuild') || perms?.has?.('Administrator'));
 }
 
+// Studio des tickets : Gérer les salons (staff tickets) ou Gérer le serveur (config).
+function canManageStudio(member, permissions = null) {
+  return canManageTickets(member, permissions) || canConfigure(member, permissions);
+}
+
 module.exports = {
   stripId,
   resolveTarget,
@@ -141,4 +146,5 @@ module.exports = {
   formatDuration,
   canManageTickets,
   canConfigure,
+  canManageStudio,
 };

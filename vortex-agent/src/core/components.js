@@ -187,6 +187,9 @@ function channelSelect(customId, placeholder, channelTypes = [], options = {}) {
     .setMaxValues(options.maxValues ?? 1);
 
   if (channelTypes.length) menu.setChannelTypes(channelTypes);
+  if (options.defaults?.length && typeof menu.setDefaultChannels === 'function') {
+    menu.setDefaultChannels(options.defaults);
+  }
   return row(menu);
 }
 
@@ -197,6 +200,9 @@ function roleSelect(customId, placeholder, options = {}) {
     .setMinValues(options.minValues ?? 1)
     .setMaxValues(options.maxValues ?? 1);
 
+  if (options.defaults?.length && typeof menu.setDefaultRoles === 'function') {
+    menu.setDefaultRoles(options.defaults);
+  }
   return row(menu);
 }
 
@@ -207,6 +213,9 @@ function userSelect(customId, placeholder, options = {}) {
     .setMinValues(options.minValues ?? 1)
     .setMaxValues(options.maxValues ?? 1);
 
+  if (options.defaults?.length && typeof menu.setDefaultUsers === 'function') {
+    menu.setDefaultUsers(options.defaults);
+  }
   return row(menu);
 }
 

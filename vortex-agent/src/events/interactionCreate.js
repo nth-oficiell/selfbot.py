@@ -10,7 +10,7 @@ const { buildHelp } = require('../core/help');
 const { isOwner } = require('../core/owners');
 const {
   canConfigure,
-  canManageTickets,
+  canManageStudio,
   cut,
   timestamp,
   formatDuration,
@@ -31,8 +31,12 @@ async function deny(interaction, title, body) {
 }
 
 async function requireTicketStaff(interaction) {
-  if (canManageTickets(interaction.member, interaction.memberPermissions)) return true;
-  await deny(interaction, 'Permission refusée', 'Il faut la permission **Gérer les salons** pour gérer les tickets.');
+  if (canManageStudio(interaction.member, interaction.memberPermissions)) return true;
+  await deny(
+    interaction,
+    'Permission refusée',
+    'Il faut la permission **Gérer les salons** ou **Gérer le serveur** pour gérer les tickets.',
+  );
   return false;
 }
 
@@ -482,18 +486,47 @@ async function handleConfig(interaction, action, rest) {
 
   if (action === 'root') return interaction.update(updateView(configMenu.buildConfigRoot(guild, config)));
 
+  if (action === 'general') {
+    return interaction.update(updateView(configMenu.buildGeneralPanel(guild, config)));
+  }
+
+  if (action === 'prefix' && interaction.isButton()) {
+    return interaction.showModal(
+      comp.modal('m:cfg:prefix', 'Préfixe du serveur', [
+        {
+          id: 'prefix',
+          label: 'Nouveau préfixe (1 à 3 caractères)',
+          value: config.prefix || '+',
+          required: true,
+          maxLength: 3,
+        },
+      ]),
+    );
+  }
+
+  if (action === 'prefix-reset' && interaction.isButton()) {
+    config.prefix = '+';
+    db.save();
+    return interaction.update(
+      updateView(configMenu.buildGeneralPanel(guild, config, 'Préfixe réinitialisé : `+`.')),
+    );
+  }
+
   if (action === 'welcome') {
     if (interaction.isChannelSelectMenu()) {
       const channelId = interaction.values[0];
+      let flash = 'Salon enregistré.';
       if (rest[0] === 'ch') {
         config.welcome.channelId = channelId;
         config.welcome.enabled = true;
+        flash = 'Salon d’arrivée enregistré : bienvenue activée.';
       } else if (rest[0] === 'bye') {
         config.goodbye.channelId = channelId;
         config.goodbye.enabled = true;
+        flash = 'Salon de départ enregistré : départs activés.';
       }
       db.save();
-      return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config)));
+      return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config, flash)));
     }
 
     if (interaction.isButton()) {
@@ -503,14 +536,43 @@ async function handleConfig(interaction, action, rest) {
             return interaction.reply(eph(comp.warning('Salon manquant', 'Choisis d’abord un salon pour les messages d’arrivée.')));
           }
           config.welcome.enabled = !config.welcome.enabled;
-        } else if (rest[1] === 'goodbye') {
+          db.save();
+          return interaction.update(
+            updateView(
+              configMenu.buildWelcomePanel(
+                guild,
+                config,
+                config.welcome.enabled ? 'Bienvenue activée.' : 'Bienvenue désactivée.',
+              ),
+            ),
+          );
+        }
+        if (rest[1] === 'goodbye') {
           if (!config.goodbye.channelId) {
             return interaction.reply(eph(comp.warning('Salon manquant', 'Choisis d’abord un salon pour les messages de départ.')));
           }
           config.goodbye.enabled = !config.goodbye.enabled;
+          db.save();
+          return interaction.update(
+            updateView(
+              configMenu.buildWelcomePanel(
+                guild,
+                config,
+                config.goodbye.enabled ? 'Messages de départ activés.' : 'Messages de départ désactivés.',
+              ),
+            ),
+          );
         }
-        db.save();
         return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config)));
+      }
+      if (rest[0] === 'reset') {
+        const defaults = db.defaultGuildConfig();
+        config.welcome.message = defaults.welcome.message;
+        config.goodbye.message = defaults.goodbye.message;
+        db.save();
+        return interaction.update(
+          updateView(configMenu.buildWelcomePanel(guild, config, 'Messages de bienvenue et de départ réinitialisés.')),
+        );
       }
       if (rest[0] === 'msg') {
         return interaction.showModal(
@@ -536,12 +598,35 @@ async function handleConfig(interaction, action, rest) {
       config.autorole.roles = interaction.values.slice(0, 10);
       config.autorole.enabled = config.autorole.roles.length > 0;
       db.save();
-      return interaction.update(updateView(configMenu.buildAutorolePanel(guild, config)));
+      return interaction.update(
+        updateView(configMenu.buildAutorolePanel(guild, config, 'Rôles automatiques enregistrés.')),
+      );
     }
-    if (interaction.isButton() && rest[0] === 'off') {
-      config.autorole.roles = [];
-      config.autorole.enabled = false;
-      db.save();
+    if (interaction.isButton()) {
+      if (rest[0] === 'toggle') {
+        if (!(config.autorole.roles ?? []).length) {
+          return interaction.reply(eph(comp.warning('Aucun rôle', 'Choisis d’abord des rôles dans le menu.')));
+        }
+        config.autorole.enabled = !config.autorole.enabled;
+        db.save();
+        return interaction.update(
+          updateView(
+            configMenu.buildAutorolePanel(
+              guild,
+              config,
+              config.autorole.enabled ? 'Autorôle activé.' : 'Autorôle désactivé.',
+            ),
+          ),
+        );
+      }
+      if (rest[0] === 'clear' || rest[0] === 'off') {
+        config.autorole.roles = [];
+        config.autorole.enabled = false;
+        db.save();
+        return interaction.update(
+          updateView(configMenu.buildAutorolePanel(guild, config, 'Rôles automatiques retirés.')),
+        );
+      }
     }
     return interaction.update(updateView(configMenu.buildAutorolePanel(guild, config)));
   }
@@ -566,7 +651,13 @@ async function handleLogs(interaction, action, rest) {
   if (action === 'general' && interaction.isChannelSelectMenu()) {
     config.logs.channelId = interaction.values[0];
     db.save();
-    return interaction.update(updateView(logs.buildOverview(guild, config)));
+    return interaction.update(updateView(logs.buildOverview(guild, config, 'Salon général enregistré.')));
+  }
+
+  if (action === 'general-off' && interaction.isButton()) {
+    config.logs.channelId = null;
+    db.save();
+    return interaction.update(updateView(logs.buildOverview(guild, config, 'Salon général retiré.')));
   }
 
   if (action === 'set' && interaction.isChannelSelectMenu()) {
@@ -574,14 +665,15 @@ async function handleLogs(interaction, action, rest) {
     if (!logs.LOG_TYPES[type]) return interaction.update(updateView(logs.buildOverview(guild, config)));
     config.logs.channels[type] = interaction.values[0];
     db.save();
-    return interaction.update(updateView(logs.buildTypePanel(guild, config, type)));
+    return interaction.update(updateView(logs.buildTypePanel(guild, config, type, 'Salon dédié enregistré.')));
   }
 
   if (action === 'off' && interaction.isButton()) {
     const type = rest[0];
-    if (config.logs.channels) delete config.logs.channels[type];
+    if (!logs.LOG_TYPES[type]) return interaction.update(updateView(logs.buildOverview(guild, config)));
+    logs.clearDedicated(config, type);
     db.save();
-    return interaction.update(updateView(logs.buildTypePanel(guild, config, type)));
+    return interaction.update(updateView(logs.buildTypePanel(guild, config, type, 'Salon dédié retiré.')));
   }
 
   return interaction.reply(eph(comp.failure('Action inconnue', 'Ce bouton n’est plus valide.')));
@@ -596,11 +688,30 @@ async function handleAutomod(interaction, action, rest) {
 
   if (action === 'toggle' && interaction.isButton()) {
     const key = rest[0];
-    if (['links', 'invites', 'spam', 'words'].includes(key)) {
-      config.security.automod[key].enabled = !config.security.automod[key].enabled;
-      db.save();
+    const label = automod.FILTER_LABELS[key];
+    const filter = config.security.automod[key];
+    if (!label || !filter) return interaction.update(updateView(automod.buildPanel(config)));
+
+    if (key === 'words' && !filter.enabled && !(filter.entries ?? []).length) {
+      return interaction.update(
+        updateView(automod.buildPanel(config, 'Ajoute d’abord des mots interdits pour activer ce filtre.')),
+      );
     }
-    return interaction.update(updateView(automod.buildPanel(config)));
+
+    filter.enabled = !filter.enabled;
+    db.save();
+    return interaction.update(
+      updateView(automod.buildPanel(config, `${label} ${filter.enabled ? 'activé' : 'désactivé'}.`)),
+    );
+  }
+
+  if (action === 'clear' && interaction.isButton()) {
+    config.security.automod.words.entries = [];
+    config.security.automod.words.enabled = false;
+    db.save();
+    return interaction.update(
+      updateView(automod.buildPanel(config, 'Liste des mots vidée : filtre désactivé.')),
+    );
   }
 
   if (action === 'words' && interaction.isButton()) {
@@ -659,7 +770,7 @@ async function handleModal(interaction) {
   }
 
   if (id.startsWith('m:ts:')) {
-    if (!canManageTickets(interaction.member, interaction.memberPermissions)) {
+    if (!canManageStudio(interaction.member, interaction.memberPermissions)) {
       return interaction.reply(eph(comp.failure('Permission refusée', 'Seul le staff peut gérer les tickets.')));
     }
 
@@ -766,18 +877,42 @@ async function handleModal(interaction) {
       return interaction.reply(eph(comp.failure('Permission refusée', 'Il faut la permission **Gérer le serveur**.')));
     }
 
+    if (id === 'm:cfg:prefix') {
+      const result = configMenu.normalizePrefix(interaction.fields.getTextInputValue('prefix'));
+      if (!result.ok) {
+        return interaction.update(updateView(configMenu.buildGeneralPanel(guild, config, result.message)));
+      }
+      config.prefix = result.prefix;
+      db.save();
+      return interaction.update(
+        updateView(configMenu.buildGeneralPanel(guild, config, `Préfixe mis à jour : \`${result.prefix}\`.`)),
+      );
+    }
+
     if (id === 'm:cfg:welcome:msg') {
       const text = interaction.fields.getTextInputValue('text').trim().slice(0, 1000);
-      if (text) config.welcome.message = text;
+      if (!text) {
+        return interaction.update(
+          updateView(configMenu.buildWelcomePanel(guild, config, 'Message vide : l’ancien message est conservé.')),
+        );
+      }
+      config.welcome.message = text;
       db.save();
-      return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config)));
+      return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config, 'Message d’arrivée enregistré.')));
     }
 
     if (id === 'm:cfg:welcome:bye') {
       const text = interaction.fields.getTextInputValue('text').trim().slice(0, 1000);
-      if (text) config.goodbye.message = text;
+      if (!text) {
+        return interaction.update(
+          updateView(configMenu.buildWelcomePanel(guild, config, 'Message vide : l’ancien message est conservé.')),
+        );
+      }
+      config.goodbye.message = text;
       db.save();
-      return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config)));
+      return interaction.update(
+        updateView(configMenu.buildWelcomePanel(guild, config, 'Message de départ enregistré.')),
+      );
     }
   }
 
@@ -790,7 +925,12 @@ async function handleModal(interaction) {
     config.security.automod.words.enabled = words.length > 0;
     db.save();
     return interaction.update(
-      updateView(automod.buildPanel(config)),
+      updateView(
+        automod.buildPanel(
+          config,
+          words.length ? `Liste enregistrée : ${words.length} mot(s).` : 'Liste vide : filtre désactivé.',
+        ),
+      ),
     );
   }
 

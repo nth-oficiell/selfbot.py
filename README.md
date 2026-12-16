@@ -51,11 +51,16 @@ Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et apr�
 
 Tout se configure dans Discord, avec des panneaux blancs et des menus :
 
-- **`+config`** : panneau principal (journaux, bienvenue et départs, autorôle, tickets, automatisations).
+- **`+config`** : panneau principal (préfixe, journaux, bienvenue et départs, autorôle, tickets, automatisations). Chaque section s’ouvre aussi directement : `+config general`, `+config welcome`, `+config autorole`, `+config logs`, `+config automod`, `+config tickets`.
+- **Préfixe** : change-le dans `+config general` ou avec `+prefix <nouveau>` (1 à 3 caractères, sans espace ni backtick).
+- **Bienvenue et départs** : salon, message, activation, aperçu en direct avec des valeurs d’exemple et réinitialisation des messages par défaut.
+- **Autorôle** : jusqu’à 10 rôles, activation sans perdre les rôles choisis, contrôle de la hiérarchie et de la permission Gérer les rôles.
 - **`+ticket`** (staff) : **Studio des tickets**. Crée un panneau, choisis son salon de publication, sa catégorie de tickets et son rôle de support, puis publie-le en un clic. Chaque panneau a son propre titre, sa description et son texte de bouton.
-- **`+logs`** : salon général des journaux, ou un salon dédié par type (messages, membres, modération, vocal, serveur, tickets, sécurité).
-- **`+automod`** : filtres liens, invitations, spam (exclusion de 5 minutes) et mots interdits.
+- **`+logs`** : salon général des journaux, ou un salon dédié par type (messages, membres, modération, vocal, serveur, tickets, sécurité). Le salon général se retire en un clic.
+- **`+automod`** : filtres liens, invitations, spam (exclusion de 5 minutes) et mots interdits, avec liste de mots modifiable ou à vider.
 - **`+embed`** : formulaire pour créer un embed blanc dans le salon.
+
+Les menus gardent en mémoire le salon ou les rôles déjà choisis, et chaque réglage s’enregistre automatiquement.
 
 ## <a id="commandes"></a>Commandes
 

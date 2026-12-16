@@ -264,14 +264,21 @@ function buildPanelEditor(guild, config, panel, flash) {
       { name: 'Publication', value: published },
     ],
     rows: [
-      comp.channelSelect(`ts:channel:${panel.id}`, 'Salon où publier le panneau', [
-        ChannelType.GuildText,
-        ChannelType.GuildAnnouncement,
-      ]),
-      comp.channelSelect(`ts:category:${panel.id}`, 'Catégorie des tickets de ce panneau', [
-        ChannelType.GuildCategory,
-      ]),
-      comp.roleSelect(`ts:role:${panel.id}`, 'Rôle du support pour ce panneau'),
+      comp.channelSelect(
+        `ts:channel:${panel.id}`,
+        'Salon où publier le panneau',
+        [ChannelType.GuildText, ChannelType.GuildAnnouncement],
+        { defaults: channel ? [channel.id] : [] },
+      ),
+      comp.channelSelect(
+        `ts:category:${panel.id}`,
+        'Catégorie des tickets de ce panneau',
+        [ChannelType.GuildCategory],
+        { defaults: category ? [category.id] : [] },
+      ),
+      comp.roleSelect(`ts:role:${panel.id}`, 'Rôle du support pour ce panneau', {
+        defaults: role ? [role.id] : [],
+      }),
       comp.row(
         comp.button(`ts:edit:${panel.id}`, 'Modifier le texte', ButtonStyle.Primary),
         comp.button(`ts:publish:${panel.id}`, 'Publier', ButtonStyle.Secondary),
@@ -287,6 +294,9 @@ function buildPanelEditor(guild, config, panel, flash) {
 
 function buildSettings(guild, config, flash) {
   const t = config.tickets;
+  const categoryId = t.categoryId && guild.channels.cache.has(t.categoryId) ? t.categoryId : null;
+  const roleId = t.supportRoleId && guild.roles.cache.has(t.supportRoleId) ? t.supportRoleId : null;
+  const logId = t.logChannelId && guild.channels.cache.has(t.logChannelId) ? t.logChannelId : null;
 
   return comp.panel({
     eyebrow: 'Support',
@@ -314,9 +324,15 @@ function buildSettings(guild, config, flash) {
       { name: 'Transcription en message privé', value: t.dmTranscript ? 'Activée' : 'Désactivée' },
     ],
     rows: [
-      comp.channelSelect('ts:set:category', 'Catégorie par défaut des tickets', [ChannelType.GuildCategory]),
-      comp.roleSelect('ts:set:role', 'Rôle du support par défaut'),
-      comp.channelSelect('ts:set:log', 'Salon du journal des transcriptions', [ChannelType.GuildText]),
+      comp.channelSelect('ts:set:category', 'Catégorie par défaut des tickets', [ChannelType.GuildCategory], {
+        defaults: categoryId ? [categoryId] : [],
+      }),
+      comp.roleSelect('ts:set:role', 'Rôle du support par défaut', {
+        defaults: roleId ? [roleId] : [],
+      }),
+      comp.channelSelect('ts:set:log', 'Salon du journal des transcriptions', [ChannelType.GuildText], {
+        defaults: logId ? [logId] : [],
+      }),
       comp.row(
         comp.button('ts:setting:greeting', 'Message d’accueil', ButtonStyle.Secondary),
         comp.button('ts:setting:max', 'Tickets max', ButtonStyle.Secondary),
@@ -550,7 +566,11 @@ async function createTicket(guild, user, config, panel = null) {
 
 async function sendTranscript(channel, config, { title = 'Transcription du ticket' } = {}) {
   const transcript = await buildTranscript(channel);
-  const targetId = config.tickets.logChannelId || logs.channelIdFor(config, 'tickets');
+  const ticketLogId =
+    config.tickets.logChannelId && channel.guild.channels.cache.has(config.tickets.logChannelId)
+      ? config.tickets.logChannelId
+      : null;
+  const targetId = ticketLogId || logs.currentChannelId(channel.guild, config, 'tickets');
 
   if (targetId) {
     const target =

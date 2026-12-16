@@ -7,6 +7,7 @@ const { CATEGORIES } = require('../core/constants');
 const { buildHelp } = require('../core/help');
 const { isOwner } = require('../core/owners');
 const { canConfigure, resolveMember, formatDuration, timestamp } = require('../core/helpers');
+const { normalizePrefix } = require('../core/configMenu');
 
 const VERIFICATION_LABELS = ['Aucune', 'Faible', 'Moyenne', 'Élevée', 'Très élevée'];
 
@@ -59,7 +60,11 @@ const commands = [
             eyebrow: 'Général',
             title: 'Préfixe du serveur',
             description: `Le préfixe actuel est \`${ctx.prefix}\`.`,
-            fields: [{ name: 'Changer', value: `\`${ctx.prefix}prefix !\`` }],
+            fields: [
+              { name: 'Changer', value: `\`${ctx.prefix}prefix !\`` },
+              { name: 'Configuration', value: `\`${ctx.prefix}config general\`` },
+              { name: 'Règles', value: '1 à 3 caractères, sans espace ni backtick.' },
+            ],
             footer: 'Général',
           }),
         );
@@ -69,14 +74,12 @@ const commands = [
         return ctx.fail('Permission refusée', 'Il faut la permission **Gérer le serveur** pour changer le préfixe.');
       }
 
-      const next = ctx.args[0];
-      if (next.length > 3 || /\s/.test(next)) {
-        return ctx.fail('Préfixe invalide', 'Choisis 1 à 3 caractères, sans espace.');
-      }
+      const result = normalizePrefix(ctx.args.join(' '));
+      if (!result.ok) return ctx.fail('Préfixe invalide', result.message);
 
-      ctx.cfg.prefix = next;
+      ctx.cfg.prefix = result.prefix;
       db.save();
-      return ctx.ok('Préfixe mis à jour', `Le préfixe est maintenant \`${next}\`.`);
+      return ctx.ok('Préfixe mis à jour', `Le préfixe est maintenant \`${result.prefix}\`.`);
     },
   },
   {

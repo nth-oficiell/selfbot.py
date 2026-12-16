@@ -1,7 +1,7 @@
 'use strict';
 
 const tickets = require('../core/tickets');
-const { canManageTickets } = require('../core/helpers');
+const { canManageStudio } = require('../core/helpers');
 
 const commands = [
   {
@@ -15,7 +15,7 @@ const commands = [
       const current = tickets.getTicket(ctx.guild.id, ctx.channel.id);
       if (current) return ctx.reply(tickets.buildTicketActions(current));
 
-      if (canManageTickets(ctx.member)) {
+      if (canManageStudio(ctx.member)) {
         return ctx.reply(tickets.buildStudioRoot(ctx.guild, config));
       }
 

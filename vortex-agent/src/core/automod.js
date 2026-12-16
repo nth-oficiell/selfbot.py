@@ -9,6 +9,12 @@ const LINK_PATTERN = /https?:\/\/[^\s<>]+/i;
 const SPAM_WINDOW_MS = 5000;
 const SPAM_MAX_MESSAGES = 6;
 const spamTracker = new Map();
+const FILTER_LABELS = {
+  links: 'Filtre liens',
+  invites: 'Filtre invitations',
+  spam: 'Filtre spam',
+  words: 'Filtre mots interdits',
+};
 
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -103,7 +109,7 @@ async function handleMessage(message, member, config) {
       fields: [
         { name: 'Membre', value: `<@${member.id}> (${message.author.tag})` },
         { name: 'Salon', value: `<#${message.channel.id}>` },
-        { name: 'Contenu', value: comp.note(comp.note(String(content).slice(0, 500) || '—')) },
+        { name: 'Contenu', value: comp.note(String(content).slice(0, 500) || '—') },
       ],
     })
     .catch(() => null);
@@ -115,20 +121,29 @@ function stateLabel(enabled) {
   return enabled ? 'Activé' : 'Désactivé';
 }
 
-function buildPanel(config) {
+function buildPanel(config, flash) {
   const automod = config.security.automod;
   const words = automod.words?.entries ?? [];
+  const active = Object.keys(FILTER_LABELS).filter((key) => automod[key]?.enabled).length;
 
   return comp.panel({
     eyebrow: 'Configuration',
     title: 'Automatisations',
-    description: 'Les filtres suppriment les messages interdits. Les membres du staff et les propriétaires ne sont jamais concernés.',
+    description:
+      'Les filtres suppriment les messages interdits. Les membres du staff et les propriétaires ne sont jamais concernés.',
     fields: [
+      { name: 'Filtres actifs', value: `${active} / ${Object.keys(FILTER_LABELS).length}` },
       { name: 'Liens', value: stateLabel(automod.links?.enabled) },
       { name: 'Invitations', value: stateLabel(automod.invites?.enabled) },
-      { name: 'Spam', value: `${stateLabel(automod.spam?.enabled)} ${comp.note('· exclusion de 5 min')}` },
-      { name: 'Mots interdits', value: `${stateLabel(automod.words?.enabled)} ${comp.note(`· ${words.length} mot(s)`)}` },
-      { name: 'Liste', value: words.length ? words.slice(0, 30).join(', ') + (words.length > 30 ? '…' : '') : 'Aucun mot enregistré' },
+      { name: 'Spam', value: `${stateLabel(automod.spam?.enabled)} · exclusion de 5 min` },
+      {
+        name: 'Mots interdits',
+        value: `${stateLabel(automod.words?.enabled)} · ${words.length} mot(s)`,
+      },
+      {
+        name: 'Liste',
+        value: words.length ? words.slice(0, 30).join(', ') + (words.length > 30 ? '…' : '') : 'Aucun mot enregistré',
+      },
     ],
     rows: [
       comp.row(
@@ -137,14 +152,19 @@ function buildPanel(config) {
         comp.button('automod:toggle:spam', 'Spam', automod.spam?.enabled ? 1 : 2),
         comp.button('automod:toggle:words', 'Mots interdits', automod.words?.enabled ? 1 : 2),
       ),
-      comp.row(comp.button('automod:words', 'Modifier la liste des mots', 2)),
+      comp.row(
+        comp.button('automod:words', 'Modifier les mots interdits', 2),
+        comp.button('automod:clear', 'Vider la liste', 2, { disabled: !words.length }),
+        comp.button('cfg:root', 'Retour', 2),
+      ),
     ],
-    hint: 'Clique sur un bouton pour activer ou désactiver le filtre.',
+    hint: flash || 'Clique sur un bouton pour activer ou désactiver un filtre.',
     footer: 'Automatisations',
   });
 }
 
 module.exports = {
+  FILTER_LABELS,
   parseWords,
   handleMessage,
   buildPanel,
