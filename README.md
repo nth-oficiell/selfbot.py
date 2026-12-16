@@ -14,20 +14,31 @@ Le bot Discord tout-en-un pour gérer ton serveur : modération, sécurité, tic
 
 ## <a id="deploys"></a>📩 〢 Installer
 
-Un seul fichier fait tout : `deploy.js`.
+Un seul fichier fait tout : **`index.js`**. Il télécharge le bot depuis GitHub, installe les dépendances et yt-dlp (musique), prépare `.env` puis démarre le bot.
+
+### Hébergeur
+
+1. Envoie `index.js` sur l'hébergeur. Le fichier peut être seul dans le dossier (ajoute `package.json` si l'hébergeur le demande pour `npm start`).
+2. Choisis **Node.js 24** dans le panneau (minimum 22.12 pour la voix Discord). Sur un hébergeur Linux, le script installe Node.js 24 tout seul si la version est plus ancienne.
+3. Ajoute la variable `DISCORD_TOKEN` (ou `TOKEN`) dans le panneau. Tu peux aussi créer un fichier `.env` à côté de `index.js` avec `DISCORD_TOKEN=ton_token` (les clés IA comme `GEMINI_API_KEY` marchent aussi dans ce fichier).
+4. Démarre avec `node index.js`.
+
+Au premier lancement, le script lit la branche `main` du dépôt et installe tout dans `vortex-agent/`. Les relances suivantes gardent la base, `.env` et les dépendances déjà installées. `+restart confirmer` relance le bot tout seul. Si yt-dlp manque, le script le télécharge pour la musique.
+
+### Local
 
 ```bash
-node deploy.js
+node index.js
 ```
 
-Le script vérifie Node.js, télécharge le code depuis GitHub, installe les dépendances, demande le token, crée le fichier `.env` puis démarre le bot.
+Le script demande le token s'il n'est pas dans l'environnement, crée `vortex-agent/.env` puis démarre le bot. `node deploy.js` reste un alias.
 
 Options utiles :
 
 ```bash
-node deploy.js --no-start     # installer sans démarrer
-node deploy.js --no-update    # ne pas chercher la dernière version
-node deploy.js --help
+node index.js --no-start     # installer sans démarrer
+node index.js --no-update    # ne pas chercher la dernière version
+node index.js --help
 ```
 
 Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et après chaque relance manuelle.
@@ -36,7 +47,7 @@ Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et apr�
 
 1. Installe [Node.js](https://nodejs.org/) 24 ou plus récent (minimum 22.12 pour la voix Discord).
 2. Télécharge les [fichiers](https://github.com/nth-oficiell/selfbot.py/archive/refs/heads/main.zip) ou clone le dépôt.
-3. Lance `node deploy.js` et colle le token du bot.
+3. Lance `node index.js` et colle le token du bot (ou mets `DISCORD_TOKEN` dans un fichier `.env` à la racine).
 4. Le bot démarre, puis configure les tickets avec `+ticket categorie`, `+ticket salon` et `+ticket logs`.
 
 ## <a id="commandes"></a>🧩 〢 Commandes

@@ -2,14 +2,14 @@
   "name": "vortex-agent-host",
   "version": "1.0.0",
   "private": true,
-  "description": "Lanceur d'installation de VORTEX AGENT pour un hébergeur",
+  "description": "Fichier unique d'installation de VORTEX AGENT pour un hébergeur",
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node deploy.js",
-    "setup": "node deploy.js --no-start"
+    "start": "node index.js",
+    "setup": "node index.js --no-start"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   }
 }
