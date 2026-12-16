@@ -6,7 +6,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Client, Collection, GatewayIntentBits, Partials } = require('discord.js');
 
-const db = require('./core/database');
 const { PREFIX } = require('./core/constants');
 
 const token = process.env.DISCORD_TOKEN;
@@ -22,10 +21,7 @@ const client = new Client({
     GatewayIntentBits.GuildModeration,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildPresences,
     GatewayIntentBits.GuildVoiceStates,
-    GatewayIntentBits.GuildInvites,
-    GatewayIntentBits.GuildMessageReactions,
   ],
   partials: [Partials.GuildMember, Partials.User, Partials.Message, Partials.Channel],
 });

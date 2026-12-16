@@ -6,18 +6,22 @@ const {
   ButtonStyle,
   ChannelSelectMenuBuilder,
   ContainerBuilder,
+  EmbedBuilder,
   FileBuilder,
   MessageFlags,
+  ModalBuilder,
   RoleSelectMenuBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   TextDisplayBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  UserSelectMenuBuilder,
 } = require('discord.js');
 
-const { COLORS, ICONS } = require('./constants');
-const { quip, enabled: humorEnabled } = require('./humor');
+const { COLORS } = require('./constants');
 
 const COMPONENTS_V2 = MessageFlags.IsComponentsV2;
 const BRAND = 'VORTEX AGENT';
@@ -34,56 +38,32 @@ function note(text) {
   return `-# ${text}`;
 }
 
-function bulletList(items) {
-  return items.filter(Boolean).map((item) => `- ${item}`).join('\n');
-}
-
-function stars(value, max = 5) {
-  const filled = Math.max(0, Math.min(max, Math.round(Number(value) || 0)));
-  return `${ICONS.star.repeat(filled)}${ICONS.emptyStar.repeat(max - filled)}`;
-}
-
-function bar(value, max = 100, size = 10) {
-  const total = Math.max(1, Number(max) || 100);
-  const filled = Math.max(0, Math.min(size, Math.round((Number(value) || 0) / total * size)));
-  return `${'▰'.repeat(filled)}${'▱'.repeat(size - filled)}`;
-}
-
-function cleanFooter(footer) {
-  const text = String(footer ?? '')
-    .replace(/^VORTEX AGENT\s*[-·•]\s*/i, '')
-    .trim();
-
-  return /^VORTEX AGENT$/i.test(text) ? '' : text;
-}
-
-// Panneau standard : en-tête discret, titre hiérarchisé, corps lisible,
-// champs alignés, barre de boutons puis pied de page de marque.
+// Panneau standard, blanc et sobre : accent blanc, titre, texte, champs
+// alignés, ligne d'aide, boutons puis pied de page de marque.
 function panel({
   eyebrow,
   title,
-  subtitle,
+  description,
   body,
   hint,
   fields = [],
   footer,
-  color = COLORS.base,
   rows = [],
   files = [],
-  divider = true,
-  humor = true,
+  color,
 } = {}) {
-  // Une seule couleur pour tous les panneaux : le gris classique Discord.
+  // Une seule couleur pour tous les panneaux : le blanc.
   void color;
   const container = new ContainerBuilder().setAccentColor(COLORS.base);
 
-  // Le plus court possible : une phrase, puis les champs et les boutons.
-  const text = body || title || subtitle || eyebrow;
-  const visibleFields = (Array.isArray(fields) ? fields : []).filter((entry) => entry && entry.name);
-  const visibleRows = rows.filter(Boolean);
-  const hintText = hint ? String(hint).slice(0, 110) : '';
+  const header = [];
+  if (eyebrow) header.push(note(String(eyebrow).toUpperCase()));
+  if (title) header.push(`## ${title}`);
+  const text = description || body;
+  if (text) header.push(String(text));
+  if (header.length) container.addTextDisplayComponents(display(header.join('\n')));
 
-  if (text) container.addTextDisplayComponents(display(text));
+  const visibleFields = (Array.isArray(fields) ? fields : []).filter((entry) => entry && entry.name);
 
   if (visibleFields.length) {
     container.addSeparatorComponents(separator());
@@ -91,25 +71,23 @@ function panel({
       const rawValue = Array.isArray(field.value) ? field.value.join('\n') : field.value;
       const value = rawValue === undefined || rawValue === null || rawValue === '' ? '—' : rawValue;
       const raw = String(value);
-      const inline = !raw.includes('\n') && raw.length <= 70;
-      container.addTextDisplayComponents(display(inline ? `**${field.name}** ${ICONS.dot} ${raw}` : `**${field.name}**\n${raw}`));
+      const inline = field.inline ?? (!raw.includes('\n') && raw.length <= 64);
+      container.addTextDisplayComponents(display(inline ? `**${field.name}** ${'·'} ${raw}` : `**${field.name}**\n${raw}`));
     }
   }
 
+  if (hint) container.addTextDisplayComponents(display(note(String(hint).slice(0, 200))));
+
+  const visibleRows = rows.filter(Boolean);
   if (visibleRows.length) {
-    // Une seule petite ligne d'aide, juste au-dessus des boutons ou des menus.
-    container.addTextDisplayComponents(display(note(hintText || 'Sélectionne une option ci-dessous.')));
     container.addSeparatorComponents(separator());
     for (const row of visibleRows) container.addActionRowComponents(row);
-  } else if (hintText) {
-    container.addTextDisplayComponents(display(note(hintText)));
   }
 
-  // Pied de page discret, seulement si la commande en donne un.
-  const foot = footer ? cleanFooter(footer) : '';
-  if (foot) {
-    container.addSeparatorComponents(separator());
-    container.addTextDisplayComponents(display(note(foot)));
+  if (footer !== false) {
+    if (visibleFields.length || visibleRows.length) container.addSeparatorComponents(separator());
+    const foot = String(footer ?? '').trim();
+    container.addTextDisplayComponents(display(note(foot ? `${BRAND} · ${foot}` : BRAND)));
   }
 
   // Les composants File restent en dernière position du conteneur.
@@ -120,30 +98,26 @@ function panel({
   return container;
 }
 
-// Réponse courte : une seule phrase, sans titre ni champs.
-function joinLine(title, body) {
-  if (title && body) return `**${title}** ${body}`;
-  return title ? `**${title}**` : String(body ?? '');
+// Réponse courte : un titre en gras puis une phrase.
+function notice(title, body, fields, hint) {
+  const line = title && body ? `**${title}**\n${body}` : title ? `**${title}**` : String(body ?? '');
+  return panel({ body: line, fields, hint });
 }
 
 function success(title, body, fields, hint) {
-  return panel({ body: joinLine(title, body), fields, color: COLORS.success, hint });
+  return notice(title, body, fields, hint);
 }
 
 function failure(title, body, fields, hint) {
-  return panel({ body: joinLine(title, body), fields, color: COLORS.error, hint });
+  return notice(title, body, fields, hint);
 }
 
 function warning(title, body, fields, hint) {
-  return panel({ body: joinLine(title, body), fields, color: COLORS.warning, hint });
+  return notice(title, body, fields, hint);
 }
 
 function info(title, body, fields, hint) {
-  return panel({ body: joinLine(title, body), fields, color: COLORS.primary, hint });
-}
-
-function secure(title, body, fields, hint) {
-  return panel({ body: joinLine(title, body), fields, color: COLORS.security, hint });
+  return notice(title, body, fields, hint);
 }
 
 function payload(container, { ephemeral = false, mentions = { parse: [] }, files } = {}) {
@@ -153,6 +127,18 @@ function payload(container, { ephemeral = false, mentions = { parse: [] }, files
     allowedMentions: mentions,
     ...(Array.isArray(files) && files.length ? { files } : {}),
   };
+}
+
+function embed({ title, description, fields = [], footer, image, thumbnail } = {}) {
+  const builder = new EmbedBuilder().setColor(COLORS.base);
+  if (title) builder.setTitle(String(title).slice(0, 256));
+  if (description) builder.setDescription(String(description).slice(0, 4096));
+  if (fields.length) builder.addFields(fields.slice(0, 25));
+  if (image) builder.setImage(image);
+  if (thumbnail) builder.setThumbnail(thumbnail);
+  builder.setFooter({ text: footer ? `${BRAND} · ${footer}` : BRAND });
+  builder.setTimestamp();
+  return builder;
 }
 
 function button(customId, label, style = ButtonStyle.Secondary, options = {}) {
@@ -185,6 +171,7 @@ function select(customId, placeholder, options) {
 
         if (option.description) builder.setDescription(String(option.description).slice(0, 100));
         if (option.emoji) builder.setEmoji(option.emoji);
+        if (option.default) builder.setDefault(true);
         return builder;
       }),
     );
@@ -192,25 +179,56 @@ function select(customId, placeholder, options) {
   return row(menu);
 }
 
-function channelSelect(customId, placeholder, channelTypes = []) {
+function channelSelect(customId, placeholder, channelTypes = [], options = {}) {
   const menu = new ChannelSelectMenuBuilder()
     .setCustomId(customId)
     .setPlaceholder(String(placeholder).slice(0, 150))
-    .setMinValues(1)
-    .setMaxValues(1);
+    .setMinValues(options.minValues ?? 1)
+    .setMaxValues(options.maxValues ?? 1);
 
   if (channelTypes.length) menu.setChannelTypes(channelTypes);
   return row(menu);
 }
 
-function roleSelect(customId, placeholder) {
+function roleSelect(customId, placeholder, options = {}) {
   const menu = new RoleSelectMenuBuilder()
     .setCustomId(customId)
     .setPlaceholder(String(placeholder).slice(0, 150))
-    .setMinValues(1)
-    .setMaxValues(1);
+    .setMinValues(options.minValues ?? 1)
+    .setMaxValues(options.maxValues ?? 1);
 
   return row(menu);
+}
+
+function userSelect(customId, placeholder, options = {}) {
+  const menu = new UserSelectMenuBuilder()
+    .setCustomId(customId)
+    .setPlaceholder(String(placeholder).slice(0, 150))
+    .setMinValues(options.minValues ?? 1)
+    .setMaxValues(options.maxValues ?? 1);
+
+  return row(menu);
+}
+
+function modal(customId, title, inputs = []) {
+  const builder = new ModalBuilder().setCustomId(customId).setTitle(String(title).slice(0, 45));
+
+  for (const input of inputs.slice(0, 5)) {
+    const field = new TextInputBuilder()
+      .setCustomId(input.id)
+      .setLabel(String(input.label).slice(0, 45))
+      .setStyle(input.paragraph ? TextInputStyle.Paragraph : TextInputStyle.Short)
+      .setRequired(input.required !== false);
+
+    if (input.placeholder) field.setPlaceholder(String(input.placeholder).slice(0, 100));
+    if (input.maxLength) field.setMaxLength(Math.min(4000, input.maxLength));
+    if (input.value !== undefined && input.value !== null && String(input.value) !== '') {
+      field.setValue(String(input.value).slice(0, 4000));
+    }
+    builder.addComponents(new ActionRowBuilder().addComponents(field));
+  }
+
+  return builder;
 }
 
 function file(url) {
@@ -223,24 +241,22 @@ module.exports = {
   display,
   separator,
   note,
-  bulletList,
-  stars,
-  bar,
   panel,
   success,
   failure,
   warning,
-  // Alias courts utilisés par les interactions.
+  info,
   ok: success,
   fail: failure,
   warn: warning,
-  info,
-  secure,
   payload,
+  embed,
   button,
   row,
   select,
   channelSelect,
   roleSelect,
+  userSelect,
+  modal,
   file,
 };

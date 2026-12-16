@@ -1,167 +1,152 @@
 'use strict';
 
-const { PermissionFlagsBits } = require('discord.js');
 const comp = require('./components');
-const db = require('./database');
-const cases = require('./cases');
 const logs = require('./logs');
 const { isOwner } = require('./owners');
-const { COLORS, PREFIX } = require('./constants');
-const { cut } = require('./helpers');
 
-const LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '€': 'e' };
-const LINK_PATTERN = /https?:\/\/[^\s<>]+|www\.[^\s<>]+/gi;
-const MENTION_PATTERN = /<[@#!&:][^>]*>/g;
-
-function normalize(value) {
-  return String(value ?? '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[013457@$€]/g, (char) => LEET[char] ?? char)
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-}
-
-function isExempt(member, config, message) {
-  if (isOwner(member)) return true;
-  if (member.permissions.has(PermissionFlagsBits.Administrator)) return true;
-  if (member.permissions.has(PermissionFlagsBits.ManageMessages)) return true;
-
-  const words = config.security.words;
-  if ((words.exemptChannels ?? []).includes(message.channel.id)) return true;
-
-  const roles = words.exemptRoles ?? [];
-  return roles.length > 0 && member.roles.cache.some((role) => roles.includes(role.id));
-}
+const INVITE_PATTERN = /(?:discord\.gg|discord(?:app)?\.com\/invite|discord\.me)\/[a-z0-9-]{2,}/i;
+const LINK_PATTERN = /https?:\/\/[^\s<>]+/i;
+const SPAM_WINDOW_MS = 5000;
+const SPAM_MAX_MESSAGES = 6;
+const spamTracker = new Map();
 
 function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Les liens et les mentions ne comptent pas : un site ou un pseudo ne doit
-// pas déclencher le filtre.
-function readable(content) {
-  return normalize(String(content ?? '')
-    .replace(LINK_PATTERN, ' ')
-    .replace(MENTION_PATTERN, ' '));
+function parseWords(input) {
+  return [
+    ...new Set(
+      String(input ?? '')
+        .split(/[,\n;]+/)
+        .map((word) => word.trim().toLowerCase())
+        .filter((word) => word.length >= 2 && word.length <= 40),
+    ),
+  ].slice(0, 200);
 }
 
-function findMatch(content, entries = []) {
-  const text = readable(content);
-  if (!text) return null;
+function isBypassed(member) {
+  if (!member) return true;
+  if (member.user?.bot) return true;
+  if (isOwner(member)) return true;
+  return Boolean(member.permissions?.has('ManageMessages') || member.permissions?.has('Administrator'));
+}
 
-  for (const entry of entries) {
-    const word = normalize(entry.word ?? entry);
-    if (!word) continue;
-
-    // Mot entier seulement : « con » ne doit pas sortir de « connexion ».
-    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(word)}(?![\\p{L}\\p{N}])`, 'u');
-    if (pattern.test(text)) return entry;
+function matchedWord(content, entries) {
+  const text = String(content ?? '');
+  if (!text || !entries?.length) return null;
+  const lower = text.toLowerCase();
+  for (const word of entries) {
+    if (!lower.includes(word)) continue;
+    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(word)}($|[^\\p{L}\\p{N}])`, 'iu');
+    if (pattern.test(text)) return word;
   }
-
   return null;
 }
 
-async function applyAction(message, member, words) {
-  if (words.action === 'kick') {
-    const done = await member.kick('Mot interdit (VORTEX)').then(() => true).catch(() => false);
-    return done ? 'Expulsion' : 'Échec de l’expulsion';
+// Vérifie un message : liens, invitations, spam et mots interdits.
+// Renvoie true si le message a été supprimé.
+async function handleMessage(message, member, config) {
+  const automod = config.security?.automod;
+  if (!automod || isBypassed(member)) return false;
+
+  const content = String(message.content ?? '');
+  let reason = null;
+  let sanction = 'delete';
+
+  if (automod.invites?.enabled && INVITE_PATTERN.test(content)) {
+    reason = 'Invitation non autorisée';
+  } else if (automod.links?.enabled && LINK_PATTERN.test(content)) {
+    reason = 'Lien non autorisé';
+  } else if (automod.words?.enabled && automod.words.entries?.length) {
+    const word = matchedWord(content, automod.words.entries);
+    if (word) reason = `Mot interdit : ${word}`;
   }
 
-  if (words.action === 'ban') {
-    const done = await message.guild.members
-      .ban(member.id, { reason: 'Mot interdit (VORTEX)', deleteMessageSeconds: 3600 })
-      .then(() => true)
-      .catch(() => false);
-    return done ? 'Bannissement' : 'Échec du bannissement';
+  if (!reason && automod.spam?.enabled) {
+    const key = `${message.guild.id}:${member.id}`;
+    const now = Date.now();
+    const stamps = (spamTracker.get(key) ?? []).filter((time) => now - time < SPAM_WINDOW_MS);
+    stamps.push(now);
+    spamTracker.set(key, stamps);
+    if (spamTracker.size > 5000) spamTracker.clear();
+    if (stamps.length >= SPAM_MAX_MESSAGES) {
+      spamTracker.delete(key);
+      reason = 'Spam';
+      sanction = 'timeout';
+    }
   }
 
-  if (words.action === 'timeout') {
-    const duration = Math.max(60_000, Number(words.timeoutSeconds) * 1000 || 600_000);
-    const done = await member.timeout(duration, 'Mot interdit (VORTEX)').then(() => true).catch(() => false);
-    return done ? `Exclusion temporaire (${Math.round(duration / 60000)} min)` : 'Échec de l’exclusion';
-  }
-
-  return 'Suppression du message';
-}
-
-// Renvoie true quand le message a été traité par le filtre de mots.
-async function handleMessage({ message, member, config }) {
-  const words = config.security?.words;
-  if (!words?.enabled || !(words.entries ?? []).length) return false;
-  if (!message.guild || message.author?.bot) return false;
-  // Une commande n’est pas un message de membre : pas de faux positif.
-  if (message.content.startsWith(config.prefix || PREFIX)) return false;
-  if (isExempt(member, config, message)) return false;
-
-  const match = findMatch(message.content, words.entries);
-  if (!match) return false;
+  if (!reason) return false;
 
   await message.delete().catch(() => null);
-  const action = await applyAction(message, member, words);
+  if (sanction === 'timeout') {
+    await member.timeout(5 * 60 * 1000, 'Spam automatique').catch(() => null);
+  }
 
-  cases.createCase(message.guild, {
-    type: 'automod',
-    userId: member.id,
-    userTag: member.user.tag,
-    moderatorId: message.client.user.id,
-    moderatorTag: message.client.user.tag,
-    reason: `Mot interdit : ${match.word}`,
-  });
+  const notice = await message.channel
+    .send(
+      comp.payload(
+        comp.warning('Message supprimé', `${reason}.`, [{ name: 'Membre', value: `<@${member.id}>` }], 'Automatisation'),
+      ),
+    )
+    .catch(() => null);
+  if (notice) {
+    const timer = setTimeout(() => notice.delete().catch(() => null), 6000);
+    timer.unref?.();
+  }
 
-  await logs
-    .emit(message.guild, config, 'automod', {
-      title: 'Mot interdit détecté',
-      body: `Message retiré dans <#${message.channel.id}>.`,
+  logs
+    .emit(message.guild, config, 'security', {
+      title: 'Message supprimé',
+      description: `${reason}.`,
       fields: [
-        { name: 'Membre', value: `<@${member.id}> (${member.user.tag})` },
-        { name: 'Mot', value: `\`${cut(match.word, 60)}\`` },
-        { name: 'Contenu', value: cut(message.content, 300) },
-        { name: 'Sanction', value: action },
+        { name: 'Membre', value: `<@${member.id}> (${message.author.tag})` },
+        { name: 'Salon', value: `<#${message.channel.id}>` },
+        { name: 'Contenu', value: comp.note(comp.note(String(content).slice(0, 500) || '—')) },
       ],
-      color: COLORS.security,
     })
     .catch(() => null);
 
   return true;
 }
 
+function stateLabel(enabled) {
+  return enabled ? 'Activé' : 'Désactivé';
+}
+
 function buildPanel(config) {
-  const words = config.security.words;
-  const list = (words.entries ?? []).map((entry) => `\`${entry.word}\``).join(' · ');
+  const automod = config.security.automod;
+  const words = automod.words?.entries ?? [];
 
   return comp.panel({
-    eyebrow: 'Filtres automatiques',
-    title: 'Mots interdits',
-    body: words.enabled
-      ? 'Le filtre surveille chaque message et retire les mots de la liste.'
-      : 'Le filtre est désactivé. Active-le avec `+filter on`.',
+    eyebrow: 'Configuration',
+    title: 'Automatisations',
+    description: 'Les filtres suppriment les messages interdits. Les membres du staff et les propriétaires ne sont jamais concernés.',
     fields: [
-      { name: 'État', value: words.enabled ? 'Activé' : 'Désactivé' },
-      { name: 'Sanction', value: actionLabel(words) },
-      { name: 'Mots', value: (words.entries ?? []).length ? list.slice(0, 2500) : 'Aucun mot enregistré' },
+      { name: 'Liens', value: stateLabel(automod.links?.enabled) },
+      { name: 'Invitations', value: stateLabel(automod.invites?.enabled) },
+      { name: 'Spam', value: `${stateLabel(automod.spam?.enabled)} ${comp.note('· exclusion de 5 min')}` },
+      { name: 'Mots interdits', value: `${stateLabel(automod.words?.enabled)} ${comp.note(`· ${words.length} mot(s)`)}` },
+      { name: 'Liste', value: words.length ? words.slice(0, 30).join(', ') + (words.length > 30 ? '…' : '') : 'Aucun mot enregistré' },
     ],
-    footer: `+filter add <mot> ${'·'} +filter remove <mot>`,
-    color: COLORS.security,
+    rows: [
+      comp.row(
+        comp.button('automod:toggle:links', 'Liens', automod.links?.enabled ? 1 : 2),
+        comp.button('automod:toggle:invites', 'Invitations', automod.invites?.enabled ? 1 : 2),
+        comp.button('automod:toggle:spam', 'Spam', automod.spam?.enabled ? 1 : 2),
+        comp.button('automod:toggle:words', 'Mots interdits', automod.words?.enabled ? 1 : 2),
+      ),
+      comp.row(comp.button('automod:words', 'Modifier la liste des mots', 2)),
+    ],
+    hint: 'Clique sur un bouton pour activer ou désactiver le filtre.',
+    footer: 'Automatisations',
   });
 }
 
-function actionLabel(words) {
-  const labels = {
-    delete: 'Suppression du message',
-    timeout: `Exclusion temporaire (${Math.round((Number(words.timeoutSeconds) || 600) / 60)} min)`,
-    kick: 'Expulsion',
-    ban: 'Bannissement',
-  };
-  return labels[words.action] ?? 'Suppression du message';
-}
-
 module.exports = {
-  normalize,
-  findMatch,
-  isExempt,
+  parseWords,
   handleMessage,
   buildPanel,
-  actionLabel,
+  escapeRegExp,
 };

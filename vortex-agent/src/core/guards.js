@@ -17,9 +17,9 @@ const PERMISSION_LABELS = {
   SendMessages: 'Envoyer des messages',
   ReadMessageHistory: 'Voir l’historique des messages',
   AttachFiles: 'Joindre des fichiers',
-  AddReactions: 'Ajouter des réactions',
   EmbedLinks: 'Intégrer des liens',
-  UseExternalEmojis: 'Utiliser des émojis externes',
+  Connect: 'Se connecter',
+  Speak: 'Parler',
 };
 
 function missingPermissions(member, permissionNames = []) {
@@ -41,7 +41,6 @@ function hierarchyProblem(author, target, guild) {
   if (isOwner(author)) return null;
   if (guild.ownerId === author.id) return null;
 
-  // ctx.author est un User : on récupère le membre du serveur pour lire ses rôles.
   const authorMember = author.roles ? author : guild.members.cache.get(author.id);
   const authorTop = authorMember?.roles?.highest?.position ?? 0;
   const targetTop = target.roles?.highest?.position ?? 0;

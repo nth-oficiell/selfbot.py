@@ -22,22 +22,16 @@ function resolveTarget(message, args) {
   };
 }
 
-function resolveRole(message, args) {
-  const mentioned = message.mentions.roles?.first?.() ?? null;
-  const raw = args[0] ? stripId(args[0]) : null;
-  const role = mentioned ?? (raw ? message.guild.roles.cache.get(raw) ?? null : null);
-  const consumed = role ? 1 : 0;
-
-  return {
-    role,
-    consumed,
-    rest: args.slice(consumed),
-  };
+async function resolveMember(guild, message, args) {
+  const { id, consumed } = resolveTarget(message, args);
+  if (!id) return { member: null, consumed: 0, reason: args.join(' ').trim() };
+  const member = guild.members.cache.get(id) ?? (await guild.members.fetch(id).catch(() => null));
+  return { member, consumed, reason: args.slice(consumed).join(' ').trim() };
 }
 
 function resolveChannel(message, token) {
   if (!token) return null;
-  if (token.toLowerCase() === 'ici') return message.channel;
+  if (String(token).toLowerCase() === 'ici') return message.channel;
 
   const id = stripId(token);
   const mentioned = message.mentions.channels?.first?.() ?? null;
@@ -48,50 +42,7 @@ function resolveChannel(message, token) {
 function cut(value, max = 100) {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim();
   if (!text) return 'Aucun';
-  return text.length > max ? `${text.slice(0, Math.max(0, max - 3))}...` : text;
-}
-
-// Découpe un texte long en morceaux de 1900 caractères pour Discord.
-function splitText(value, max = 1900) {
-  const text = String(value ?? '');
-  if (!text) return [];
-  const limit = Math.max(100, Number(max) || 1900);
-  if (text.length <= limit) return [text];
-
-  const chunks = [];
-  let rest = text;
-  while (rest.length > limit) {
-    let at = rest.lastIndexOf('\n', limit);
-    if (at < limit * 0.6) at = rest.lastIndexOf(' ', limit);
-    if (at < limit * 0.6) at = limit;
-    const piece = rest.slice(0, at).trimEnd();
-    if (piece) chunks.push(piece);
-    rest = rest.slice(at).replace(/^\s+/, '');
-  }
-  if (rest.trim()) chunks.push(rest.trimEnd());
-  return chunks;
-}
-
-// Garde les retours à la ligne et les espaces internes, nettoie seulement les bords.
-function cleanText(value) {
-  return String(value ?? '')
-    .replace(/\\n/g, '\n')
-    .split('\n')
-    .map((line) => line.replace(/[ \t]+$/g, ''))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/^\n+|\n+$/g, '')
-    .trim();
-}
-
-function truncateText(value, max = 3000) {
-  const text = String(value ?? '');
-  if (text.length <= max) return text;
-
-  const slice = text.slice(0, max - 1);
-  const lastBreak = slice.lastIndexOf('\n');
-  const body = lastBreak > max * 0.6 ? slice.slice(0, lastBreak) : slice;
-  return `${body.trimEnd()}…`;
+  return text.length > max ? `${text.slice(0, Math.max(0, max - 1))}…` : text;
 }
 
 function escapeHtml(value) {
@@ -111,55 +62,83 @@ function replacePlaceholders(template, member) {
     .replace(/{membercount}/g, String(member.guild.memberCount));
 }
 
-function parseColor(input) {
-  if (!input) return null;
-  const value = String(input).trim().replace(/^#|^0x/i, '');
-  if (!/^[0-9a-f]{6}$/i.test(value)) return null;
-  return Number.parseInt(value, 16);
+function timestamp(milliseconds, style = 'R') {
+  const seconds = Math.floor(Number(milliseconds) / 1000);
+  if (!Number.isFinite(seconds)) return '—';
+  return `<t:${seconds}:${style}>`;
 }
 
-function chunk(list, size) {
-  const output = [];
-  for (let index = 0; index < list.length; index += size) {
-    output.push(list.slice(index, index + size));
+const DURATION_UNITS = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+  w: 7 * 24 * 60 * 60 * 1000,
+};
+
+// « 10m », « 2h30m », « 1j » (j = jour) → millisecondes. Renvoie null si invalide.
+function parseDuration(input) {
+  const text = String(input ?? '').trim().toLowerCase().replace(/j/g, 'd');
+  if (!text) return null;
+
+  const unit = text.endsWith('s') || text.endsWith('m') || text.endsWith('h') || text.endsWith('d') || text.endsWith('w')
+    ? text
+    : `${text}m`;
+
+  const matches = unit.match(/(\d+)\s*([smhdw])/g);
+  if (!matches || matches.join('') !== unit.replace(/\s+/g, '').replace(/(\d+)([j])/g, '$1d')) {
+    if (!/^(\d+\s*[smhdw])+$/.test(unit)) return null;
   }
-  return output;
-}
 
-function randomId() {
-  return Math.random().toString(36).slice(2, 8);
-}
-
-function pickWinners(participants, count) {
-  const pool = [...new Set(participants)];
-  const winners = [];
-  while (winners.length < count && pool.length > 0) {
-    const index = Math.floor(Math.random() * pool.length);
-    winners.push(pool.splice(index, 1)[0]);
+  let total = 0;
+  for (const match of unit.matchAll(/(\d+)\s*([smhdw])/g)) {
+    total += Number(match[1]) * DURATION_UNITS[match[2]];
   }
-  return winners;
+  return total > 0 ? total : null;
 }
 
-function isStaff(member) {
+function formatDuration(milliseconds) {
+  let rest = Math.max(0, Math.round(Number(milliseconds) || 0));
+  const days = Math.floor(rest / 86400000);
+  rest %= 86400000;
+  const hours = Math.floor(rest / 3600000);
+  rest %= 3600000;
+  const minutes = Math.floor(rest / 60000);
+  const seconds = Math.floor((rest % 60000) / 1000);
+
+  const parts = [];
+  if (days) parts.push(`${days} j`);
+  if (hours) parts.push(`${hours} h`);
+  if (minutes) parts.push(`${minutes} min`);
+  if (seconds && !days && !hours) parts.push(`${seconds} s`);
+  return parts.length ? parts.join(' ') : '0 s';
+}
+
+function canManageTickets(member, permissions = null) {
   if (!member) return false;
   if (isOwner(member)) return true;
-  return member.permissions.has('ManageMessages') || member.permissions.has('Administrator');
+  const perms = permissions ?? member.permissions;
+  return Boolean(perms?.has?.('ManageChannels') || perms?.has?.('Administrator'));
+}
+
+function canConfigure(member, permissions = null) {
+  if (!member) return false;
+  if (isOwner(member)) return true;
+  const perms = permissions ?? member.permissions;
+  return Boolean(perms?.has?.('ManageGuild') || perms?.has?.('Administrator'));
 }
 
 module.exports = {
+  stripId,
   resolveTarget,
-  resolveRole,
+  resolveMember,
   resolveChannel,
   cut,
-  splitText,
-  cleanText,
-  truncateText,
   escapeHtml,
   replacePlaceholders,
-  parseColor,
-  chunk,
-  randomId,
-  pickWinners,
-  isStaff,
-  stripId,
+  timestamp,
+  parseDuration,
+  formatDuration,
+  canManageTickets,
+  canConfigure,
 };

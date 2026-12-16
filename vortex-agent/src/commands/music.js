@@ -1,111 +1,99 @@
 'use strict';
 
-// Musique : lecture via yt-dlp + ffmpeg (SoundCloud, YouTube, liens directs),
-// avec play-dl en secours. Le bot reste dans le vocal entre les pistes.
 const comp = require('../core/components');
 const music = require('../core/music');
-const { COLORS } = require('../core/constants');
 const { cut } = require('../core/helpers');
 
-function panel(title, body, fields, color = COLORS.base) {
-  return comp.panel({ title, body, fields, color, humor: false, footer: 'Musique' });
+function footer() {
+  return 'Musique';
 }
 
-function queueList(guildId) {
-  const queue = music.queues.get(guildId);
-  if (!queue) return [];
-
-  const lines = [];
-  if (queue.current) {
-    lines.push(`**En lecture** · ${cut(queue.current.title, 70)} ${comp.note(`(${queue.current.duration})`)}`);
-  }
-
-  queue.tracks.slice(0, 10).forEach((track, index) => {
-    lines.push(`${index + 1}. ${cut(track.title, 60)} ${comp.note(`(${track.duration})`)}`);
-  });
-
-  if (queue.tracks.length > 10) {
-    lines.push(comp.note(`et ${queue.tracks.length - 10} autre(s) piste(s)`));
-  }
-
-  return lines;
+function trackLine(track, index) {
+  return `**${index}.** ${cut(track.title, 70)} ${comp.note(`· ${track.duration}${track.requesterId ? ` · <@${track.requesterId}>` : ''}`)}`;
 }
 
-async function pauseCommand(ctx, action) {
-  const queue = music.queues.get(ctx.guild.id);
-  if (!queue?.current) {
-    return ctx.reply(panel('Aucune lecture', 'Rien ne joue pour le moment.', [], COLORS.warning));
-  }
-
-  const done = action === 'pause' ? music.pause(ctx.guild.id) : music.resume(ctx.guild.id);
-  if (!done) {
-    return ctx.reply(
-      panel(
-        action === 'pause' ? 'Impossible de mettre en pause' : 'Aucune pause en cours',
-        action === 'pause' ? 'La musique n’est pas en cours de lecture.' : 'Lance `+pause` avant `+resume`.',
-        [],
-        COLORS.warning,
-      ),
-    );
-  }
-
-  const title = action === 'pause' ? 'Pause' : 'Reprise';
-  const body = action === 'pause'
-    ? `**${cut(queue.current.title, 80)}** est en pause.`
-    : `**${cut(queue.current.title, 80)}** reprend.`;
-  return ctx.reply(panel(title, body, [], COLORS.success));
-}
-
-module.exports = [
+const commands = [
   {
     name: 'play',
     category: 'music',
-    description: 'Jouer une musique dans le salon vocal',
-    usage: '+play <recherche|lien>',
+    description: 'Lire une musique ou l’ajouter à la file',
+    usage: '+play <titre ou lien>',
+    botPerms: ['Connect', 'Speak'],
     async execute(ctx) {
-      const query = ctx.rawArgs.trim() || ctx.args.join(' ').trim();
-      if (!query) {
-        return ctx.reply(
-          panel('Musique', 'Donne un titre ou un lien : `+play daft punk - one more time`.', [
-            { name: 'Sources', value: 'YouTube, SoundCloud, liens audio directs' },
-            { name: 'Astuce', value: 'Si YouTube bloque, la recherche passe par SoundCloud.' },
-          ]),
-        );
+      const query = ctx.args.join(' ').trim();
+      if (!query) return ctx.fail('Recherche manquante', `\`${ctx.prefix}play <titre ou lien>\``);
+
+      const voiceChannel = ctx.member.voice?.channel;
+      if (!voiceChannel) {
+        return ctx.fail('Salon vocal requis', 'Rejoins un salon vocal avant de lancer la musique.');
       }
 
-      let track;
-      try {
-        track = await music.resolve(query, ctx.author.id);
-      } catch (error) {
-        return ctx.reply(panel('Recherche impossible', `La recherche a échoué.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``, [], COLORS.error));
+      const queue = music.getQueue(ctx.guild.id);
+      if (queue.connection && queue.voiceChannelId && queue.voiceChannelId !== voiceChannel.id) {
+        return ctx.fail('Déjà en vocal', `Je joue déjà dans <#${queue.voiceChannelId}>. Rejoins ce salon ou utilise \`${ctx.prefix}stop\`.`);
       }
 
+      const loading = await ctx.reply(
+        comp.panel({
+          eyebrow: 'Musique',
+          title: 'Recherche',
+          description: `Recherche de **${cut(query, 80)}**…`,
+          footer: footer(),
+        }),
+      );
+
+      const track = await music.resolve(query, ctx.author.id).catch(() => null);
       if (!track) {
-        return ctx.reply(panel('Aucun résultat', 'Rien trouvé pour cette recherche.', [], COLORS.warning));
+        if (loading?.edit) {
+          await loading
+            .edit(
+              comp.payload(
+                comp.failure('Aucun résultat', `Aucune piste trouvée pour **${cut(query, 80)}**.`),
+              ),
+            )
+            .catch(() => null);
+        }
+        return null;
       }
 
-      let queue;
       try {
         await music.connect(ctx);
-        queue = music.getQueue(ctx.guild.id);
-        queue.tracks.push(track);
       } catch (error) {
-        return ctx.reply(panel('Lecture impossible', `\`\`\`${String(error.message).slice(0, 300)}\`\`\``, [
-          { name: 'Vérifier', value: 'Je dois pouvoir rejoindre ton salon vocal et parler dedans.' },
-        ], COLORS.error));
+        if (loading?.edit) {
+          await loading.edit(comp.payload(comp.failure('Connexion vocale impossible', String(error.message).slice(0, 300)))).catch(() => null);
+        }
+        return null;
       }
 
-      const started = !queue.current && !queue.advancing;
-      const waiting = Math.max(0, queue.tracks.length - (started ? 1 : 0));
-      music.start(ctx.client, ctx.guild.id).catch((error) => {
-        console.error('[MUSIQUE] Démarrage :', error?.message ?? error);
-      });
+      queue.tracks.push(track);
+      const started = await music.start(ctx.client, ctx.guild.id).catch(() => null);
 
-      return ctx.reply(panel(started ? 'Lecture lancée' : 'Piste ajoutée', `**${cut(track.title, 80)}** ${comp.note(`· ${track.duration}`)}`, [
-        { name: 'Source', value: track.source ?? 'Audio' },
-        { name: 'Salon', value: ctx.member?.voice?.channelId ? `<#${ctx.member.voice.channelId}>` : 'Inconnu' },
-        { name: 'File', value: `${waiting} piste(s) en attente` },
-      ], COLORS.success));
+      const panel = started && started.url === track.url
+        ? comp.panel({
+            eyebrow: 'Musique',
+            title: 'Lecture lancée',
+            description: `**${cut(track.title, 100)}**`,
+            fields: [
+              { name: 'Durée', value: track.duration },
+              { name: 'Source', value: track.source || 'Audio' },
+              { name: 'Demandé par', value: `<@${ctx.author.id}>` },
+            ],
+            footer: footer(),
+          })
+        : comp.panel({
+            eyebrow: 'Musique',
+            title: 'Ajoutée à la file',
+            description: `**${cut(track.title, 100)}**`,
+            fields: [
+              { name: 'Durée', value: track.duration },
+              { name: 'Position', value: `${queue.tracks.length}` },
+              { name: 'Demandé par', value: `<@${ctx.author.id}>` },
+            ],
+            footer: footer(),
+          });
+
+      if (loading?.edit) await loading.edit(comp.payload(panel)).catch(() => null);
+      return null;
     },
   },
   {
@@ -114,30 +102,22 @@ module.exports = [
     description: 'Passer à la piste suivante',
     usage: '+skip',
     async execute(ctx) {
-      const queue = music.queues.get(ctx.guild.id);
-      if (!queue?.current) {
-        return ctx.reply(panel('Aucune lecture', 'Rien ne joue pour le moment.', [], COLORS.warning));
-      }
-
-      const skipped = queue.current.title;
-      const next = await music.skip(ctx.client, ctx.guild.id);
-
-      return ctx.reply(panel('Piste passée', `**${cut(skipped, 80)}**`, [
-        { name: 'Suite', value: next ? 'La piste suivante démarre.' : 'La file est vide, je reste dans le vocal.' },
-      ], COLORS.base));
+      const queue = music.getQueue(ctx.guild.id);
+      if (!queue.current) return ctx.info('Aucune musique', 'Aucune musique ne joue actuellement.');
+      const skipped = await music.skip(ctx.client, ctx.guild.id).catch(() => false);
+      if (skipped) return ctx.ok('Piste passée', 'La piste suivante démarre.');
+      return ctx.info('File vide', 'Aucune piste suivante : la lecture est arrêtée.');
     },
   },
   {
     name: 'stop',
     category: 'music',
-    description: 'Arrêter la musique et quitter le vocal',
+    description: 'Arrêter la musique et libérer le salon vocal',
     usage: '+stop',
     async execute(ctx) {
-      if (!music.stop(ctx.guild.id)) {
-        return ctx.reply(panel('Aucune lecture', 'Rien ne joue pour le moment.', [], COLORS.warning));
-      }
-
-      return ctx.reply(panel('Musique arrêtée', 'La file est vide et je quitte le vocal.', [], COLORS.base));
+      const stopped = music.stop(ctx.guild.id);
+      if (!stopped) return ctx.info('Aucune musique', 'Je ne suis pas en vocal.');
+      return ctx.ok('Lecture arrêtée', 'La file est vidée et je quitte le salon vocal.');
     },
   },
   {
@@ -146,250 +126,109 @@ module.exports = [
     description: 'Mettre la musique en pause',
     usage: '+pause',
     async execute(ctx) {
-      return pauseCommand(ctx, 'pause');
+      const paused = music.pause(ctx.guild.id);
+      if (!paused) return ctx.info('Aucune musique', 'Aucune musique ne joue actuellement.');
+      return ctx.ok('En pause', 'Utilise `+resume` pour reprendre la lecture.');
     },
   },
   {
     name: 'resume',
     category: 'music',
-    description: 'Reprendre la musique après une pause',
+    description: 'Reprendre la musique',
     usage: '+resume',
     async execute(ctx) {
-      return pauseCommand(ctx, 'resume');
-    },
-  },
-  {
-    name: 'np',
-    category: 'music',
-    description: 'Afficher la musique en cours',
-    usage: '+np',
-    async execute(ctx) {
-      const queue = music.queues.get(ctx.guild.id);
-      if (!queue?.current) {
-        return ctx.reply(panel('Aucune lecture', 'Rien ne joue pour le moment. Lance `+play <titre>`.', [], COLORS.warning));
-      }
-
-      return ctx.reply(panel('En lecture', `**${cut(queue.current.title, 100)}**`, [
-        { name: 'Durée', value: queue.current.duration },
-        { name: 'Source', value: queue.current.source ?? 'Audio' },
-        { name: 'Demandé par', value: `<@${queue.current.requesterId}>` },
-        { name: 'Volume', value: `${queue.volume}%` },
-        { name: 'Boucle', value: queue.loop },
-        { name: 'File', value: `${queue.tracks.length} piste(s) en attente` },
-      ], COLORS.primary));
+      const resumed = music.resume(ctx.guild.id);
+      if (!resumed) return ctx.info('Aucune musique', 'La musique n’est pas en pause.');
+      return ctx.ok('Lecture reprise', 'La musique reprend.');
     },
   },
   {
     name: 'queue',
     category: 'music',
-    description: 'Afficher la file de lecture',
+    description: 'Afficher la file d’attente',
     usage: '+queue',
     async execute(ctx) {
-      const lines = queueList(ctx.guild.id);
-      if (!lines.length) {
-        return ctx.reply(panel('File vide', 'Lance `+play <titre>` pour ajouter une piste.', [], COLORS.warning));
+      const queue = music.getQueue(ctx.guild.id);
+      if (!queue.current && !queue.tracks.length) {
+        return ctx.info('File vide', 'Aucune musique en cours ni en attente.');
       }
 
-      const queue = music.queues.get(ctx.guild.id);
-      return ctx.reply(panel('File de lecture', lines.join('\n'), [
-        { name: 'Volume', value: `${queue?.volume ?? 100}%` },
-        { name: 'Boucle', value: queue?.loop ?? 'off' },
-      ], COLORS.primary));
+      const upcoming = queue.tracks.slice(0, 10).map((track, index) => trackLine(track, index + 1)).join('\n');
+      const loopLabels = { off: 'Désactivée', song: 'Piste en boucle', queue: 'File en boucle' };
+
+      return ctx.reply(
+        comp.panel({
+          eyebrow: 'Musique',
+          title: 'File d’attente',
+          fields: [
+            {
+              name: 'En lecture',
+              value: queue.current
+                ? `**${cut(queue.current.title, 80)}** ${comp.note(`· ${queue.current.duration}${queue.current.requesterId ? ` · <@${queue.current.requesterId}>` : ''}`)}`
+                : 'Aucune',
+            },
+            { name: 'À suivre', value: upcoming || 'Aucune piste en attente' },
+            {
+              name: 'Réglages',
+              value: `Volume **${queue.volume} %** · Boucle **${loopLabels[queue.loop] ?? queue.loop}** · **${queue.tracks.length}** piste(s) en attente`,
+            },
+          ],
+          footer: footer(),
+        }),
+      );
     },
   },
   {
     name: 'volume',
     category: 'music',
-    description: 'Régler le volume de 0 à 200',
-    usage: '+volume <0-200>',
+    description: 'Régler le volume de la musique',
+    usage: '+volume [0-200]',
     async execute(ctx) {
-      const raw = (ctx.args[0] ?? '').replace('%', '');
-      const queue = music.queues.get(ctx.guild.id);
-      const current = queue?.volume ?? 100;
-
-      let value = Number.parseInt(raw, 10);
-      if (!Number.isFinite(value)) {
-        return ctx.reply(panel('Volume actuel', `${current}%`, [
-          { name: 'Changer', value: '`+volume 80` · `+volume 0` pour couper' },
-        ], COLORS.primary));
+      const queue = music.getQueue(ctx.guild.id);
+      if (!ctx.args[0]) {
+        return ctx.info('Volume', `Volume actuel : **${queue.volume} %**.`, [{ name: 'Changer', value: `\`${ctx.prefix}volume 80\`` }]);
       }
-
-      value = Math.max(0, Math.min(200, value));
-      music.setVolume(ctx.guild.id, value);
-
-      return ctx.reply(panel('Volume réglé', `${value}%`, [], COLORS.success));
+      const value = Number(ctx.args[0]);
+      if (!Number.isFinite(value) || value < 0 || value > 200) {
+        return ctx.fail('Volume invalide', 'Choisis un nombre entre 0 et 200.');
+      }
+      const volume = music.setVolume(ctx.guild.id, value);
+      return ctx.ok('Volume mis à jour', `Volume réglé sur **${volume} %**.`);
     },
   },
   {
     name: 'loop',
     category: 'music',
-    description: 'Boucler la piste ou toute la file',
-    usage: '+loop <off|song|queue>',
+    description: 'Régler la répétition de la musique',
+    usage: '+loop [off|song|queue]',
+    aliases: ['boucle'],
     async execute(ctx) {
-      const mode = (ctx.args[0] ?? '').toLowerCase();
+      const queue = music.getQueue(ctx.guild.id);
       const labels = { off: 'désactivée', song: 'piste en boucle', queue: 'file en boucle' };
-      const queue = music.queues.get(ctx.guild.id);
-
-      if (!labels[mode]) {
-        return ctx.reply(panel('Boucle', labels[queue?.loop ?? 'off'], [
-          { name: 'Options', value: '`+loop off` · `+loop song` · `+loop queue`' },
-        ], COLORS.primary));
+      const arg = (ctx.args[0] || '').toLowerCase();
+      if (!arg) {
+        return ctx.info('Répétition', `Mode actuel : **${labels[queue.loop] ?? queue.loop}**.`, [
+          { name: 'Changer', value: '`+loop off` · `+loop song` · `+loop queue`' },
+        ]);
       }
-
+      const map = { off: 'off', non: 'off', song: 'song', piste: 'song', queue: 'queue', file: 'queue' };
+      const mode = map[arg];
+      if (!mode) return ctx.fail('Mode invalide', 'Utilise `off`, `song` ou `queue`.');
       music.setLoop(ctx.guild.id, mode);
-      return ctx.reply(panel('Boucle modifiée', labels[mode], [], COLORS.success));
+      return ctx.ok('Répétition mise à jour', `Mode : **${labels[mode]}**.`);
     },
   },
   {
     name: 'shuffle',
     category: 'music',
-    description: 'Mélanger la file de lecture',
+    description: 'Mélanger la file d’attente',
     usage: '+shuffle',
     async execute(ctx) {
       const count = music.shuffle(ctx.guild.id);
-      if (!count) {
-        return ctx.reply(panel('File vide', 'Ajoute au moins deux pistes avec `+play`.', [], COLORS.warning));
-      }
-
-      return ctx.reply(panel('File mélangée', `${count} piste(s) mélangée(s).`, [], COLORS.success));
-    },
-  },
-  {
-    name: 'reprise',
-    category: 'music',
-    description: 'Relancer la musique après un arrêt',
-    usage: '+reprise',
-    async execute(ctx) {
-      const queue = music.queues.get(ctx.guild.id);
-      if (!queue || (!queue.current && !queue.tracks.length)) {
-        return ctx.reply(panel('Rien à reprendre', 'La file est vide. Lance `+play <titre>`.', [], COLORS.warning));
-      }
-
-      try {
-        await music.connect(ctx);
-        await music.start(ctx.client, ctx.guild.id);
-      } catch (error) {
-        return ctx.reply(panel('Reprise impossible', `\`\`\`${String(error.message).slice(0, 300)}\`\`\``, [], COLORS.error));
-      }
-
-      return ctx.reply(panel('Musique relancée', 'La lecture reprend.', [], COLORS.success));
-    },
-  },
-  {
-    name: 'lyrics',
-    category: 'music',
-    description: 'Chercher les paroles d’une chanson',
-    usage: '+lyrics <titre>',
-    async execute(ctx) {
-      const query = ctx.args.join(' ').trim() || music.queues.get(ctx.guild.id)?.current?.title || '';
-      if (!query) {
-        return ctx.reply(panel('Titre manquant', 'Donne un titre : `+lyrics daft punk - one more time`.', [], COLORS.warning));
-      }
-
-      try {
-        const suggest = await fetch(`https://api.lyrics.ovh/suggest/${encodeURIComponent(query)}`, {
-          signal: AbortSignal.timeout(8000),
-        });
-        const data = await suggest.json();
-        const first = data?.data?.[0];
-        if (!first) return ctx.reply(panel('Aucun résultat', `Rien trouvé pour **${cut(query, 80)}**.`, [], COLORS.warning));
-
-        const artist = first.artist?.name ?? '';
-        const title = first.title ?? '';
-        const response = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`, {
-          signal: AbortSignal.timeout(8000),
-        });
-        const lyrics = await response.json();
-
-        if (!lyrics?.lyrics) {
-          return ctx.reply(panel('Paroles introuvables', `**${cut(title, 80)}** de **${cut(artist, 60)}** n’a pas de paroles en ligne.`, [], COLORS.warning));
-        }
-
-        const body = String(lyrics.lyrics).replace(/\r/g, '').trim();
-        const chunks = [];
-        for (let index = 0; index < body.length && chunks.length < 3; index += 3500) {
-          chunks.push(body.slice(index, index + 3500));
-        }
-
-        await ctx.reply(panel(`Paroles · ${cut(title, 60)}`, `${cut(artist, 60)}\n\n${chunks[0]}`, [], COLORS.primary));
-
-        for (const chunk of chunks.slice(1)) {
-          await ctx.channel.send(comp.payload(panel('Suite des paroles', chunk, [], COLORS.primary))).catch(() => null);
-        }
-
-        return null;
-      } catch (error) {
-        return ctx.reply(panel('Recherche impossible', `\`\`\`${String(error.message).slice(0, 300)}\`\`\``, [], COLORS.error));
-      }
-    },
-  },
-  {
-    name: 'playlist',
-    category: 'music',
-    description: 'Sauvegarder et relancer des listes de musiques',
-    usage: '+playlist | +playlist save <nom> | +playlist play <nom> | +playlist delete <nom>',
-    async execute(ctx) {
-      const action = (ctx.args[0] ?? '').toLowerCase();
-      const name = ctx.args[1] ?? '';
-      const saved = music.playlistsOf(ctx.guild.id);
-
-      if (!action) {
-        const names = Object.keys(saved);
-        return ctx.reply(panel('Playlists', names.length
-          ? names.map((entry) => `- **${entry}** ${comp.note(`(${saved[entry].length} piste(s))`)}`).join('\n')
-          : 'Aucune playlist enregistrée.', [
-          { name: 'Sauver la file', value: '`+playlist save <nom>`' },
-          { name: 'Relancer', value: '`+playlist play <nom>`' },
-        ], COLORS.primary));
-      }
-
-      if (action === 'save') {
-        if (!name) return ctx.reply(panel('Nom manquant', 'Format : `+playlist save <nom>`.', [], COLORS.warning));
-
-        const queue = music.queues.get(ctx.guild.id);
-        const urls = [queue?.current?.url, ...(queue?.tracks ?? []).map((track) => track.url)].filter(Boolean);
-        if (!urls.length) return ctx.reply(panel('File vide', 'Il n’y a rien à sauvegarder.', [], COLORS.warning));
-
-        music.savePlaylist(ctx.guild.id, name, urls);
-        return ctx.reply(panel('Playlist sauvegardée', `**${cut(name, 60)}** ${comp.note(`· ${urls.length} piste(s)`)}`, [], COLORS.success));
-      }
-
-      if (action === 'delete') {
-        if (!name) return ctx.reply(panel('Nom manquant', 'Format : `+playlist delete <nom>`.', [], COLORS.warning));
-        const removed = music.deletePlaylist(ctx.guild.id, name);
-        return ctx.reply(panel(removed ? 'Playlist supprimée' : 'Playlist introuvable', `**${cut(name, 60)}**`, [], removed ? COLORS.success : COLORS.warning));
-      }
-
-      if (action === 'play') {
-        if (!name || !saved[name.toLowerCase()]) {
-          return ctx.reply(panel('Playlist introuvable', 'Vérifie le nom avec `+playlist`.', [], COLORS.warning));
-        }
-
-        try {
-          await music.connect(ctx);
-        } catch (error) {
-          return ctx.reply(panel('Lecture impossible', `\`\`\`${String(error.message).slice(0, 300)}\`\`\``, [], COLORS.error));
-        }
-
-        const queue = music.getQueue(ctx.guild.id);
-        let added = 0;
-
-        for (const url of saved[name.toLowerCase()]) {
-          try {
-            const track = await music.resolve(url, ctx.author.id);
-            if (!track) continue;
-            queue.tracks.push(track);
-            added += 1;
-          } catch {
-            continue;
-          }
-        }
-
-        music.start(ctx.client, ctx.guild.id).catch(() => null);
-        return ctx.reply(panel('Playlist lancée', `**${cut(name, 60)}** ${comp.note(`· ${added} piste(s)`)}`, [], COLORS.success));
-      }
-
-      return ctx.reply(panel('Action inconnue', 'Options : `save`, `play`, `delete`.', [], COLORS.warning));
+      if (!count) return ctx.info('File vide', 'Aucune piste en attente à mélanger.');
+      return ctx.ok('File mélangée', `**${count}** piste(s) mélangée(s).`);
     },
   },
 ];
+
+module.exports = commands;

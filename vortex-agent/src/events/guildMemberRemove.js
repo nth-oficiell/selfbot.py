@@ -1,59 +1,45 @@
 'use strict';
 
+const { Events } = require('discord.js');
 const comp = require('../core/components');
 const db = require('../core/database');
 const logs = require('../core/logs');
-const { COLORS } = require('../core/constants');
 const { replacePlaceholders } = require('../core/helpers');
-const extraGuards = require('../core/extraGuards');
-const extraAutomation = require('../core/extraAutomation');
 
 module.exports = {
-  name: 'guildMemberRemove',
+  name: Events.GuildMemberRemove ?? 'guildMemberRemove',
   async execute(client, member) {
-    if (member.user?.bot) return;
-
+    if (!member.guild) return;
     const config = db.getGuild(member.guild.id);
-    const stickySaved = await extraAutomation.saveStickyRoles(member, config).catch(() => 0);
-    if (stickySaved) db.save();
-    await extraGuards.updateMemberCount(member.guild, config).catch(() => null);
 
-    await logs
+    if (config.goodbye.enabled && config.goodbye.channelId) {
+      const channel = member.guild.channels.cache.get(config.goodbye.channelId);
+      if (channel?.isSendable?.()) {
+        const text = replacePlaceholders(config.goodbye.message || '{username} a quitté le serveur.', member);
+        await channel
+          .send(
+            comp.payload(
+              comp.panel({
+                eyebrow: 'Départ',
+                title: member.user.username,
+                description: text,
+                footer: 'Départ',
+              }),
+            ),
+          )
+          .catch(() => null);
+      }
+    }
+
+    logs
       .emit(member.guild, config, 'members', {
-        title: 'Membre parti',
-        body: `**${member.user?.tag ?? 'Membre inconnu'}** a quitté le serveur.`,
+        title: 'Départ d’un membre',
+        description: `<@${member.id}> a quitté le serveur.`,
         fields: [
-          { name: 'Identifiant', value: `\`${member.id}\`` },
-          { name: 'Arrivé', value: member.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:R>` : 'Inconnu' },
-          { name: 'Membres', value: String(member.guild.memberCount) },
+          { name: 'Membre', value: `${member.user.tag} (<@${member.id}>)` },
+          { name: 'Rôles', value: member.roles?.cache?.size ? `${Math.max(0, member.roles.cache.size - 1)}` : '—' },
         ],
-        color: COLORS.error,
       })
-      .catch(() => null);
-
-    if (!config.goodbye.enabled || !config.goodbye.channelId) return;
-
-    const channel =
-      member.guild.channels.cache.get(config.goodbye.channelId) ??
-      (await member.guild.channels.fetch(config.goodbye.channelId).catch(() => null));
-
-    if (!channel?.isSendable?.()) return;
-
-    const content = replacePlaceholders(config.goodbye.message, member);
-    const rendered = String(content).replace(/{membercount}/g, String(member.guild.memberCount));
-
-    await channel
-      .send(
-        comp.payload(
-          comp.panel({
-            title: member.guild.name,
-            body: rendered.replace(/<@\d+>/g, `**${member.user?.username ?? 'Membre'}**`),
-            fields: [{ name: 'Membre', value: `${member.user?.tag ?? 'Inconnu'}` }],
-            footer: 'VORTEX AGENT - Départ',
-            color: COLORS.base,
-          }),
-        ),
-      )
       .catch(() => null);
   },
 };
