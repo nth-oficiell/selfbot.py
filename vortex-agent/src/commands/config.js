@@ -257,7 +257,7 @@ const commands = [
           eyebrow: 'Embed',
           title: 'Créer un embed',
           description: 'Embed gris Discord, envoyé dans ce salon.',
-          rows: [comp.row(comp.button('embed:create', 'Créer l’embed', 1))],
+          rows: [comp.select('embed:do', 'Créer un embed', [{ label: 'Créer l’embed', value: 'create' }])],
           footer: 'Embed',
         }),
       );

@@ -67,3 +67,4 @@ Relance 2026-12-17 - connexion sans Presence Intent si refuse par Discord
 Relance 2026-12-17 - bot lance dans un conteneur Docker (ffmpeg et yt-dlp dans l'image)
 Relance 2026-12-17 - refonte visuelle : embeds et conteneurs gris Discord, textes courts, valeurs en code
 Relance 2026-12-17 - config en sélecteurs, textes encore réduits
+Relance 2026-12-17 - tous les panneaux en sélecteurs (tickets, studio, embed)

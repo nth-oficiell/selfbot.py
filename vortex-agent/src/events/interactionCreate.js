@@ -52,7 +52,7 @@ async function handleHelp(interaction) {
   return interaction.update(updateView(buildHelp(interaction.client, interaction.values[0], prefix, owner)));
 }
 
-// ---------- Tickets (boutons des panneaux et des salons de ticket) ----------
+// ---------- Tickets (menus des panneaux et des salons de ticket) ----------
 
 function memberHasSupport(interaction, config, ticket) {
   const panel = ticketsCore.panelById(config, ticket.panelId);
@@ -143,15 +143,20 @@ async function handleTicket(interaction, action, rest) {
             { name: 'Ouvert', value: timestamp(ticket.createdAt) },
           ],
           rows: [
-            comp.row(
-              comp.button(`ticket:close-confirm:${interaction.channelId}`, 'Confirmer', 4),
-              comp.button('ticket:close-cancel', 'Annuler', 2),
-            ),
+            comp.select(`ticket:closedo:${interaction.channelId}`, 'Confirmer la fermeture', [
+              { label: 'Confirmer', value: 'confirm' },
+              { label: 'Annuler', value: 'cancel' },
+            ]),
           ],
           footer: 'Ticket',
         }),
       ),
     );
+  }
+
+  if (action === 'closedo' && interaction.isStringSelectMenu()) {
+    const choice = interaction.values[0] === 'confirm' ? 'close-confirm' : 'close-cancel';
+    return handleTicket(interaction, choice, rest);
   }
 
   if (action === 'close-cancel') {
@@ -272,7 +277,7 @@ async function handleTicket(interaction, action, rest) {
     );
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Menu expiré.')));
 }
 
 // ---------- Studio des tickets ----------
@@ -283,7 +288,21 @@ async function handleStudio(interaction, action, rest) {
 
   if (action === 'root') return interaction.update(updateView(ticketsCore.buildStudioRoot(guild, config)));
 
-  if (action === 'new' && interaction.isButton()) {
+  if (action === 'do' && interaction.isStringSelectMenu()) {
+    return handleStudio(interaction, interaction.values[0], rest);
+  }
+
+  if (action === 'action' && interaction.isStringSelectMenu()) {
+    const panelId = rest[0];
+    const value = interaction.values[0];
+    return handleStudio(interaction, value, value === 'root' ? [] : [panelId]);
+  }
+
+  if (action === 'confirm' && interaction.isStringSelectMenu()) {
+    return handleStudio(interaction, interaction.values[0], rest);
+  }
+
+  if (action === 'new') {
     return interaction.showModal(
       comp.modal('m:ts:new', 'Nouveau panneau de ticket', [
         { id: 'name', label: 'Nom interne', placeholder: 'ex : Support général', required: true, maxLength: 60 },
@@ -310,20 +329,20 @@ async function handleStudio(interaction, action, rest) {
     );
   }
 
-  if (action === 'edit' && interaction.isButton()) {
+  if (action === 'edit') {
     const panel = ticketsCore.panelById(config, rest[0]);
     if (!panel) return interaction.update(updateView(ticketsCore.buildPanelList(guild, config)));
     return interaction.showModal(
       comp.modal(`m:ts:edit:${panel.id}`, 'Modifier le panneau', [
         { id: 'title', label: 'Titre affiché', value: panel.title, required: true, maxLength: 100 },
-        { id: 'button', label: 'Texte du bouton', value: panel.buttonLabel || 'Ouvrir un ticket', required: true, maxLength: 80 },
+        { id: 'button', label: 'Texte du menu', value: panel.buttonLabel || 'Ouvrir un ticket', required: true, maxLength: 80 },
         { id: 'description', label: 'Description', value: panel.description || '', paragraph: true, required: false, maxLength: 1000 },
         { id: 'name', label: 'Nom interne', value: panel.name, required: true, maxLength: 60 },
       ]),
     );
   }
 
-  if (action === 'publish' && interaction.isButton()) {
+  if (action === 'publish') {
     const panel = ticketsCore.panelById(config, rest[0]);
     if (!panel) return interaction.update(updateView(ticketsCore.buildPanelList(guild, config)));
     if (!panel.channelId) {
@@ -335,7 +354,7 @@ async function handleStudio(interaction, action, rest) {
     return interaction.update(updateView(ticketsCore.buildPanelEditor(guild, config, panel, result.message)));
   }
 
-  if (action === 'reset' && interaction.isButton()) {
+  if (action === 'reset') {
     const panel = ticketsCore.panelById(config, rest[0]);
     if (!panel) return interaction.update(updateView(ticketsCore.buildPanelList(guild, config)));
     panel.categoryId = null;
@@ -346,7 +365,7 @@ async function handleStudio(interaction, action, rest) {
     );
   }
 
-  if (action === 'delete' && interaction.isButton()) {
+  if (action === 'delete') {
     const panel = ticketsCore.panelById(config, rest[0]);
     if (!panel) return interaction.update(updateView(ticketsCore.buildPanelList(guild, config)));
     return interaction.update(
@@ -356,10 +375,10 @@ async function handleStudio(interaction, action, rest) {
           title: 'Supprimer le panneau',
           description: `**${cut(panel.title || panel.name, 80)}** et son message seront supprimés.`,
           rows: [
-            comp.row(
-              comp.button(`ts:delete-confirm:${panel.id}`, 'Supprimer', 4),
-              comp.button(`ts:view:${panel.id}`, 'Annuler', 2),
-            ),
+            comp.select(`ts:confirm:${panel.id}`, 'Supprimer le panneau', [
+              { label: 'Supprimer', value: 'delete-confirm' },
+              { label: 'Annuler', value: 'view' },
+            ]),
           ],
           footer: 'Tickets',
         }),
@@ -367,7 +386,7 @@ async function handleStudio(interaction, action, rest) {
     );
   }
 
-  if (action === 'delete-confirm' && interaction.isButton()) {
+  if (action === 'delete-confirm') {
     const panel = ticketsCore.panelById(config, rest[0]);
     if (panel) {
       await ticketsCore.deletePublishedPanel(guild, panel).catch(() => null);
@@ -415,8 +434,11 @@ async function handleStudio(interaction, action, rest) {
     return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Réglage enregistré.')));
   }
 
-  if (action === 'setting' && interaction.isButton()) {
-    const key = rest[0];
+  if (action === 'setting' && interaction.isStringSelectMenu()) {
+    const key = interaction.values[0];
+    if (key === 'root') {
+      return interaction.update(updateView(ticketsCore.buildStudioRoot(guild, config)));
+    }
     if (key === 'dm') {
       config.tickets.dmTranscript = !config.tickets.dmTranscript;
       db.save();
@@ -453,7 +475,7 @@ async function handleStudio(interaction, action, rest) {
     }
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Menu expiré.')));
 }
 
 // ---------- Configuration ----------
@@ -703,7 +725,7 @@ async function handleConfig(interaction, action, rest) {
     return interaction.update(updateView(statusRoles.buildPanel(guild, config)));
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Menu expiré.')));
 }
 
 // ---------- Journaux ----------
@@ -756,7 +778,7 @@ async function handleLogs(interaction, action, rest) {
     return interaction.update(updateView(logs.buildOverview(guild, config)));
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Menu expiré.')));
 }
 
 // ---------- Automodérations ----------
@@ -811,12 +833,12 @@ async function handleAutomod(interaction, action, rest) {
     return interaction.update(updateView(automod.buildPanel(config)));
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Menu expiré.')));
 }
 
 // ---------- Embed ----------
 
-async function handleEmbedButton(interaction) {
+async function handleEmbedCreate(interaction) {
   if (!isOwner(interaction.member) && !interaction.memberPermissions?.has('ManageMessages')) {
     return deny(interaction, 'Permission refusée', 'Permission **Gérer les messages** requise.');
   }
@@ -1062,13 +1084,14 @@ module.exports = {
         return await handleHelp(interaction);
       }
 
-      if (scope === 'ticket') return await handleTicket(interaction, action, rest);
-
-      if (scope === 'ts' && interaction.isButton?.()) {
-        if (!(await requireTicketStaff(interaction))) return null;
-        return await handleStudio(interaction, action, rest);
+      if (scope === 'ticket') {
+        if (action === 'do' && interaction.isStringSelectMenu()) {
+          return await handleTicket(interaction, interaction.values[0], rest);
+        }
+        return await handleTicket(interaction, action, rest);
       }
-      if (scope === 'ts' && (interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu())) {
+
+      if (scope === 'ts') {
         if (!(await requireTicketStaff(interaction))) return null;
         return await handleStudio(interaction, action, rest);
       }
@@ -1088,8 +1111,8 @@ module.exports = {
         return await handleAutomod(interaction, action, rest);
       }
 
-      if (scope === 'embed' && action === 'create' && interaction.isButton()) {
-        return await handleEmbedButton(interaction);
+      if (scope === 'embed' && action === 'do' && interaction.isStringSelectMenu() && interaction.values[0] === 'create') {
+        return await handleEmbedCreate(interaction);
       }
 
       if (interaction.isModalSubmit()) return await handleModal(interaction);

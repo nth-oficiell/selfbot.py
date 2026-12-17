@@ -1,6 +1,6 @@
 'use strict';
 
-const { ChannelType, PermissionFlagsBits, ButtonStyle } = require('discord.js');
+const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const db = require('./database');
 const comp = require('./components');
 const logs = require('./logs');
@@ -49,15 +49,13 @@ function hasSupportRole(member, config, ticket, panel, permissions = null) {
 
 function ticketActionsRows() {
   return [
-    comp.row(
-      comp.button('ticket:claim', 'Prendre', 1),
-      comp.button('ticket:transcript', 'Transcription', 2),
-      comp.button('ticket:close', 'Fermer', 4),
-    ),
-    comp.row(
-      comp.button('ticket:add', 'Ajouter', 2),
-      comp.button('ticket:rename', 'Renommer', 2),
-    ),
+    comp.select('ticket:do', 'Actions du ticket', [
+      { label: 'Prendre en charge', value: 'claim' },
+      { label: 'Transcription', value: 'transcript' },
+      { label: 'Fermer', value: 'close' },
+      { label: 'Ajouter un membre', value: 'add' },
+      { label: 'Renommer', value: 'rename' },
+    ]),
   ];
 }
 
@@ -70,12 +68,10 @@ function buildPublicPanel(config, panel) {
     description: panel?.description || 'Besoin d’aide ? Ouvre un ticket privé.',
     hint: supportId ? `Support : <@&${supportId}>` : undefined,
     rows: [
-      comp.row(
-        comp.button(
-          panel ? `ticket:open:${panel.id}` : 'ticket:open',
-          panel?.buttonLabel || 'Ouvrir un ticket',
-          ButtonStyle.Primary,
-        ),
+      comp.select(
+        panel ? `ticket:open:${panel.id}` : 'ticket:open',
+        panel?.buttonLabel || 'Ouvrir un ticket',
+        [{ label: cut(panel?.buttonLabel || 'Ouvrir un ticket', 100), value: 'open' }],
       ),
     ],
     footer: panel?.name ? cut(panel.name, 40) : 'Support',
@@ -145,12 +141,12 @@ function buildStudioRoot(guild, config) {
       },
     ],
     rows: [
-      comp.row(
-        comp.button('ts:new', 'Nouveau', ButtonStyle.Primary),
-        comp.button('ts:list', 'Panneaux', ButtonStyle.Secondary),
-        comp.button('ts:settings', 'Réglages', ButtonStyle.Secondary),
-        comp.button('ts:open', 'Ouverts', ButtonStyle.Secondary),
-      ),
+      comp.select('ts:do', 'Tickets', [
+        { label: 'Nouveau panneau', value: 'new' },
+        { label: 'Panneaux', value: 'list' },
+        { label: 'Réglages', value: 'settings' },
+        { label: 'Tickets ouverts', value: 'open' },
+      ]),
     ],
     footer: 'Tickets',
   });
@@ -165,10 +161,10 @@ function buildPanelList(guild, config) {
       title: 'Panneaux',
       description: 'Aucun panneau.',
       rows: [
-        comp.row(
-          comp.button('ts:new', 'Nouveau', ButtonStyle.Primary),
-          comp.button('ts:root', 'Retour', ButtonStyle.Secondary),
-        ),
+        comp.select('ts:do', 'Tickets', [
+          { label: 'Nouveau panneau', value: 'new' },
+          { label: 'Retour', value: 'root' },
+        ]),
       ],
       footer: 'Tickets',
     });
@@ -199,10 +195,10 @@ function buildPanelList(guild, config) {
           description: panel.channelId && guild.channels.cache.has(panel.channelId) ? 'Publié' : 'Non publié',
         })),
       ),
-      comp.row(
-        comp.button('ts:new', 'Nouveau', ButtonStyle.Primary),
-        comp.button('ts:root', 'Retour', ButtonStyle.Secondary),
-      ),
+      comp.select('ts:do', 'Tickets', [
+        { label: 'Nouveau panneau', value: 'new' },
+        { label: 'Retour', value: 'root' },
+      ]),
     ],
     footer: 'Tickets',
   });
@@ -224,7 +220,7 @@ function buildPanelEditor(guild, config, panel, flash) {
     description: panel.description || undefined,
     fields: [
       { name: 'Nom', value: comp.code(cut(panel.name, 80)) },
-      { name: 'Bouton', value: comp.code(cut(panel.buttonLabel || 'Ouvrir un ticket', 80)) },
+      { name: 'Menu', value: comp.code(cut(panel.buttonLabel || 'Ouvrir un ticket', 80)) },
       {
         name: 'Catégorie',
         value: category
@@ -259,13 +255,13 @@ function buildPanelEditor(guild, config, panel, flash) {
       comp.roleSelect(`ts:role:${panel.id}`, 'Rôle du support', {
         defaults: role ? [role.id] : [],
       }),
-      comp.row(
-        comp.button(`ts:edit:${panel.id}`, 'Modifier', ButtonStyle.Primary),
-        comp.button(`ts:publish:${panel.id}`, 'Publier', ButtonStyle.Secondary),
-        comp.button(`ts:reset:${panel.id}`, 'Réinitialiser', ButtonStyle.Secondary),
-        comp.button(`ts:delete:${panel.id}`, 'Supprimer', ButtonStyle.Danger),
-        comp.button('ts:root', 'Retour', ButtonStyle.Secondary),
-      ),
+      comp.select(`ts:action:${panel.id}`, 'Actions du panneau', [
+        { label: 'Modifier', value: 'edit' },
+        { label: 'Publier', value: 'publish' },
+        { label: 'Réinitialiser', value: 'reset' },
+        { label: 'Supprimer', value: 'delete' },
+        { label: 'Retour', value: 'root' },
+      ]),
     ],
     hint: flash || 'Chaque réglage s’enregistre.',
     footer: 'Tickets',
@@ -300,13 +296,13 @@ function buildSettings(guild, config, flash) {
       comp.channelSelect('ts:set:log', 'Journal des transcriptions', [ChannelType.GuildText], {
         defaults: logId ? [logId] : [],
       }),
-      comp.row(
-        comp.button('ts:setting:greeting', 'Accueil', ButtonStyle.Secondary),
-        comp.button('ts:setting:max', 'Max', ButtonStyle.Secondary),
-        comp.button('ts:setting:cooldown', 'Délai', ButtonStyle.Secondary),
-        comp.button('ts:setting:dm', t.dmTranscript ? 'MP : activé' : 'MP : désactivé', ButtonStyle.Secondary),
-        comp.button('ts:root', 'Retour', ButtonStyle.Secondary),
-      ),
+      comp.select('ts:setting', 'Réglages', [
+        { label: 'Accueil', value: 'greeting' },
+        { label: 'Max par membre', value: 'max' },
+        { label: 'Délai', value: 'cooldown' },
+        { label: `Transcription MP : ${t.dmTranscript ? 'activée' : 'désactivée'}`, value: 'dm' },
+        { label: 'Retour', value: 'root' },
+      ]),
     ],
     hint: flash || 'Chaque réglage s’enregistre.',
     footer: 'Tickets',
@@ -321,7 +317,12 @@ function buildOpenList(guild, config) {
       eyebrow: 'Support',
       title: 'Tickets ouverts',
       description: 'Aucun ticket ouvert.',
-      rows: [comp.row(comp.button('ts:root', 'Retour', ButtonStyle.Secondary))],
+      rows: [
+        comp.select('ts:do', 'Tickets', [
+          { label: 'Retour', value: 'root' },
+          { label: 'Nouveau panneau', value: 'new' },
+        ]),
+      ],
       footer: 'Tickets',
     });
   }
@@ -346,7 +347,12 @@ function buildOpenList(guild, config) {
       { name: 'Libres', value: comp.code(entries.length - claimedCount) },
       { name: 'Liste', value: extra > 0 ? `${lines}\n${comp.note(`… et ${extra} autres.`)}` : lines },
     ],
-    rows: [comp.row(comp.button('ts:root', 'Retour', ButtonStyle.Secondary))],
+    rows: [
+        comp.select('ts:do', 'Tickets', [
+          { label: 'Retour', value: 'root' },
+          { label: 'Nouveau panneau', value: 'new' },
+        ]),
+      ],
     footer: 'Tickets',
   });
 }
