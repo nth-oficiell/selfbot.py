@@ -38,6 +38,50 @@ const commands = [
         }),
       );
 
+      if (!/^https?:\/\//i.test(query)) {
+        const results = await music.search(query, ctx.author.id, 8).catch(() => []);
+        if (!results.length) {
+          if (loading?.edit) {
+            await loading
+              .edit(comp.payload(comp.failure('Aucun résultat', comp.code(cut(query, 80)))))
+              .catch(() => null);
+          }
+          return null;
+        }
+
+        const token = music.createPendingSearch(ctx.author.id, ctx.guild.id, results, query);
+        const listPanel = comp.panel({
+          eyebrow: 'Musique',
+          title: 'Résultats',
+          description: comp.code(cut(query, 60)),
+          fields: [
+            {
+              name: 'Trouvées',
+              value: results
+                .map(
+                  (track, index) =>
+                    `**${index + 1}.** ${cut(track.title, 60)} ${comp.note(`· ${track.duration}`)}`,
+                )
+                .join('\n'),
+            },
+          ],
+          rows: [
+            comp.select(
+              `music:pick:${token}`,
+              'Choisir une musique',
+              results.map((track, index) => ({
+                label: cut(track.title, 100),
+                value: String(index),
+                description: `${track.duration} · ${track.source || 'Audio'}`.slice(0, 100),
+              })),
+            ),
+          ],
+          footer: 'Musique',
+        });
+        if (loading?.edit) await loading.edit(comp.payload(listPanel)).catch(() => null);
+        return null;
+      }
+
       const track = await music.resolve(query, ctx.author.id).catch(() => null);
       if (!track) {
         if (loading?.edit) {
@@ -62,29 +106,7 @@ const commands = [
       queue.tracks.push(track);
       const started = await music.start(ctx.client, ctx.guild.id).catch(() => null);
 
-      const panel = started && started.url === track.url
-        ? comp.panel({
-            eyebrow: 'Musique',
-            title: 'Lecture',
-            description: `**${cut(track.title, 100)}**`,
-            fields: [
-              { name: 'Durée', value: comp.code(track.duration) },
-              { name: 'Source', value: comp.code(track.source || 'Audio') },
-              { name: 'Demandé par', value: `<@${ctx.author.id}>` },
-            ],
-            footer: 'Musique',
-          })
-        : comp.panel({
-            eyebrow: 'Musique',
-            title: 'File',
-            description: `**${cut(track.title, 100)}**`,
-            fields: [
-              { name: 'Durée', value: comp.code(track.duration) },
-              { name: 'Position', value: comp.code(queue.tracks.length) },
-              { name: 'Demandé par', value: `<@${ctx.author.id}>` },
-            ],
-            footer: 'Musique',
-          });
+      const panel = music.playbackPanel(track, queue, started, ctx.author.id);
 
       if (loading?.edit) await loading.edit(comp.payload(panel)).catch(() => null);
       return null;

@@ -4,6 +4,7 @@ const comp = require('../core/components');
 const db = require('../core/database');
 const logs = require('../core/logs');
 const ticketsCore = require('../core/tickets');
+const music = require('../core/music');
 const automod = require('../core/automod');
 const statusRoles = require('../core/statusRoles');
 const configMenu = require('../core/configMenu');
@@ -476,6 +477,55 @@ async function handleStudio(interaction, action, rest) {
   }
 
   return interaction.reply(eph(comp.failure('Action inconnue', 'Menu expiré.')));
+}
+
+// ---------- Musique ----------
+
+async function handleMusicPick(interaction, rest) {
+  const token = rest[0];
+  const pending = music.getPendingSearch(token);
+  if (!pending) {
+    return interaction.reply(eph(comp.failure('Recherche expirée', 'Relance la commande.')));
+  }
+  if (pending.userId !== interaction.user.id) {
+    return interaction.reply(eph(comp.failure('Permission refusée', 'Recherche d’un autre membre.')));
+  }
+  const track = pending.results[Number(interaction.values[0])];
+  if (!track) {
+    return interaction.reply(eph(comp.failure('Musique introuvable', 'Relance la recherche.')));
+  }
+
+  const member = interaction.member?.voice
+    ? interaction.member
+    : await interaction.guild.members.fetch(interaction.user.id).catch(() => interaction.member);
+  const voiceChannel = member?.voice?.channel;
+  if (!voiceChannel) {
+    return interaction.reply(eph(comp.failure('Salon vocal requis', 'Rejoins un salon vocal.')));
+  }
+
+  const queue = music.getQueue(interaction.guildId);
+  if (queue.connection && queue.voiceChannelId && queue.voiceChannelId !== voiceChannel.id) {
+    return interaction.reply(eph(comp.failure('Déjà en vocal', `Je joue déjà dans <#${queue.voiceChannelId}>.`)));
+  }
+
+  try {
+    await music.connect({
+      client: interaction.client,
+      guild: interaction.guild,
+      member,
+      channel: interaction.channel,
+    });
+  } catch (error) {
+    return interaction.reply(
+      eph(comp.failure('Connexion vocale impossible', comp.code(String(error.message).slice(0, 200)))),
+    );
+  }
+
+  music.clearPendingSearch(token);
+  const chosen = { ...track, requesterId: interaction.user.id };
+  queue.tracks.push(chosen);
+  const started = await music.start(interaction.client, interaction.guildId).catch(() => null);
+  return interaction.update(updateView(music.playbackPanel(chosen, queue, started, interaction.user.id)));
 }
 
 // ---------- Configuration ----------
@@ -1094,6 +1144,13 @@ module.exports = {
       if (scope === 'ts') {
         if (!(await requireTicketStaff(interaction))) return null;
         return await handleStudio(interaction, action, rest);
+      }
+
+      if (scope === 'music') {
+        if (action === 'pick' && interaction.isStringSelectMenu()) {
+          return await handleMusicPick(interaction, rest);
+        }
+        return null;
       }
 
       if (scope === 'cfg') {

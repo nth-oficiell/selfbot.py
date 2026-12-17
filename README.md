@@ -104,7 +104,7 @@ Un salon général reçoit tous les événements, ou chaque type a son salon dé
 
 ### Musique
 
-`+play <titre ou lien>` cherche et joue une piste ; `+queue`, `+skip`, `+pause`, `+resume`, `+volume`, `+loop`, `+shuffle` et `+stop` gèrent la suite.
+`+play <titre ou lien>` cherche une piste : avec un titre, la liste des résultats s’affiche dans un panneau et on choisit la bonne dans le menu ; avec un lien, la piste démarre directement. `+queue`, `+skip`, `+pause`, `+resume`, `+volume`, `+loop`, `+shuffle` et `+stop` gèrent la suite.
 
 - Le son passe par **yt-dlp** (dernière version) et **ffmpeg**. `play-dl` sert de secours.
 - YouTube bloque souvent les serveurs (« Sign in to confirm you’re not a bot ») : la recherche passe alors par **SoundCloud**, qui fournit des pistes complètes.

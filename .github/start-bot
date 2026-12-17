@@ -68,3 +68,4 @@ Relance 2026-12-17 - bot lance dans un conteneur Docker (ffmpeg et yt-dlp dans l
 Relance 2026-12-17 - refonte visuelle : embeds et conteneurs gris Discord, textes courts, valeurs en code
 Relance 2026-12-17 - config en sélecteurs, textes encore réduits
 Relance 2026-12-17 - tous les panneaux en sélecteurs (tickets, studio, embed)
+Relance 2026-12-17 - +play : liste des résultats dans un panneau et choix dans un sélecteur

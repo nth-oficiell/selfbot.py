@@ -6,9 +6,11 @@
 // le bot ne quitte le salon qu'avec +stop ou après 5 minutes sans musique.
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { spawn, spawnSync, execFile } = require('node:child_process');
 
 const comp = require('./components');
+const { cut } = require('./helpers');
 const { COLORS } = require('./constants');
 
 const PLAYLIST_FILE = path.join(__dirname, '..', '..', 'data', 'music.json');
@@ -17,6 +19,8 @@ const SEARCH_TIMEOUT_MS = 30_000;
 const STREAM_START_TIMEOUT_MS = 25_000;
 const YOUTUBE_BLOCK_MS = 10 * 60 * 1000;
 const queues = new Map();
+const pendingSearches = new Map();
+const PENDING_TTL_MS = 10 * 60 * 1000;
 
 let ytdlpChecked = null;
 let youtubeBlockedUntil = 0;
@@ -228,6 +232,127 @@ async function resolve(query, requesterId = null) {
   }
 
   return null;
+}
+
+function parseSearchOutput(output, source) {
+  return String(output)
+    .split(/\r?\n/)
+    .map((line) => {
+      const parts = String(line).split('|||');
+      if (parts.length < 3) return null;
+      const title = parts[0].trim();
+      const durationSeconds = Number(parts[1]) || 0;
+      const url = parts.slice(2).map((value) => value.trim()).find((value) => /^https?:\/\//i.test(value));
+      if (!title || !url) return null;
+      return { title, url, durationSeconds, duration: formatSeconds(durationSeconds), source };
+    })
+    .filter(Boolean);
+}
+
+// Recherche plusieurs pistes pour proposer un choix dans un sélecteur.
+async function search(query, requesterId = null, limit = 8) {
+  const raw = String(query ?? '').trim();
+  if (!raw) return [];
+  const max = Math.max(1, Math.min(10, Number(limit) || 8));
+  const found = [];
+  const seen = new Set();
+  const add = (entries) => {
+    for (const entry of entries) {
+      if (found.length >= max) break;
+      if (seen.has(entry.url)) continue;
+      seen.add(entry.url);
+      found.push({ ...entry, requesterId });
+    }
+  };
+  const printArgs = [
+    '--flat-playlist',
+    '--no-playlist',
+    '--print',
+    '%(title)s|||%(duration)s|||%(webpage_url)s|||%(url)s',
+  ];
+
+  // SoundCloud d'abord : il fonctionne depuis les serveurs (GitHub Actions).
+  try {
+    const output = await runYtDlp([...printArgs, `scsearch${max}:${raw}`]);
+    add(parseSearchOutput(output, 'SoundCloud'));
+  } catch {
+    // SoundCloud indisponible : on tente YouTube.
+  }
+
+  if (found.length < max && Date.now() > youtubeBlockedUntil) {
+    try {
+      const output = await runYtDlp([...printArgs, `ytsearch${max}:${raw}`]);
+      add(parseSearchOutput(output, 'YouTube'));
+    } catch {
+      // YouTube indisponible : dernier essai avec play-dl.
+    }
+  }
+
+  if (found.length < max) {
+    try {
+      const playdl = require('play-dl');
+      const videos = await playdl.search(raw, { limit: max });
+      add(
+        videos.map((video) => ({
+          title: video.title,
+          url: video.url,
+          durationSeconds: Number(video.durationInSec) || 0,
+          duration: formatSeconds(video.durationInSec),
+          source: 'YouTube',
+        })),
+      );
+    } catch {
+      // Aucun résultat.
+    }
+  }
+
+  // SoundCloud renvoie parfois des extraits de 30 s : on garde les pistes complètes.
+  const full = found.filter((entry) => entry.durationSeconds > 30);
+  return (full.length ? full : found).slice(0, max);
+}
+
+function createPendingSearch(userId, guildId, results, query) {
+  const now = Date.now();
+  for (const [key, entry] of pendingSearches) {
+    if (now - entry.createdAt > PENDING_TTL_MS) pendingSearches.delete(key);
+  }
+  const token = crypto.randomBytes(6).toString('hex');
+  pendingSearches.set(token, { userId, guildId, query, results, createdAt: now });
+  const timer = setTimeout(() => pendingSearches.delete(token), PENDING_TTL_MS);
+  timer.unref?.();
+  return token;
+}
+
+function getPendingSearch(token) {
+  const entry = pendingSearches.get(token) ?? null;
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt > PENDING_TTL_MS) {
+    pendingSearches.delete(token);
+    return null;
+  }
+  return entry;
+}
+
+function clearPendingSearch(token) {
+  pendingSearches.delete(token);
+}
+
+// Panneau affiché après le choix d'une musique dans la liste.
+function playbackPanel(track, queue, started, requesterId) {
+  const playing = Boolean(started && started.url === track.url);
+  return comp.panel({
+    eyebrow: 'Musique',
+    title: playing ? 'Lecture' : 'File',
+    description: `**${cut(track.title, 100)}**`,
+    fields: [
+      { name: 'Durée', value: comp.code(track.duration) },
+      playing
+        ? { name: 'Source', value: comp.code(track.source || 'Audio') }
+        : { name: 'Position', value: comp.code(queue.tracks.length) },
+      { name: 'Demandé par', value: `<@${requesterId}>` },
+    ],
+    footer: 'Musique',
+  });
 }
 
 function notify(client, guildId, title, body, color = COLORS.base) {
@@ -771,6 +896,11 @@ module.exports = {
   setLoop,
   shuffle,
   resolve,
+  search,
+  createPendingSearch,
+  getPendingSearch,
+  clearPendingSearch,
+  playbackPanel,
   handleBotVoiceState,
   reconnect,
   playlistsOf,
