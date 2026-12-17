@@ -257,12 +257,11 @@ function buildPanel(guild, config, flash) {
   }
 
   rows.push(
-    comp.row(
-      comp.button('cfg:statusrole:toggle', store.enabled ? 'Désactiver' : 'Activer', store.enabled ? 2 : 1),
-      comp.button('cfg:statusrole:sync', 'Synchroniser', 2, { disabled: !store.enabled || !entries.length }),
-      comp.button('cfg:statusrole:clear', 'Tout retirer', 2, { disabled: !entries.length }),
-      comp.button('cfg:root', 'Retour', 2),
-    ),
+    comp.select('cfg:statusrole:do', 'Action', [
+      { label: store.enabled ? 'Désactiver' : 'Activer', value: 'toggle' },
+      { label: 'Synchroniser', value: 'sync' },
+      { label: 'Tout retirer', value: 'clear' },
+    ]),
   );
 
   return comp.panel({
@@ -270,7 +269,7 @@ function buildPanel(guild, config, flash) {
     title: 'Rôles de statut',
     fields,
     rows,
-    hint: flash || 'Choisis un rôle, puis le texte à détecter dans le statut.',
+    hint: flash || 'Choisis un rôle, puis le texte à détecter.',
     footer: 'Configuration',
   });
 }

@@ -71,7 +71,7 @@ const commands = [
               },
               { name: 'Exemple', value: comp.code(`${ctx.prefix}config logs`) },
             ],
-            rows: [comp.row(comp.button('cfg:root', 'Configuration', 1))],
+            rows: [configMenu.sectionSelect()],
             footer: 'Configuration',
           }),
         );

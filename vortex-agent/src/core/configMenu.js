@@ -7,6 +7,19 @@ const { cut } = require('./helpers');
 
 const TEXT_CHANNELS = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 const FILTER_KEYS = ['links', 'invites', 'spam', 'words'];
+const SECTION_OPTIONS = [
+  { label: 'Général', value: 'general', description: 'Préfixe' },
+  { label: 'Journaux', value: 'logs', description: 'Salons de journaux' },
+  { label: 'Bienvenue', value: 'welcome', description: 'Arrivées et départs' },
+  { label: 'Autorôle', value: 'autorole', description: 'Rôles des nouveaux membres' },
+  { label: 'Statuts', value: 'statusrole', description: 'Rôles selon le statut' },
+  { label: 'Filtres', value: 'automod', description: 'Liens, invitations, spam, mots' },
+  { label: 'Tickets', value: 'tickets', description: 'Panneaux et réglages' },
+];
+
+function sectionSelect() {
+  return comp.select('cfg:section', 'Choisir une section', SECTION_OPTIONS);
+}
 
 function existingChannel(guild, channelId) {
   if (!channelId || !guild?.channels?.cache?.has?.(channelId)) return null;
@@ -104,20 +117,7 @@ function buildConfigRoot(guild, config) {
         value: activeFilters.length ? `${comp.code(activeFilters.length)} filtres actifs` : 'Désactivées',
       },
     ],
-    rows: [
-      comp.row(
-        comp.button('cfg:general', 'Général', 2),
-        comp.button('logs:overview', 'Journaux', 2),
-        comp.button('cfg:welcome', 'Bienvenue', 2),
-        comp.button('cfg:autorole', 'Autorôle', 2),
-      ),
-      comp.row(
-        comp.button('ts:root', 'Tickets', 2),
-        comp.button('cfg:statusrole', 'Statuts', 2),
-        comp.button('automod:panel', 'Filtres', 2),
-      ),
-    ],
-    hint: 'Enregistrement automatique.',
+    rows: [sectionSelect()],
     footer: 'Configuration',
   });
 }
@@ -138,11 +138,10 @@ function buildGeneralPanel(guild, config, flash) {
       { name: 'Règles', value: '1 à 3 caractères, sans espace.' },
     ],
     rows: [
-      comp.row(
-        comp.button('cfg:prefix', 'Modifier', 1),
-        comp.button('cfg:prefix-reset', 'Remettre +', 2, { disabled: prefix === '+' }),
-        comp.button('cfg:root', 'Retour', 2),
-      ),
+      comp.select('cfg:general:do', 'Action', [
+        { label: 'Modifier le préfixe', value: 'prefix' },
+        { label: 'Remettre +', value: 'prefix-reset' },
+      ]),
     ],
     hint: flash || 'Appliqué immédiatement.',
     footer: 'Configuration',
@@ -188,16 +187,13 @@ function buildWelcomePanel(guild, config, flash) {
       comp.channelSelect('cfg:welcome:bye', 'Salon de départ', TEXT_CHANNELS, {
         defaults: goodbye.channelId && guild.channels.cache.has(goodbye.channelId) ? [goodbye.channelId] : [],
       }),
-      comp.row(
-        comp.button('cfg:welcome:toggle:welcome', welcome.enabled ? 'Arrivée activée' : 'Arrivée désactivée', 2),
-        comp.button('cfg:welcome:toggle:goodbye', goodbye.enabled ? 'Départ activé' : 'Départ désactivé', 2),
-        comp.button('cfg:welcome:msg', 'Texte d’arrivée', 2),
-        comp.button('cfg:welcome:byemsg', 'Texte de départ', 2),
-      ),
-      comp.row(
-        comp.button('cfg:welcome:reset', 'Réinitialiser', 2),
-        comp.button('cfg:root', 'Retour', 2),
-      ),
+      comp.select('cfg:welcome:do', 'Action', [
+        { label: welcome.enabled ? 'Désactiver l’arrivée' : 'Activer l’arrivée', value: 'toggle-welcome' },
+        { label: goodbye.enabled ? 'Désactiver le départ' : 'Activer le départ', value: 'toggle-goodbye' },
+        { label: 'Texte d’arrivée', value: 'msg' },
+        { label: 'Texte de départ', value: 'byemsg' },
+        { label: 'Réinitialiser', value: 'reset' },
+      ]),
     ],
     hint: flash || 'Choisir un salon active le message.',
     footer: 'Configuration',
@@ -246,26 +242,18 @@ function buildAutorolePanel(guild, config, flash) {
   return comp.panel({
     eyebrow: 'Configuration',
     title: 'Rôles automatiques',
-    description: 'Attribués à chaque nouveau membre.',
     fields,
     rows: [
       comp.roleSelect('cfg:autorole:set', 'Choisir les rôles (max 10)', {
         maxValues: 10,
         defaults: roles,
       }),
-      comp.row(
-        comp.button('cfg:autorole:toggle', isOn ? 'Désactiver' : 'Activer', isOn ? 2 : 1, {
-          disabled: !canToggle,
-        }),
-        comp.button('cfg:autorole:clear', 'Retirer les rôles', 2, { disabled: !roles.length }),
-        comp.button('cfg:root', 'Retour', 2),
-      ),
+      comp.select('cfg:autorole:do', 'Action', [
+        { label: isOn ? 'Désactiver' : 'Activer', value: 'toggle' },
+        { label: 'Retirer les rôles', value: 'clear' },
+      ]),
     ],
-    hint:
-      flash ||
-      (blocked.length
-        ? 'Place mon rôle au-dessus des rôles cochés.'
-        : 'Mon rôle doit rester au-dessus des rôles choisis.'),
+    hint: flash || 'Mon rôle doit rester au-dessus des rôles choisis.',
     footer: 'Configuration',
   });
 }
@@ -277,4 +265,5 @@ module.exports = {
   buildGeneralPanel,
   buildWelcomePanel,
   buildAutorolePanel,
+  sectionSelect,
 };

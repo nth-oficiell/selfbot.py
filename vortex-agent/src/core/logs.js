@@ -112,12 +112,12 @@ function buildOverview(guild, config, flash) {
           description: type.description,
         })),
       ),
-      comp.row(
-        comp.button('logs:general-off', 'Retirer le général', 2, { disabled: !config.logs.channelId }),
-        comp.button('cfg:root', 'Retour', 2),
-      ),
+      comp.select('logs:do', 'Action', [
+        { label: 'Retirer le général', value: 'general-off' },
+        { label: 'Retour à la configuration', value: 'config' },
+      ]),
     ],
-    hint: flash || 'Général pour tout, ou un salon dédié par type.',
+    hint: flash || 'Général ou salon dédié par type.',
     footer: 'Journaux',
   });
 }
@@ -141,7 +141,7 @@ function buildTypePanel(guild, config, typeId, flash) {
     flash ||
     (dedicatedId && !dedicatedAlive
       ? 'Salon introuvable : retour au salon général.'
-      : 'Ce salon reçoit uniquement ce type.');
+      : 'Salon réservé à ce type.');
 
   return comp.panel({
     eyebrow: 'Journal',
@@ -161,10 +161,10 @@ function buildTypePanel(guild, config, typeId, flash) {
         [ChannelType.GuildText],
         { defaults: dedicatedAlive ? [dedicatedAlive] : [] },
       ),
-      comp.row(
-        comp.button(`logs:off:${typeId}`, 'Retirer le salon', 2, { disabled: !dedicatedId }),
-        comp.button('logs:back', 'Retour', 2),
-      ),
+      comp.select(`logs:do:${typeId}`, 'Action', [
+        { label: 'Retirer le salon', value: 'off' },
+        { label: 'Retour aux journaux', value: 'back' },
+      ]),
     ],
     hint,
     footer: 'Journaux',

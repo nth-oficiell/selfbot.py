@@ -144,19 +144,24 @@ function buildPanel(config, flash) {
       },
     ],
     rows: [
-      comp.row(
-        comp.button('automod:toggle:links', 'Liens', automod.links?.enabled ? 1 : 2),
-        comp.button('automod:toggle:invites', 'Invitations', automod.invites?.enabled ? 1 : 2),
-        comp.button('automod:toggle:spam', 'Spam', automod.spam?.enabled ? 1 : 2),
-        comp.button('automod:toggle:words', 'Mots', automod.words?.enabled ? 1 : 2),
+      comp.select(
+        'automod:filters',
+        'Filtres actifs',
+        [
+          { label: 'Liens', value: 'links', default: Boolean(automod.links?.enabled) },
+          { label: 'Invitations', value: 'invites', default: Boolean(automod.invites?.enabled) },
+          { label: 'Spam', value: 'spam', default: Boolean(automod.spam?.enabled) },
+          { label: 'Mots interdits', value: 'words', default: Boolean(automod.words?.enabled) },
+        ],
+        { multi: true, minValues: 0 },
       ),
-      comp.row(
-        comp.button('automod:words', 'Modifier la liste', 2),
-        comp.button('automod:clear', 'Vider', 2, { disabled: !words.length }),
-        comp.button('cfg:root', 'Retour', 2),
-      ),
+      comp.select('automod:do', 'Action', [
+        { label: 'Modifier la liste', value: 'words' },
+        { label: 'Vider', value: 'clear' },
+        { label: 'Retour à la configuration', value: 'config' },
+      ]),
     ],
-    hint: flash || 'Clique pour activer ou désactiver un filtre.',
+    hint: flash || 'Sélectionne les filtres actifs.',
     footer: 'Automatisations',
   });
 }

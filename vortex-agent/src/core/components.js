@@ -172,12 +172,13 @@ function row(...components) {
   return builder;
 }
 
-function select(customId, placeholder, options) {
+function select(customId, placeholder, options, settings = {}) {
+  const list = options.slice(0, 25);
   const menu = new StringSelectMenuBuilder()
     .setCustomId(customId)
     .setPlaceholder(String(placeholder).slice(0, 150))
     .addOptions(
-      options.slice(0, 25).map((option) => {
+      list.map((option) => {
         const builder = new StringSelectMenuOptionBuilder()
           .setLabel(String(option.label).slice(0, 100))
           .setValue(String(option.value));
@@ -188,6 +189,10 @@ function select(customId, placeholder, options) {
         return builder;
       }),
     );
+
+  if (settings.multi) {
+    menu.setMinValues(settings.minValues ?? 0).setMaxValues(settings.maxValues ?? Math.max(1, list.length));
+  }
 
   return row(menu);
 }
