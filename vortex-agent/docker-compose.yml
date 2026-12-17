@@ -1,0 +1,19 @@
+services:
+  vortex:
+    build: .
+    image: vortex-agent:latest
+    container_name: vortex-agent
+    # Petit init pour transmettre SIGTERM a Node (+restart, docker stop).
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+    volumes:
+      - vortex-data:/app/data
+    stop_grace_period: 30s
+
+volumes:
+  vortex-data:
+    name: vortex-data

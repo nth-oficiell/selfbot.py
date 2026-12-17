@@ -7,7 +7,8 @@ name: VORTEX Relais
 
 on:
   workflow_run:
-    workflows: ["VORTEX AGENT (prefixe +)"]
+    # Le nom du workflow est un motif glob : le + de "(prefixe +)" doit etre echappe.
+    workflows: ["VORTEX AGENT (prefixe \\+)"]
     types: [completed]
 
 permissions:

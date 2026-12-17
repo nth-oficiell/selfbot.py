@@ -119,11 +119,14 @@ function isDisallowedIntents(error) {
   return /disallowed intents|4014/i.test(String(error?.message ?? error));
 }
 
+let activeClient = null;
+
 async function start() {
   let client = createClient([...BASE_INTENTS, PRESENCE_INTENT]);
 
   try {
     await connect(client, token);
+    activeClient = client;
     module.exports = client;
     return;
   } catch (error) {
@@ -147,6 +150,7 @@ async function start() {
   client = createClient(BASE_INTENTS);
   try {
     await connect(client, token);
+    activeClient = client;
     module.exports = client;
   } catch (error) {
     console.error('[VORTEX] Connexion impossible :', error?.message ?? error);
@@ -161,5 +165,26 @@ process.on('unhandledRejection', (error) => {
 process.on('uncaughtException', (error) => {
   console.error('[VORTEX] Exception non capturée :', error);
 });
+
+// Arret propre (docker stop, fin de cycle) : on ferme la passerelle puis on sort.
+let stopping = false;
+function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`[VORTEX] ${signal} reçu : arrêt du bot.`);
+  const quit = () => process.exit(0);
+  setTimeout(quit, 3000).unref();
+  if (activeClient) {
+    Promise.resolve()
+      .then(() => activeClient.destroy())
+      .catch(() => {})
+      .finally(quit);
+  } else {
+    quit();
+  }
+}
+
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
 
 start();

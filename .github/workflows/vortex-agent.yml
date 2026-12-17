@@ -25,23 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: vortex-agent/package-lock.json
-
-      - run: npm ci
-
-      # Voix Discord (DAVE) : ffmpeg encode le son, yt-dlp récupère les pistes.
-      - name: Installer ffmpeg et yt-dlp
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-          curl -fsSL -o /tmp/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux"
-          sudo install -m 755 /tmp/yt-dlp /usr/local/bin/yt-dlp
-          ffmpeg -version | head -1
-          yt-dlp --version
+      # Image autonome : Node.js 24, ffmpeg (son) et yt-dlp (musique) sont dedans.
+      - name: Construire l'image Docker
+        run: docker build --tag vortex-agent:ci .
 
       - name: Restaurer la base
         uses: actions/cache/restore@v4
@@ -101,7 +87,7 @@ jobs:
             exit 1
           fi
 
-      - name: Lancer le bot (5 h 30)
+      - name: Lancer le bot en conteneur (5 h 30)
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN || vars.DISCORD_TOKEN }}
           # Clés lues par +chatgpt et +osu. La première clé IA valide sert.
@@ -127,9 +113,18 @@ jobs:
           BASETEN_MODEL_ID: ${{ secrets.BASETEN_MODEL_ID || vars.BASETEN_MODEL_ID }}
           OSU_API_KEY: ${{ secrets.OSU_API_KEY || vars.OSU_API_KEY }}
         # Boucle de relance : +restart quitte avec le code 75, la boucle relance
-        # node sur place. Le cycle complet reste limite a 5 h 30.
+        # le conteneur. Le cycle complet reste limite a 5 h 30.
         run: |
           set +e
+          mkdir -p data
+          # -e NOM sans valeur transmet la variable du runner au conteneur.
+          forward=(
+            -e DISCORD_TOKEN -e API_MISTRAL -e GROQ_API_KEY -e XAI_API_KEY -e GROK_API_KEY
+            -e GEMINI_API_KEY -e GOOGLE_API_KEY -e MISTRAL_API_KEY -e OPENROUTER_API_KEY
+            -e CEREBRAS_API_KEY -e TOGETHER_API_KEY -e DEEPINFRA_API_KEY -e HF_TOKEN
+            -e HUGGINGFACE_API_KEY -e NVIDIA_API_KEY -e SAMBANOVA_API_KEY -e AI_API_KEY
+            -e AI_BASE_URL -e AI_MODEL -e BASETEN_API_KEY -e BASETEN_MODEL_ID -e OSU_API_KEY
+          )
           end=$(( $(date +%s) + 19800 ))
           attempt=0
           while : ; do
@@ -139,7 +134,14 @@ jobs:
               echo "::notice::fin du cycle, 5 h 30 atteintes"
               break
             fi
-            timeout --signal=SIGTERM --kill-after=60 "$remaining" node src/index.js
+            # Meme utilisateur que le runner pour ecrire dans data/ (cache de la base).
+            docker rm -f vortex-agent >/dev/null 2>&1 || true
+            timeout --signal=SIGTERM --kill-after=60 "$remaining" \
+              docker run --rm --init --name vortex-agent \
+                --user "$(id -u):$(id -g)" -e HOME=/tmp \
+                "${forward[@]}" \
+                -v "$PWD/data:/app/data" \
+                vortex-agent:ci
             code=$?
             case "$code" in
               75)
@@ -156,10 +158,12 @@ jobs:
                 ;;
               *)
                 echo "::error::Le bot s'est arrete avec le code $code (voir le log du run)."
+                docker rm -f vortex-agent >/dev/null 2>&1 || true
                 exit "$code"
                 ;;
             esac
           done
+          docker rm -f vortex-agent >/dev/null 2>&1 || true
           exit 0
 
       - name: Sauver la base

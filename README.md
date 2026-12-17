@@ -41,7 +41,22 @@ node index.js --no-update    # ne pas chercher la dernière version
 node index.js --help
 ```
 
-Hébergement gratuit : GitHub Actions relance le bot toutes les 6 heures et après chaque relance manuelle.
+### Docker
+
+L'image contient Node.js 24, ffmpeg et yt-dlp. Dans `vortex-agent/` :
+
+1. Copie `.env.example` vers `.env` et mets `DISCORD_TOKEN=...` (et les clés IA si besoin).
+2. Lance `docker compose up -d --build`.
+3. Suis le journal avec `docker logs -f vortex-agent`.
+
+La base et la file musique sont gardées dans le volume `vortex-data` (`/app/data`). `+restart` et un plantage relancent le conteneur automatiquement. Sans Docker Compose :
+
+```bash
+docker build -t vortex-agent .
+docker run -d --name vortex-agent --init --restart unless-stopped --env-file .env -v vortex-data:/app/data vortex-agent
+```
+
+Hébergement gratuit : GitHub Actions construit la même image Docker et enchaîne les cycles du bot (5 h 30 chacun), y compris après chaque relance manuelle.
 
 ## <a id="setup"></a>Configuration
 
