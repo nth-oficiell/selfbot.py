@@ -33,17 +33,13 @@ async function deny(interaction, title, body) {
 
 async function requireTicketStaff(interaction) {
   if (canManageStudio(interaction.member, interaction.memberPermissions)) return true;
-  await deny(
-    interaction,
-    'Permission refusée',
-    'Il faut la permission **Gérer les salons** ou **Gérer le serveur** pour gérer les tickets.',
-  );
+  await deny(interaction, 'Permission refusée', 'Permission **Gérer les salons** requise.');
   return false;
 }
 
 async function requireConfigStaff(interaction) {
   if (canConfigure(interaction.member, interaction.memberPermissions)) return true;
-  await deny(interaction, 'Permission refusée', 'Il faut la permission **Gérer le serveur** pour changer la configuration.');
+  await deny(interaction, 'Permission refusée', 'Permission **Gérer le serveur** requise.');
   return false;
 }
 
@@ -70,43 +66,33 @@ async function handleTicket(interaction, action, rest) {
     const panel = ticketsCore.panelById(config, rest[0]);
     const existing = Object.entries(config.tickets.open ?? {}).find(([, ticket]) => ticket.userId === interaction.user.id);
     if (existing) {
-      return interaction.reply(eph(comp.warning('Ticket déjà ouvert', `Tu as déjà un ticket : <#${existing[0]}>.`)));
+      return interaction.reply(eph(comp.warning('Ticket déjà ouvert', `<#${existing[0]}>`)));
     }
 
     try {
       const { channel, ticket } = await ticketsCore.createTicket(interaction.guild, interaction.user, config, panel);
       return interaction.reply(
-        eph(
-          comp.success('Ticket ouvert', `Ton salon privé : <#${channel.id}>.`, [
-            { name: 'Ticket', value: `#${ticket.id}` },
-            { name: 'Suite', value: 'Décris ta demande dans le salon du ticket.' },
-          ]),
-        ),
+        eph(comp.success('Ticket ouvert', `<#${channel.id}>`, [{ name: 'Ticket', value: comp.code(`#${ticket.id}`) }])),
       );
     } catch (error) {
       if (['TICKET_BLACKLIST', 'TICKET_MAX_OPEN', 'TICKET_COOLDOWN', 'TICKET_NO_CATEGORY'].includes(error.code)) {
         return interaction.reply(eph(comp.warning('Ouverture impossible', error.message)));
       }
       return interaction.reply(
-        eph(
-          comp.failure(
-            'Ouverture impossible',
-            `Discord a refusé la création du salon.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``,
-          ),
-        ),
+        eph(comp.failure('Ouverture impossible', `Discord a refusé : ${comp.code(String(error.message).slice(0, 160))}`)),
       );
     }
   }
 
   const ticket = ticketsCore.getTicket(interaction.guildId, interaction.channelId);
   if (!ticket) {
-    return interaction.reply(eph(comp.failure('Ticket introuvable', 'Ce salon n’est pas un ticket actif.')));
+    return interaction.reply(eph(comp.failure('Ticket introuvable', 'Aucun ticket actif ici.')));
   }
   const panel = ticketsCore.panelById(config, ticket.panelId);
 
   if (action === 'claim') {
     if (!memberHasSupport(interaction, config, ticket)) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Seul le support peut prendre en charge ce ticket.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Réservé au support.')));
     }
 
     if (ticket.claimedBy === interaction.user.id) {
@@ -116,14 +102,14 @@ async function handleTicket(interaction, action, rest) {
         .setTopic(`Ticket #${ticket.id} · ${ticket.userTag}${panel ? ` · ${panel.name}` : ''}`)
         .catch(() => null);
       return interaction.reply(
-        comp.payload(comp.info('Prise en charge libérée', `<@${interaction.user.id}> ne suit plus ce ticket.`), {
+        comp.payload(comp.info('Prise en charge libérée', `<@${interaction.user.id}>`), {
           mentions: { users: [interaction.user.id] },
         }),
       );
     }
 
     if (ticket.claimedBy) {
-      return interaction.reply(eph(comp.warning('Déjà pris en charge', `Ce ticket est suivi par <@${ticket.claimedBy}>.`)));
+      return interaction.reply(eph(comp.warning('Déjà pris en charge', `<@${ticket.claimedBy}>`)));
     }
 
     ticket.claimedBy = interaction.user.id;
@@ -133,10 +119,7 @@ async function handleTicket(interaction, action, rest) {
       .catch(() => null);
     return interaction.reply(
       comp.payload(
-        comp.success('Ticket pris en charge', `<@${interaction.user.id}> suit maintenant ce ticket.`, [
-          { name: 'Ticket', value: `#${ticket.id}` },
-          { name: 'Pour libérer', value: 'Clique de nouveau sur **Prendre en charge**.' },
-        ]),
+        comp.success('Ticket pris en charge', `<@${interaction.user.id}> · ${comp.code(`#${ticket.id}`)}`),
         { mentions: { users: [interaction.user.id] } },
       ),
     );
@@ -145,9 +128,7 @@ async function handleTicket(interaction, action, rest) {
   if (action === 'close') {
     const ticketOwner = ticket.userId === interaction.user.id;
     if (!ticketOwner && !memberHasSupport(interaction, config, ticket)) {
-      return interaction.reply(
-        eph(comp.failure('Permission refusée', 'Seul le membre concerné ou le support peut fermer ce ticket.')),
-      );
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Réservé au membre ou au support.')));
     }
 
     return interaction.reply(
@@ -155,11 +136,11 @@ async function handleTicket(interaction, action, rest) {
         comp.panel({
           eyebrow: 'Ticket',
           title: `Fermer le ticket #${ticket.id}`,
-          description: 'Le salon sera supprimé et une transcription sera archivée.',
+          description: 'Salon supprimé, transcription archivée.',
           fields: [
             { name: 'Membre', value: `<@${ticket.userId}>` },
             { name: 'Support', value: ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Personne' },
-            { name: 'Ouvert depuis', value: timestamp(ticket.createdAt) },
+            { name: 'Ouvert', value: timestamp(ticket.createdAt) },
           ],
           rows: [
             comp.row(
@@ -175,17 +156,17 @@ async function handleTicket(interaction, action, rest) {
 
   if (action === 'close-cancel') {
     return interaction.update(
-      updateView(comp.panel({ eyebrow: 'Ticket', title: 'Fermeture annulée', description: 'Le ticket reste ouvert.', footer: 'Ticket' })),
+      updateView(comp.panel({ eyebrow: 'Ticket', title: 'Fermeture annulée', description: 'Ticket toujours ouvert.', footer: 'Ticket' })),
     );
   }
 
   if (action === 'close-confirm') {
     if (rest[0] !== interaction.channelId) {
-      return interaction.reply(eph(comp.failure('Salon invalide', 'Cette confirmation ne concerne pas ce salon.')));
+      return interaction.reply(eph(comp.failure('Salon invalide', 'Confirmation pour un autre salon.')));
     }
 
     await interaction.update(
-      updateView(comp.panel({ eyebrow: 'Ticket', title: 'Fermeture en cours', description: 'Transcription puis suppression du salon.', footer: 'Ticket' })),
+      updateView(comp.panel({ eyebrow: 'Ticket', title: 'Fermeture', description: 'Transcription et suppression…', footer: 'Ticket' })),
     );
 
     await ticketsCore
@@ -198,7 +179,9 @@ async function handleTicket(interaction, action, rest) {
       })
       .catch(async (error) => {
         console.error('[TICKET] Fermeture :', error.message);
-        await interaction.followUp(eph(comp.failure('Fermeture impossible', String(error.message).slice(0, 300)))).catch(() => null);
+        await interaction
+          .followUp(eph(comp.failure('Fermeture impossible', comp.code(String(error.message).slice(0, 160)))))
+          .catch(() => null);
       });
     return null;
   }
@@ -206,16 +189,14 @@ async function handleTicket(interaction, action, rest) {
   if (action === 'transcript') {
     const ticketOwner = ticket.userId === interaction.user.id;
     if (!ticketOwner && !memberHasSupport(interaction, config, ticket)) {
-      return interaction.reply(
-        eph(comp.failure('Permission refusée', 'Seul le membre concerné ou le support peut exporter la conversation.')),
-      );
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Réservé au membre ou au support.')));
     }
 
     const transcript = await ticketsCore
       .sendTranscript(interaction.channel, config, { title: `Transcription du ticket #${ticket.id}` })
       .catch(() => null);
     if (!transcript) {
-      return interaction.reply(eph(comp.failure('Transcription impossible', 'Discord a refusé la lecture des messages.')));
+      return interaction.reply(eph(comp.failure('Transcription impossible', 'Lecture des messages refusée.')));
     }
 
     return interaction.reply({
@@ -223,7 +204,7 @@ async function handleTicket(interaction, action, rest) {
         comp.panel({
           eyebrow: 'Ticket',
           title: `Transcription du ticket #${ticket.id}`,
-          description: `Conversation exportée · **${transcript.count}** message(s).`,
+          description: `Conversation exportée · ${comp.code(transcript.count)} messages`,
           files: [comp.file(`attachment://${transcript.fileName}`)],
           footer: 'Transcriptions',
         }),
@@ -234,14 +215,14 @@ async function handleTicket(interaction, action, rest) {
 
   if (action === 'add') {
     if (!memberHasSupport(interaction, config, ticket)) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Seul le support peut ajouter un membre.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Réservé au support.')));
     }
     return interaction.reply(
       eph(
         comp.panel({
           eyebrow: 'Ticket',
           title: 'Ajouter un membre',
-          description: `Choisis le membre à ajouter au ticket **#${ticket.id}**.`,
+          description: `Ticket ${comp.code(`#${ticket.id}`)}`,
           rows: [comp.userSelect('ticket:addselect', 'Choisir un membre')],
           footer: 'Ticket',
         }),
@@ -251,11 +232,11 @@ async function handleTicket(interaction, action, rest) {
 
   if (action === 'addselect') {
     if (!memberHasSupport(interaction, config, ticket)) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Seul le support peut ajouter un membre.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Réservé au support.')));
     }
     const userId = interaction.values[0];
     if (userId === ticket.userId) {
-      return interaction.update(updateView(comp.info('Déjà présent', `<@${userId}> est déjà le membre du ticket.`)));
+      return interaction.update(updateView(comp.info('Déjà présent', `<@${userId}> est déjà dans le ticket.`)));
     }
 
     try {
@@ -273,7 +254,7 @@ async function handleTicket(interaction, action, rest) {
         comp.panel({
           eyebrow: 'Ticket',
           title: 'Membre ajouté',
-          description: `<@${userId}> a maintenant accès au ticket **#${ticket.id}**.`,
+          description: `<@${userId}> · ${comp.code(`#${ticket.id}`)}`,
           footer: 'Ticket',
         }),
       ),
@@ -282,7 +263,7 @@ async function handleTicket(interaction, action, rest) {
 
   if (action === 'rename') {
     if (!memberHasSupport(interaction, config, ticket)) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Seul le support peut renommer le ticket.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Réservé au support.')));
     }
     return interaction.showModal(
       comp.modal('m:ticket:rename', `Renommer le ticket #${ticket.id}`, [
@@ -291,7 +272,7 @@ async function handleTicket(interaction, action, rest) {
     );
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Ce bouton n’est plus valide.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
 }
 
 // ---------- Studio des tickets ----------
@@ -347,7 +328,7 @@ async function handleStudio(interaction, action, rest) {
     if (!panel) return interaction.update(updateView(ticketsCore.buildPanelList(guild, config)));
     if (!panel.channelId) {
       return interaction.update(
-        updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Choisis d’abord un salon de publication dans le menu.')),
+        updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Choisis un salon.'))
       );
     }
     const result = await ticketsCore.publishPanel(guild, config, panel);
@@ -361,7 +342,7 @@ async function handleStudio(interaction, action, rest) {
     panel.supportRoleId = null;
     db.save();
     return interaction.update(
-      updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Catégorie et rôle de support réinitialisés.')),
+      updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Réinitialisé.')),
     );
   }
 
@@ -371,16 +352,16 @@ async function handleStudio(interaction, action, rest) {
     return interaction.update(
       updateView(
         comp.panel({
-          eyebrow: 'Panneau de ticket',
+          eyebrow: 'Ticket',
           title: 'Supprimer le panneau',
-          description: `Le panneau **${cut(panel.title || panel.name, 80)}** et son message publié seront supprimés.`,
+          description: `**${cut(panel.title || panel.name, 80)}** et son message seront supprimés.`,
           rows: [
             comp.row(
-              comp.button(`ts:delete-confirm:${panel.id}`, 'Confirmer la suppression', 4),
+              comp.button(`ts:delete-confirm:${panel.id}`, 'Supprimer', 4),
               comp.button(`ts:view:${panel.id}`, 'Annuler', 2),
             ),
           ],
-          footer: 'Studio des tickets',
+          footer: 'Tickets',
         }),
       ),
     );
@@ -414,9 +395,7 @@ async function handleStudio(interaction, action, rest) {
     if (!panel) return interaction.update(updateView(ticketsCore.buildPanelList(guild, config)));
     panel.categoryId = interaction.values[0];
     db.save();
-    return interaction.update(
-      updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Catégorie mise à jour.')),
-    );
+    return interaction.update(updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Catégorie enregistrée.')));
   }
 
   if (action === 'role' && interaction.isRoleSelectMenu()) {
@@ -424,9 +403,7 @@ async function handleStudio(interaction, action, rest) {
     if (!panel) return interaction.update(updateView(ticketsCore.buildPanelList(guild, config)));
     panel.supportRoleId = interaction.values[0];
     db.save();
-    return interaction.update(
-      updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Rôle du support mis à jour.')),
-    );
+    return interaction.update(updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Rôle enregistré.')));
   }
 
   if (action === 'set' && (interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu())) {
@@ -476,7 +453,7 @@ async function handleStudio(interaction, action, rest) {
     }
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Ce bouton n’est plus valide.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
 }
 
 // ---------- Configuration ----------
@@ -509,7 +486,7 @@ async function handleConfig(interaction, action, rest) {
     config.prefix = '+';
     db.save();
     return interaction.update(
-      updateView(configMenu.buildGeneralPanel(guild, config, 'Préfixe réinitialisé : `+`.')),
+      updateView(configMenu.buildGeneralPanel(guild, config, 'Préfixe : `+`')),
     );
   }
 
@@ -520,11 +497,11 @@ async function handleConfig(interaction, action, rest) {
       if (rest[0] === 'ch') {
         config.welcome.channelId = channelId;
         config.welcome.enabled = true;
-        flash = 'Salon d’arrivée enregistré : bienvenue activée.';
+        flash = 'Salon d’arrivée enregistré.';
       } else if (rest[0] === 'bye') {
         config.goodbye.channelId = channelId;
         config.goodbye.enabled = true;
-        flash = 'Salon de départ enregistré : départs activés.';
+        flash = 'Salon de départ enregistré.';
       }
       db.save();
       return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config, flash)));
@@ -534,7 +511,7 @@ async function handleConfig(interaction, action, rest) {
       if (rest[0] === 'toggle') {
         if (rest[1] === 'welcome') {
           if (!config.welcome.channelId) {
-            return interaction.reply(eph(comp.warning('Salon manquant', 'Choisis d’abord un salon pour les messages d’arrivée.')));
+            return interaction.reply(eph(comp.warning('Salon manquant', 'Choisis un salon d’arrivée.')));
           }
           config.welcome.enabled = !config.welcome.enabled;
           db.save();
@@ -550,7 +527,7 @@ async function handleConfig(interaction, action, rest) {
         }
         if (rest[1] === 'goodbye') {
           if (!config.goodbye.channelId) {
-            return interaction.reply(eph(comp.warning('Salon manquant', 'Choisis d’abord un salon pour les messages de départ.')));
+            return interaction.reply(eph(comp.warning('Salon manquant', 'Choisis un salon de départ.')));
           }
           config.goodbye.enabled = !config.goodbye.enabled;
           db.save();
@@ -559,7 +536,7 @@ async function handleConfig(interaction, action, rest) {
               configMenu.buildWelcomePanel(
                 guild,
                 config,
-                config.goodbye.enabled ? 'Messages de départ activés.' : 'Messages de départ désactivés.',
+                config.goodbye.enabled ? 'Départs activés.' : 'Départs désactivés.',
               ),
             ),
           );
@@ -572,7 +549,7 @@ async function handleConfig(interaction, action, rest) {
         config.goodbye.message = defaults.goodbye.message;
         db.save();
         return interaction.update(
-          updateView(configMenu.buildWelcomePanel(guild, config, 'Messages de bienvenue et de départ réinitialisés.')),
+          updateView(configMenu.buildWelcomePanel(guild, config, 'Messages réinitialisés.')),
         );
       }
       if (rest[0] === 'msg') {
@@ -600,13 +577,13 @@ async function handleConfig(interaction, action, rest) {
       config.autorole.enabled = config.autorole.roles.length > 0;
       db.save();
       return interaction.update(
-        updateView(configMenu.buildAutorolePanel(guild, config, 'Rôles automatiques enregistrés.')),
+        updateView(configMenu.buildAutorolePanel(guild, config, 'Rôles enregistrés.')),
       );
     }
     if (interaction.isButton()) {
       if (rest[0] === 'toggle') {
         if (!(config.autorole.roles ?? []).length) {
-          return interaction.reply(eph(comp.warning('Aucun rôle', 'Choisis d’abord des rôles dans le menu.')));
+          return interaction.reply(eph(comp.warning('Aucun rôle', 'Choisis des rôles.')));
         }
         config.autorole.enabled = !config.autorole.enabled;
         db.save();
@@ -625,7 +602,7 @@ async function handleConfig(interaction, action, rest) {
         config.autorole.enabled = false;
         db.save();
         return interaction.update(
-          updateView(configMenu.buildAutorolePanel(guild, config, 'Rôles automatiques retirés.')),
+          updateView(configMenu.buildAutorolePanel(guild, config, 'Rôles retirés.')),
         );
       }
     }
@@ -661,7 +638,7 @@ async function handleConfig(interaction, action, rest) {
       if (removed) db.save();
       return interaction.update(
         updateView(
-          statusRoles.buildPanel(guild, config, removed ? 'Association retirée.' : 'Association introuvable.'),
+          statusRoles.buildPanel(guild, config, removed ? 'Association retirée.' : 'Introuvable.'),
         ),
       );
     }
@@ -684,13 +661,13 @@ async function handleConfig(interaction, action, rest) {
       if (rest[0] === 'clear') {
         if (!statusRoles.entriesOf(config).length) {
           return interaction.update(
-            updateView(statusRoles.buildPanel(guild, config, 'Aucune association à retirer.')),
+            updateView(statusRoles.buildPanel(guild, config, 'Aucune association.')),
           );
         }
         const total = statusRoles.clearEntries(config);
         db.save();
         return interaction.update(
-          updateView(statusRoles.buildPanel(guild, config, `${total} association(s) retirée(s).`)),
+          updateView(statusRoles.buildPanel(guild, config, `${total} retirées.`)),
         );
       }
 
@@ -698,7 +675,7 @@ async function handleConfig(interaction, action, rest) {
         await interaction.deferUpdate();
         const result = await statusRoles.syncGuild(guild, config);
         const flash = result.ok
-          ? `Synchronisation terminée : ${result.changed} rôle(s) mis à jour sur ${result.scanned} membre(s) en ligne.`
+          ? `Synchronisation : ${result.changed} rôles · ${result.scanned} membres.`
           : result.message;
         return interaction.editReply(updateView(statusRoles.buildPanel(guild, config, flash)));
       }
@@ -707,7 +684,7 @@ async function handleConfig(interaction, action, rest) {
     return interaction.update(updateView(statusRoles.buildPanel(guild, config)));
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Ce bouton n’est plus valide.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
 }
 
 // ---------- Journaux ----------
@@ -752,7 +729,7 @@ async function handleLogs(interaction, action, rest) {
     return interaction.update(updateView(logs.buildTypePanel(guild, config, type, 'Salon dédié retiré.')));
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Ce bouton n’est plus valide.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
 }
 
 // ---------- Automodérations ----------
@@ -770,7 +747,7 @@ async function handleAutomod(interaction, action, rest) {
 
     if (key === 'words' && !filter.enabled && !(filter.entries ?? []).length) {
       return interaction.update(
-        updateView(automod.buildPanel(config, 'Ajoute d’abord des mots interdits pour activer ce filtre.')),
+        updateView(automod.buildPanel(config, 'Ajoute des mots avant d’activer.')),
       );
     }
 
@@ -786,7 +763,7 @@ async function handleAutomod(interaction, action, rest) {
     config.security.automod.words.enabled = false;
     db.save();
     return interaction.update(
-      updateView(automod.buildPanel(config, 'Liste des mots vidée : filtre désactivé.')),
+      updateView(automod.buildPanel(config, 'Liste vidée, filtre désactivé.')),
     );
   }
 
@@ -805,14 +782,14 @@ async function handleAutomod(interaction, action, rest) {
     );
   }
 
-  return interaction.reply(eph(comp.failure('Action inconnue', 'Ce bouton n’est plus valide.')));
+  return interaction.reply(eph(comp.failure('Action inconnue', 'Bouton expiré.')));
 }
 
 // ---------- Embed ----------
 
 async function handleEmbedButton(interaction) {
   if (!isOwner(interaction.member) && !interaction.memberPermissions?.has('ManageMessages')) {
-    return deny(interaction, 'Permission refusée', 'Il faut la permission **Gérer les messages**.');
+    return deny(interaction, 'Permission refusée', 'Permission **Gérer les messages** requise.');
   }
   return interaction.showModal(
     comp.modal('m:embed', 'Créer un embed', [
@@ -833,7 +810,7 @@ async function handleModal(interaction) {
 
   if (id === 'm:embed') {
     if (!isOwner(interaction.member) && !interaction.memberPermissions?.has('ManageMessages')) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Il faut la permission **Gérer les messages**.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Permission **Gérer les messages** requise.')));
     }
     const title = interaction.fields.getTextInputValue('title').trim().slice(0, 256);
     const description = interaction.fields.getTextInputValue('description').trim().slice(0, 4000);
@@ -847,7 +824,7 @@ async function handleModal(interaction) {
 
   if (id.startsWith('m:ts:')) {
     if (!canManageStudio(interaction.member, interaction.memberPermissions)) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Seul le staff peut gérer les tickets.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Réservé au staff.')));
     }
 
     if (id === 'm:ts:new') {
@@ -872,7 +849,7 @@ async function handleModal(interaction) {
       db.save();
 
       return interaction.update(
-        updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Panneau créé. Choisis maintenant son salon de publication.')),
+        updateView(ticketsCore.buildPanelEditor(guild, config, panel, 'Panneau créé. Choisis son salon.')),
       );
     }
 
@@ -890,7 +867,7 @@ async function handleModal(interaction) {
       if (panel.channelId && panel.messageId) {
         const result = await ticketsCore
           .publishPanel(guild, config, panel)
-          .catch(() => ({ ok: false, message: 'Mise à jour du message publié impossible.' }));
+          .catch(() => ({ ok: false, message: 'Mise à jour impossible.' }));
         flash = result.ok ? 'Panneau mis à jour et publié.' : result.message;
       }
       return interaction.update(updateView(ticketsCore.buildPanelEditor(guild, config, panel, flash)));
@@ -899,23 +876,23 @@ async function handleModal(interaction) {
     if (id === 'm:ts:greeting') {
       config.tickets.greeting = interaction.fields.getTextInputValue('text').trim().slice(0, 600) || null;
       db.save();
-      return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Message d’accueil enregistré.')));
+      return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Accueil enregistré.')));
     }
 
     if (id === 'm:ts:max') {
       const value = Number.parseInt(interaction.fields.getTextInputValue('value').replace(/[^\d]/g, ''), 10);
       if (!Number.isFinite(value) || value < 1 || value > 10) {
-        return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Valeur invalide : choisis entre 1 et 10.')));
+        return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Entre 1 et 10.')));
       }
       config.tickets.maxOpen = value;
       db.save();
-      return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Limite de tickets mise à jour.')));
+      return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Limite enregistrée.')));
     }
 
     if (id === 'm:ts:cooldown') {
       const value = Number.parseInt(interaction.fields.getTextInputValue('value').replace(/[^\d]/g, ''), 10);
       if (!Number.isFinite(value) || value < 0 || value > 10080) {
-        return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Valeur invalide : choisis entre 0 et 10080 minutes.')));
+        return interaction.update(updateView(ticketsCore.buildSettings(guild, config, 'Entre 0 et 10080 minutes.')));
       }
       config.tickets.cooldownMinutes = value;
       db.save();
@@ -933,9 +910,9 @@ async function handleModal(interaction) {
 
   if (id === 'm:ticket:rename') {
     const ticket = ticketsCore.getTicket(interaction.guildId, interaction.channelId);
-    if (!ticket) return interaction.reply(eph(comp.failure('Ticket introuvable', 'Ce salon n’est pas un ticket actif.')));
+    if (!ticket) return interaction.reply(eph(comp.failure('Ticket introuvable', 'Aucun ticket actif ici.')));
     if (!ticketsCore.hasSupportRole(interaction.member, config, ticket, ticketsCore.panelById(config, ticket.panelId), interaction.memberPermissions)) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Seul le support peut renommer le ticket.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Réservé au support.')));
     }
 
     const name = ticketsCore.sanitize(interaction.fields.getTextInputValue('name').replace(/\s+/g, '-'));
@@ -945,12 +922,12 @@ async function handleModal(interaction) {
       .then(() => true)
       .catch(() => false);
     if (!changed) return interaction.reply(eph(comp.failure('Renommage impossible', 'Discord a refusé le changement de nom.')));
-    return interaction.reply(eph(comp.success('Ticket renommé', `Le salon s’appelle maintenant **${next}**.`)));
+    return interaction.reply(eph(comp.success('Ticket renommé', comp.code(next))));
   }
 
   if (id.startsWith('m:cfg:')) {
     if (!canConfigure(interaction.member, interaction.memberPermissions)) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Il faut la permission **Gérer le serveur**.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Permission **Gérer le serveur** requise.')));
     }
 
     if (id === 'm:cfg:prefix') {
@@ -961,7 +938,7 @@ async function handleModal(interaction) {
       config.prefix = result.prefix;
       db.save();
       return interaction.update(
-        updateView(configMenu.buildGeneralPanel(guild, config, `Préfixe mis à jour : \`${result.prefix}\`.`)),
+        updateView(configMenu.buildGeneralPanel(guild, config, `Préfixe : ${comp.code(result.prefix)}`)),
       );
     }
 
@@ -969,25 +946,25 @@ async function handleModal(interaction) {
       const text = interaction.fields.getTextInputValue('text').trim().slice(0, 1000);
       if (!text) {
         return interaction.update(
-          updateView(configMenu.buildWelcomePanel(guild, config, 'Message vide : l’ancien message est conservé.')),
+          updateView(configMenu.buildWelcomePanel(guild, config, 'Vide : ancien message gardé.')),
         );
       }
       config.welcome.message = text;
       db.save();
-      return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config, 'Message d’arrivée enregistré.')));
+      return interaction.update(updateView(configMenu.buildWelcomePanel(guild, config, 'Arrivée enregistrée.')));
     }
 
     if (id === 'm:cfg:welcome:bye') {
       const text = interaction.fields.getTextInputValue('text').trim().slice(0, 1000);
       if (!text) {
         return interaction.update(
-          updateView(configMenu.buildWelcomePanel(guild, config, 'Message vide : l’ancien message est conservé.')),
+          updateView(configMenu.buildWelcomePanel(guild, config, 'Vide : ancien message gardé.')),
         );
       }
       config.goodbye.message = text;
       db.save();
       return interaction.update(
-        updateView(configMenu.buildWelcomePanel(guild, config, 'Message de départ enregistré.')),
+        updateView(configMenu.buildWelcomePanel(guild, config, 'Départ enregistré.')),
       );
     }
 
@@ -1002,7 +979,7 @@ async function handleModal(interaction) {
       const text = statusRoles.normalizeText(interaction.fields.getTextInputValue('text'));
       if (!text) {
         return interaction.update(
-          updateView(statusRoles.buildPanel(guild, config, 'Texte vide : l’association n’est pas enregistrée.')),
+          updateView(statusRoles.buildPanel(guild, config, 'Texte vide.')),
         );
       }
       const result = statusRoles.addEntry(config, role.id, text);
@@ -1010,15 +987,13 @@ async function handleModal(interaction) {
         return interaction.update(updateView(statusRoles.buildPanel(guild, config, result.message)));
       }
       db.save();
-      const label = `Association ajoutée : ${role.name} si le statut contient « ${result.entry.text} ».`;
+      const label = `Ajouté : ${role.name} · ${comp.code(result.entry.text)}`;
       return interaction.update(
         updateView(
           statusRoles.buildPanel(
             guild,
             config,
-            config.statusRoles.enabled
-              ? label
-              : `${label} Active les rôles de statut pour l’appliquer.`,
+            config.statusRoles.enabled ? label : `${label} · active les rôles de statut.`,
           ),
         ),
       );
@@ -1027,7 +1002,7 @@ async function handleModal(interaction) {
 
   if (id === 'm:automod:words') {
     if (!canConfigure(interaction.member, interaction.memberPermissions)) {
-      return interaction.reply(eph(comp.failure('Permission refusée', 'Il faut la permission **Gérer le serveur**.')));
+      return interaction.reply(eph(comp.failure('Permission refusée', 'Permission **Gérer le serveur** requise.')));
     }
     const words = automod.parseWords(interaction.fields.getTextInputValue('words'));
     config.security.automod.words.entries = words;
@@ -1037,7 +1012,7 @@ async function handleModal(interaction) {
       updateView(
         automod.buildPanel(
           config,
-          words.length ? `Liste enregistrée : ${words.length} mot(s).` : 'Liste vide : filtre désactivé.',
+          words.length ? `${words.length} mots enregistrés.` : 'Liste vide, filtre désactivé.',
         ),
       ),
     );
@@ -1093,7 +1068,7 @@ module.exports = {
       return null;
     } catch (error) {
       console.error('[INTERACTION]', error);
-      const container = comp.failure('Erreur interne', String(error.message ?? error).slice(0, 300));
+      const container = comp.failure('Erreur interne', comp.code(String(error.message ?? error).slice(0, 200)));
       if (interaction.replied || interaction.deferred) {
         await interaction.followUp(eph(container)).catch(() => null);
       } else {

@@ -1,5 +1,6 @@
 'use strict';
 
+const comp = require('../core/components');
 const tickets = require('../core/tickets');
 const { canManageStudio } = require('../core/helpers');
 
@@ -21,18 +22,12 @@ const commands = [
 
       try {
         const { channel, ticket } = await tickets.createTicket(ctx.guild, ctx.author, config, null);
-        return ctx.ok('Ticket ouvert', `Ton salon privé : <#${channel.id}>.`, [
-          { name: 'Ticket', value: `#${ticket.id}` },
-          { name: 'Suite', value: 'Décris ta demande dans le salon du ticket.' },
-        ]);
+        return ctx.ok('Ticket ouvert', `<#${channel.id}>`, [{ name: 'Ticket', value: comp.code(`#${ticket.id}`) }]);
       } catch (error) {
         if (['TICKET_BLACKLIST', 'TICKET_MAX_OPEN', 'TICKET_COOLDOWN', 'TICKET_NO_CATEGORY'].includes(error.code)) {
           return ctx.warn('Ouverture impossible', error.message);
         }
-        return ctx.fail(
-          'Ouverture impossible',
-          `Discord a refusé la création du salon.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``,
-        );
+        return ctx.fail('Ouverture impossible', `Discord a refusé : ${comp.code(String(error.message).slice(0, 200))}`);
       }
     },
   },

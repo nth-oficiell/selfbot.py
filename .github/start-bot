@@ -65,3 +65,4 @@ Relance 2026-12-16 - roles de statut restaures
 
 Relance 2026-12-17 - connexion sans Presence Intent si refuse par Discord
 Relance 2026-12-17 - bot lance dans un conteneur Docker (ffmpeg et yt-dlp dans l'image)
+Relance 2026-12-17 - refonte visuelle : embeds et conteneurs gris Discord, textes courts, valeurs en code

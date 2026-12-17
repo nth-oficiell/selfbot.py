@@ -12,7 +12,7 @@ const commands = [
     silent: true,
     async execute(ctx) {
       const text = ctx.rawArgs;
-      if (!text) return ctx.fail('Message manquant', `\`${ctx.prefix}say <message>\``);
+      if (!text) return ctx.fail('Message manquant', comp.code(`${ctx.prefix}say <message>`));
       await ctx.channel.send({ content: text.slice(0, 2000), allowedMentions: { parse: [] } }).catch(() => null);
       await ctx.message.delete().catch(() => null);
       return null;
@@ -30,7 +30,7 @@ const commands = [
         comp.panel({
           eyebrow: 'Propriétaire',
           title: 'Redémarrage',
-          description: 'Le bot redémarre dans un instant.',
+          description: 'Le bot redémarre.',
           footer: 'Propriétaire',
         }),
       );
@@ -49,14 +49,14 @@ const commands = [
         .sort((a, b) => b.memberCount - a.memberCount)
         .slice(0, 25);
       const lines = guilds
-        .map((guild) => `**${guild.name}** ${comp.note(`· ${guild.memberCount} membres · \`${guild.id}\``)}`)
+        .map((guild) => `**${guild.name}** · ${comp.code(guild.memberCount)} membres · ${comp.code(guild.id)}`)
         .join('\n');
       return ctx.reply(
         comp.panel({
           eyebrow: 'Propriétaire',
           title: 'Serveurs',
           description: lines || 'Aucun serveur.',
-          fields: [{ name: 'Total', value: `${ctx.client.guilds.cache.size}` }],
+          fields: [{ name: 'Total', value: comp.code(ctx.client.guilds.cache.size) }],
           footer: 'Propriétaire',
         }),
       );

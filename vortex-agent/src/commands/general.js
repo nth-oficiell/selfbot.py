@@ -33,12 +33,12 @@ const commands = [
     async execute(ctx) {
       const started = Date.now();
       const message = await ctx.reply(
-        comp.panel({ eyebrow: 'Général', title: 'Latence', description: 'Mesure en cours…', footer: 'Général' }),
+        comp.panel({ eyebrow: 'Général', title: 'Latence', description: 'Mesure…', footer: 'Général' }),
       );
       const fields = [
-        { name: 'API Discord', value: `${Math.max(0, Math.round(ctx.client.ws.ping))} ms` },
-        { name: 'Réponse', value: `${Date.now() - started} ms` },
-        { name: 'En ligne depuis', value: formatDuration(ctx.client.uptime ?? 0) },
+        { name: 'API Discord', value: comp.code(`${Math.max(0, Math.round(ctx.client.ws.ping))} ms`) },
+        { name: 'Réponse', value: comp.code(`${Date.now() - started} ms`) },
+        { name: 'En ligne', value: comp.code(formatDuration(ctx.client.uptime ?? 0)) },
       ];
       if (message?.edit) {
         await message
@@ -58,12 +58,11 @@ const commands = [
         return ctx.reply(
           comp.panel({
             eyebrow: 'Général',
-            title: 'Préfixe du serveur',
-            description: `Le préfixe actuel est \`${ctx.prefix}\`.`,
+            title: 'Préfixe',
+            description: `Actuel : ${comp.code(ctx.prefix)}`,
             fields: [
-              { name: 'Changer', value: `\`${ctx.prefix}prefix !\`` },
-              { name: 'Configuration', value: `\`${ctx.prefix}config general\`` },
-              { name: 'Règles', value: '1 à 3 caractères, sans espace ni backtick.' },
+              { name: 'Changer', value: comp.code(`${ctx.prefix}prefix !`) },
+              { name: 'Config', value: comp.code(`${ctx.prefix}config general`) },
             ],
             footer: 'Général',
           }),
@@ -71,7 +70,7 @@ const commands = [
       }
 
       if (!canConfigure(ctx.member)) {
-        return ctx.fail('Permission refusée', 'Il faut la permission **Gérer le serveur** pour changer le préfixe.');
+        return ctx.fail('Permission refusée', 'Permission **Gérer le serveur** requise.');
       }
 
       const result = normalizePrefix(ctx.args.join(' '));
@@ -79,7 +78,7 @@ const commands = [
 
       ctx.cfg.prefix = result.prefix;
       db.save();
-      return ctx.ok('Préfixe mis à jour', `Le préfixe est maintenant \`${result.prefix}\`.`);
+      return ctx.ok('Préfixe mis à jour', comp.code(result.prefix));
     },
   },
   {
@@ -93,7 +92,6 @@ const commands = [
       const channels = guild.channels.cache;
       const text = channels.filter((channel) => channel.type === ChannelType.GuildText).size;
       const voice = channels.filter((channel) => channel.type === ChannelType.GuildVoice).size;
-      const categories = channels.filter((channel) => channel.type === ChannelType.GuildCategory).size;
 
       return ctx.reply(
         comp.panel({
@@ -102,15 +100,15 @@ const commands = [
           description: guild.description ? String(guild.description).slice(0, 300) : undefined,
           fields: [
             { name: 'Propriétaire', value: owner ? `<@${owner.id}>` : 'Inconnu' },
-            { name: 'Créé', value: `${timestamp(guild.createdTimestamp, 'f')} (${timestamp(guild.createdTimestamp)})` },
-            { name: 'Membres', value: `${guild.memberCount}` },
-            { name: 'Salons', value: `${text} textuels · ${voice} vocaux · ${categories} catégories` },
-            { name: 'Rôles', value: `${guild.roles.cache.size}` },
-            { name: 'Boosts', value: `${guild.premiumSubscriptionCount ?? 0} · niveau ${guild.premiumTier}` },
+            { name: 'Membres', value: comp.code(guild.memberCount) },
+            { name: 'Salons', value: `${comp.code(text)} textuels · ${comp.code(voice)} vocaux` },
+            { name: 'Rôles', value: comp.code(guild.roles.cache.size) },
+            { name: 'Boosts', value: `${comp.code(guild.premiumSubscriptionCount ?? 0)} · niveau ${guild.premiumTier}` },
             { name: 'Vérification', value: VERIFICATION_LABELS[guild.verificationLevel] ?? 'Inconnue' },
-            { name: 'Identifiant', value: `\`${guild.id}\`` },
+            { name: 'Créé', value: timestamp(guild.createdTimestamp, 'f') },
+            { name: 'ID', value: comp.code(guild.id) },
           ],
-          footer: 'Général · Informations',
+          footer: 'Général',
         }),
       );
     },
@@ -135,14 +133,17 @@ const commands = [
           title: target.user.username,
           fields: [
             { name: 'Membre', value: `<@${target.id}>` },
-            { name: 'Identifiant', value: `\`${target.id}\`` },
-            { name: 'Compte créé', value: `${timestamp(target.user.createdTimestamp, 'f')} (${timestamp(target.user.createdTimestamp)})` },
-            { name: 'Arrivée', value: target.joinedTimestamp ? `${timestamp(target.joinedTimestamp, 'f')} (${timestamp(target.joinedTimestamp)})` : 'Inconnue' },
-            { name: 'Rôles', value: roles.length ? roles.slice(0, 15).join(' ') + (roles.length > 15 ? ` +${roles.length - 15}` : '') : 'Aucun' },
-            { name: 'Sanctions', value: `${cases}` },
+            { name: 'ID', value: comp.code(target.id) },
+            { name: 'Compte', value: timestamp(target.user.createdTimestamp, 'f') },
+            { name: 'Arrivée', value: target.joinedTimestamp ? timestamp(target.joinedTimestamp, 'f') : 'Inconnue' },
+            {
+              name: 'Rôles',
+              value: roles.length ? roles.slice(0, 15).join(' ') + (roles.length > 15 ? ` +${roles.length - 15}` : '') : 'Aucun',
+            },
+            { name: 'Sanctions', value: comp.code(cases) },
             { name: 'Bot', value: target.user.bot ? 'Oui' : 'Non' },
           ],
-          footer: 'Général · Informations',
+          footer: 'Général',
         }),
       );
     },
@@ -158,7 +159,7 @@ const commands = [
       return ctx.message.reply({
         embeds: [
           comp.embed({
-            title: `Avatar de ${target.user.username}`,
+            title: `Avatar · ${target.user.username}`,
             image: target.displayAvatarURL({ size: 1024, extension: 'png' }),
             footer: 'Général',
           }),

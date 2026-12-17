@@ -23,7 +23,7 @@ module.exports = {
                 eyebrow: 'Départ',
                 title: member.user.username,
                 description: text,
-                footer: 'Départ',
+                footer: false,
               }),
             ),
           )
@@ -33,10 +33,9 @@ module.exports = {
 
     logs
       .emit(member.guild, config, 'members', {
-        title: 'Départ d’un membre',
-        description: `<@${member.id}> a quitté le serveur.`,
+        title: 'Départ',
         fields: [
-          { name: 'Membre', value: `${member.user.tag} (<@${member.id}>)` },
+          { name: 'Membre', value: `<@${member.id}> · ${member.user.tag}` },
           { name: 'Rôles', value: member.roles?.cache?.size ? `${Math.max(0, member.roles.cache.size - 1)}` : '—' },
         ],
       })

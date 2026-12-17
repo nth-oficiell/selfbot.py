@@ -50,12 +50,12 @@ function hasSupportRole(member, config, ticket, panel, permissions = null) {
 function ticketActionsRows() {
   return [
     comp.row(
-      comp.button('ticket:claim', 'Prendre en charge', 1),
+      comp.button('ticket:claim', 'Prendre', 1),
       comp.button('ticket:transcript', 'Transcription', 2),
       comp.button('ticket:close', 'Fermer', 4),
     ),
     comp.row(
-      comp.button('ticket:add', 'Ajouter un membre', 2),
+      comp.button('ticket:add', 'Ajouter', 2),
       comp.button('ticket:rename', 'Renommer', 2),
     ),
   ];
@@ -67,19 +67,8 @@ function buildPublicPanel(config, panel) {
   return comp.panel({
     eyebrow: 'Support',
     title: panel?.title || 'Support',
-    description:
-      panel?.description ||
-      'Une question, un problème ou une suggestion ? Ouvre un ticket privé : l’équipe te répond dans un salon dédié.',
-    fields: [
-      { name: 'Ouverture', value: 'Clique sur le bouton ci-dessous. Un salon privé est créé pour toi et le support.' },
-      {
-        name: 'Réponse',
-        value: supportId
-          ? `Un membre du support (<@&${supportId}>) prendra ta demande en charge.`
-          : 'Un membre de l’équipe prendra ta demande en charge.',
-      },
-      { name: 'À savoir', value: 'Explique clairement ta demande dès le premier message.' },
-    ],
+    description: panel?.description || 'Besoin d’aide ? Ouvre un ticket privé.',
+    hint: supportId ? `Support : <@&${supportId}>` : undefined,
     rows: [
       comp.row(
         comp.button(
@@ -89,7 +78,7 @@ function buildPublicPanel(config, panel) {
         ),
       ),
     ],
-    footer: panel?.name ? `Support · ${cut(panel.name, 40)}` : 'Support',
+    footer: panel?.name ? cut(panel.name, 40) : 'Support',
   });
 }
 
@@ -97,10 +86,7 @@ function buildPublicPanel(config, panel) {
 function buildTicketWelcome(ticket, config, panel) {
   const greeting = String(config.tickets.greeting || '').trim().slice(0, 600);
   const supportId = supportRoleFor(config, panel);
-  const description = [
-    `Merci <@${ticket.userId}>. Décris ta demande et joins les éléments utiles.`,
-    greeting ? `\n${greeting}` : '',
-  ]
+  const description = [`Merci <@${ticket.userId}>. Décris ta demande.`, greeting ? `\n${greeting}` : '']
     .filter(Boolean)
     .join('\n');
 
@@ -109,12 +95,11 @@ function buildTicketWelcome(ticket, config, panel) {
     title: `Ticket #${ticket.id}`,
     description,
     fields: [
-      { name: 'Ouvert', value: `${timestamp(ticket.createdAt, 'f')} (${timestamp(ticket.createdAt)})` },
-      { name: 'Support', value: supportId ? `<@&${supportId}>` : 'Équipe du serveur' },
-      { name: 'Panneau', value: panel?.name ? cut(panel.name, 60) : 'Ticket direct' },
+      { name: 'Ouvert', value: timestamp(ticket.createdAt, 'f') },
+      { name: 'Support', value: supportId ? `<@&${supportId}>` : 'Équipe' },
+      { name: 'Panneau', value: panel?.name ? cut(panel.name, 60) : 'Direct' },
     ],
     rows: ticketActionsRows(),
-    hint: 'Le support prend le ticket en charge avec le premier bouton.',
     footer: 'Ticket',
   });
 }
@@ -123,7 +108,6 @@ function buildTicketActions(ticket) {
   return comp.panel({
     eyebrow: 'Ticket',
     title: `Ticket #${ticket.id}`,
-    description: 'Gère ce ticket avec les boutons ci-dessous.',
     fields: [
       { name: 'Membre', value: `<@${ticket.userId}>` },
       { name: 'Prise en charge', value: ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Libre' },
@@ -144,33 +128,31 @@ function buildStudioRoot(guild, config) {
   return comp.panel({
     eyebrow: 'Support',
     title: 'Studio des tickets',
-    description:
-      'Crée des panneaux de tickets, choisis leur salon, leur catégorie et leur rôle de support, puis publie-les en un clic.',
     fields: [
-      { name: 'Panneaux', value: `${panels.length}` },
-      { name: 'Tickets ouverts', value: `${open.length}` },
+      { name: 'Panneaux', value: comp.code(panels.length) },
+      { name: 'Ouverts', value: comp.code(open.length) },
       {
-        name: 'Catégorie par défaut',
-        value: t.categoryId && guild.channels.cache.has(t.categoryId) ? `<#${t.categoryId}>` : 'Non définie',
+        name: 'Catégorie',
+        value: t.categoryId && guild.channels.cache.has(t.categoryId) ? `<#${t.categoryId}>` : 'Aucune',
       },
       {
-        name: 'Support par défaut',
-        value: t.supportRoleId && guild.roles.cache.has(t.supportRoleId) ? `<@&${t.supportRoleId}>` : 'Non défini',
+        name: 'Support',
+        value: t.supportRoleId && guild.roles.cache.has(t.supportRoleId) ? `<@&${t.supportRoleId}>` : 'Aucun',
       },
       {
         name: 'Journal',
-        value: t.logChannelId && guild.channels.cache.has(t.logChannelId) ? `<#${t.logChannelId}>` : 'Non défini',
+        value: t.logChannelId && guild.channels.cache.has(t.logChannelId) ? `<#${t.logChannelId}>` : 'Aucun',
       },
     ],
     rows: [
       comp.row(
-        comp.button('ts:new', 'Nouveau panneau', ButtonStyle.Primary),
+        comp.button('ts:new', 'Nouveau', ButtonStyle.Primary),
         comp.button('ts:list', 'Panneaux', ButtonStyle.Secondary),
         comp.button('ts:settings', 'Réglages', ButtonStyle.Secondary),
-        comp.button('ts:open', 'Tickets ouverts', ButtonStyle.Secondary),
+        comp.button('ts:open', 'Ouverts', ButtonStyle.Secondary),
       ),
     ],
-    footer: 'Studio des tickets',
+    footer: 'Tickets',
   });
 }
 
@@ -180,51 +162,49 @@ function buildPanelList(guild, config) {
   if (!panels.length) {
     return comp.panel({
       eyebrow: 'Support',
-      title: 'Panneaux de tickets',
-      description: 'Aucun panneau pour le moment. Crée ton premier panneau pour permettre aux membres d’ouvrir un ticket.',
+      title: 'Panneaux',
+      description: 'Aucun panneau.',
       rows: [
         comp.row(
-          comp.button('ts:new', 'Nouveau panneau', ButtonStyle.Primary),
+          comp.button('ts:new', 'Nouveau', ButtonStyle.Primary),
           comp.button('ts:root', 'Retour', ButtonStyle.Secondary),
         ),
       ],
-      footer: 'Studio des tickets',
+      footer: 'Tickets',
     });
   }
 
   const lines = panels
     .map(
       (panel) =>
-        `**${cut(panel.title || panel.name, 50)}** ${comp.note(
+        `**${cut(panel.title || panel.name, 50)}** · ${
           panel.channelId && guild.channels.cache.has(panel.channelId)
-            ? `· publié dans <#${panel.channelId}>`
-            : '· non publié',
-        )}`,
+            ? `<#${panel.channelId}>`
+            : comp.note('non publié')
+        }`,
     )
     .join('\n');
 
   return comp.panel({
     eyebrow: 'Support',
-    title: 'Panneaux de tickets',
-    fields: [{ name: 'Panneaux', value: lines }],
+    title: 'Panneaux',
+    fields: [{ name: 'Liste', value: lines }],
     rows: [
       comp.select(
         'ts:pick',
-        'Choisir un panneau à modifier',
+        'Choisir un panneau',
         panels.slice(0, 25).map((panel) => ({
           label: cut(panel.title || panel.name, 100),
           value: String(panel.id),
-          description:
-            panel.channelId && guild.channels.cache.has(panel.channelId) ? 'Publié' : 'Non publié',
+          description: panel.channelId && guild.channels.cache.has(panel.channelId) ? 'Publié' : 'Non publié',
         })),
       ),
       comp.row(
-        comp.button('ts:new', 'Nouveau panneau', ButtonStyle.Primary),
+        comp.button('ts:new', 'Nouveau', ButtonStyle.Primary),
         comp.button('ts:root', 'Retour', ButtonStyle.Secondary),
       ),
     ],
-    hint: 'Sélectionne un panneau dans le menu pour l’éditer.',
-    footer: 'Studio des tickets',
+    footer: 'Tickets',
   });
 }
 
@@ -235,60 +215,60 @@ function buildPanelEditor(guild, config, panel, flash) {
   const role = panel.supportRoleId ? guild.roles.cache.get(panel.supportRoleId) : null;
   const published =
     channel && panel.messageId
-      ? `Publié dans <#${panel.channelId}> · [voir le panneau](https://discord.com/channels/${guild.id}/${panel.channelId}/${panel.messageId})`
-      : 'Pas encore publié';
+      ? `<#${panel.channelId}> · [voir](https://discord.com/channels/${guild.id}/${panel.channelId}/${panel.messageId})`
+      : 'Non publié';
 
   return comp.panel({
-    eyebrow: 'Panneau de ticket',
+    eyebrow: 'Ticket',
     title: panel.title || panel.name || 'Panneau',
-    description: panel.description || 'Aucune description.',
+    description: panel.description || undefined,
     fields: [
-      { name: 'Nom interne', value: cut(panel.name, 80) },
-      { name: 'Bouton', value: cut(panel.buttonLabel || 'Ouvrir un ticket', 80) },
+      { name: 'Nom', value: comp.code(cut(panel.name, 80)) },
+      { name: 'Bouton', value: comp.code(cut(panel.buttonLabel || 'Ouvrir un ticket', 80)) },
       {
         name: 'Catégorie',
         value: category
           ? `<#${category.id}>`
           : t.categoryId && guild.channels.cache.has(t.categoryId)
-            ? `${comp.note('Par défaut')} <#${t.categoryId}>`
-            : 'Non définie',
+            ? `<#${t.categoryId}> ${comp.note('· par défaut')}`
+            : 'Aucune',
       },
       {
         name: 'Rôle support',
         value: role
           ? `<@&${role.id}>`
           : t.supportRoleId && guild.roles.cache.has(t.supportRoleId)
-            ? `${comp.note('Par défaut')} <@&${t.supportRoleId}>`
-            : 'Non défini',
+            ? `<@&${t.supportRoleId}> ${comp.note('· par défaut')}`
+            : 'Aucun',
       },
       { name: 'Publication', value: published },
     ],
     rows: [
       comp.channelSelect(
         `ts:channel:${panel.id}`,
-        'Salon où publier le panneau',
+        'Salon de publication',
         [ChannelType.GuildText, ChannelType.GuildAnnouncement],
         { defaults: channel ? [channel.id] : [] },
       ),
       comp.channelSelect(
         `ts:category:${panel.id}`,
-        'Catégorie des tickets de ce panneau',
+        'Catégorie des tickets',
         [ChannelType.GuildCategory],
         { defaults: category ? [category.id] : [] },
       ),
-      comp.roleSelect(`ts:role:${panel.id}`, 'Rôle du support pour ce panneau', {
+      comp.roleSelect(`ts:role:${panel.id}`, 'Rôle du support', {
         defaults: role ? [role.id] : [],
       }),
       comp.row(
-        comp.button(`ts:edit:${panel.id}`, 'Modifier le texte', ButtonStyle.Primary),
+        comp.button(`ts:edit:${panel.id}`, 'Modifier', ButtonStyle.Primary),
         comp.button(`ts:publish:${panel.id}`, 'Publier', ButtonStyle.Secondary),
         comp.button(`ts:reset:${panel.id}`, 'Réinitialiser', ButtonStyle.Secondary),
         comp.button(`ts:delete:${panel.id}`, 'Supprimer', ButtonStyle.Danger),
         comp.button('ts:root', 'Retour', ButtonStyle.Secondary),
       ),
     ],
-    hint: flash || 'Choisis un salon pour publier le panneau. Chaque réglage s’enregistre automatiquement.',
-    footer: 'Studio des tickets',
+    hint: flash || 'Chaque réglage s’enregistre.',
+    footer: 'Tickets',
   });
 }
 
@@ -300,49 +280,36 @@ function buildSettings(guild, config, flash) {
 
   return comp.panel({
     eyebrow: 'Support',
-    title: 'Réglages des tickets',
-    description: 'Ces valeurs s’appliquent aux panneaux qui n’ont pas leur propre catégorie ou rôle de support.',
+    title: 'Réglages',
     fields: [
-      {
-        name: 'Catégorie par défaut',
-        value: t.categoryId && guild.channels.cache.has(t.categoryId) ? `<#${t.categoryId}>` : 'Non définie',
-      },
-      {
-        name: 'Rôle du support',
-        value: t.supportRoleId && guild.roles.cache.has(t.supportRoleId) ? `<@&${t.supportRoleId}>` : 'Non défini',
-      },
-      {
-        name: 'Journal des transcriptions',
-        value: t.logChannelId && guild.channels.cache.has(t.logChannelId) ? `<#${t.logChannelId}>` : 'Non défini',
-      },
-      { name: 'Tickets max par membre', value: `${t.maxOpen || 1}` },
-      {
-        name: 'Délai entre deux tickets',
-        value: t.cooldownMinutes ? formatDuration(t.cooldownMinutes * 60000) : 'Aucun',
-      },
-      { name: 'Message d’accueil', value: t.greeting ? cut(t.greeting, 120) : 'Par défaut' },
-      { name: 'Transcription en message privé', value: t.dmTranscript ? 'Activée' : 'Désactivée' },
+      { name: 'Catégorie', value: categoryId ? `<#${categoryId}>` : 'Aucune' },
+      { name: 'Rôle support', value: roleId ? `<@&${roleId}>` : 'Aucun' },
+      { name: 'Journal', value: logId ? `<#${logId}>` : 'Aucun' },
+      { name: 'Max par membre', value: comp.code(t.maxOpen || 1) },
+      { name: 'Délai', value: t.cooldownMinutes ? comp.code(formatDuration(t.cooldownMinutes * 60000)) : 'Aucun' },
+      { name: 'Accueil', value: t.greeting ? cut(t.greeting, 120) : 'Par défaut' },
+      { name: 'Transcription MP', value: comp.code(t.dmTranscript ? 'Activée' : 'Désactivée') },
     ],
     rows: [
-      comp.channelSelect('ts:set:category', 'Catégorie par défaut des tickets', [ChannelType.GuildCategory], {
+      comp.channelSelect('ts:set:category', 'Catégorie par défaut', [ChannelType.GuildCategory], {
         defaults: categoryId ? [categoryId] : [],
       }),
-      comp.roleSelect('ts:set:role', 'Rôle du support par défaut', {
+      comp.roleSelect('ts:set:role', 'Rôle du support', {
         defaults: roleId ? [roleId] : [],
       }),
-      comp.channelSelect('ts:set:log', 'Salon du journal des transcriptions', [ChannelType.GuildText], {
+      comp.channelSelect('ts:set:log', 'Journal des transcriptions', [ChannelType.GuildText], {
         defaults: logId ? [logId] : [],
       }),
       comp.row(
-        comp.button('ts:setting:greeting', 'Message d’accueil', ButtonStyle.Secondary),
-        comp.button('ts:setting:max', 'Tickets max', ButtonStyle.Secondary),
+        comp.button('ts:setting:greeting', 'Accueil', ButtonStyle.Secondary),
+        comp.button('ts:setting:max', 'Max', ButtonStyle.Secondary),
         comp.button('ts:setting:cooldown', 'Délai', ButtonStyle.Secondary),
         comp.button('ts:setting:dm', t.dmTranscript ? 'MP : activé' : 'MP : désactivé', ButtonStyle.Secondary),
         comp.button('ts:root', 'Retour', ButtonStyle.Secondary),
       ),
     ],
-    hint: flash || 'Chaque réglage s’enregistre automatiquement.',
-    footer: 'Studio des tickets',
+    hint: flash || 'Chaque réglage s’enregistre.',
+    footer: 'Tickets',
   });
 }
 
@@ -353,9 +320,9 @@ function buildOpenList(guild, config) {
     return comp.panel({
       eyebrow: 'Support',
       title: 'Tickets ouverts',
-      description: 'Aucun ticket n’est ouvert pour le moment.',
+      description: 'Aucun ticket ouvert.',
       rows: [comp.row(comp.button('ts:root', 'Retour', ButtonStyle.Secondary))],
-      footer: 'Studio des tickets',
+      footer: 'Tickets',
     });
   }
 
@@ -364,7 +331,7 @@ function buildOpenList(guild, config) {
   const lines = shown
     .map(([channelId, ticket]) => {
       const claimed = ticket.claimedBy ? `<@${ticket.claimedBy}>` : 'Libre';
-      return `**#${ticket.id}** · <#${channelId}>\n<@${ticket.userId}> · ${claimed} · ${timestamp(ticket.createdAt)}`;
+      return `**#${ticket.id}** · <#${channelId}> · <@${ticket.userId}> · ${claimed} · ${timestamp(ticket.createdAt)}`;
     })
     .join('\n');
 
@@ -374,18 +341,18 @@ function buildOpenList(guild, config) {
     eyebrow: 'Support',
     title: 'Tickets ouverts',
     fields: [
-      { name: 'Ouverts', value: `${entries.length}` },
-      { name: 'Pris en charge', value: `${claimedCount}` },
-      { name: 'Libres', value: `${entries.length - claimedCount}` },
-      { name: 'Liste', value: extra > 0 ? `${lines}\n\nEt ${extra} autre(s) ticket(s).` : lines },
+      { name: 'Ouverts', value: comp.code(entries.length) },
+      { name: 'Pris', value: comp.code(claimedCount) },
+      { name: 'Libres', value: comp.code(entries.length - claimedCount) },
+      { name: 'Liste', value: extra > 0 ? `${lines}\n${comp.note(`… et ${extra} autres.`)}` : lines },
     ],
     rows: [comp.row(comp.button('ts:root', 'Retour', ButtonStyle.Secondary))],
-    footer: 'Studio des tickets',
+    footer: 'Tickets',
   });
 }
 
 async function publishPanel(guild, config, panel) {
-  if (!panel.channelId) return { ok: false, message: 'Choisis d’abord un salon de publication.' };
+  if (!panel.channelId) return { ok: false, message: 'Choisis un salon de publication.' };
 
   const channel =
     guild.channels.cache.get(panel.channelId) ??
@@ -395,7 +362,7 @@ async function publishPanel(guild, config, panel) {
     panel.channelId = null;
     panel.messageId = null;
     db.save();
-    return { ok: false, message: 'Le salon choisi est introuvable ou je ne peux pas y écrire.' };
+    return { ok: false, message: 'Salon introuvable ou sans accès.' };
   }
 
   const container = buildPublicPanel(config, panel);
@@ -405,9 +372,9 @@ async function publishPanel(guild, config, panel) {
     if (existing) {
       try {
         await existing.edit({ components: [container] });
-        return { ok: true, message: `Panneau publié dans <#${channel.id}>.` };
+        return { ok: true, message: `Publié · <#${channel.id}>` };
       } catch (error) {
-        return { ok: false, message: `Discord a refusé la mise à jour : ${String(error.message).slice(0, 200)}` };
+        return { ok: false, message: `Discord a refusé : ${cut(error.message, 120)}` };
       }
     }
   }
@@ -416,9 +383,9 @@ async function publishPanel(guild, config, panel) {
     const sent = await channel.send(comp.payload(container));
     panel.messageId = sent.id;
     db.save();
-    return { ok: true, message: `Panneau publié dans <#${channel.id}>.` };
+    return { ok: true, message: `Publié · <#${channel.id}>` };
   } catch (error) {
-    return { ok: false, message: `Discord a refusé l’envoi : ${String(error.message).slice(0, 200)}` };
+    return { ok: false, message: `Discord a refusé : ${cut(error.message, 120)}` };
   }
 }
 
@@ -550,11 +517,11 @@ async function createTicket(guild, user, config, panel = null) {
       'tickets',
       {
         title: 'Ticket ouvert',
-        description: `Un ticket vient d’être ouvert par <@${user.id}>.`,
         fields: [
-          { name: 'Ticket', value: `#${ticket.id}` },
+          { name: 'Membre', value: `<@${user.id}>` },
+          { name: 'Ticket', value: comp.code(`#${ticket.id}`) },
           { name: 'Salon', value: `<#${channel.id}>` },
-          { name: 'Panneau', value: panel?.name ? cut(panel.name, 60) : 'Ticket direct' },
+          { name: 'Panneau', value: panel?.name ? cut(panel.name, 60) : 'Direct' },
         ],
       },
       { channelId: config.tickets.logChannelId },
@@ -584,7 +551,7 @@ async function sendTranscript(channel, config, { title = 'Transcription du ticke
             comp.panel({
               eyebrow: 'Ticket',
               title,
-              description: `Salon : **#${transcript.channelName}**\nMessages : **${transcript.count}**`,
+              description: `Salon ${comp.code(`#${transcript.channelName}`)} · ${comp.code(transcript.count)} messages`,
               files: [comp.file(`attachment://${transcript.fileName}`)],
               footer: 'Transcriptions',
             }),
@@ -607,12 +574,7 @@ async function closeTicket({ channel, ticket, config, closedBy, reason }) {
       const container = comp.panel({
         eyebrow: 'Support',
         title: `Ticket #${ticket.id} fermé`,
-        description: [
-          'Ton ticket a été fermé. Merci d’avoir contacté le support.',
-          reason ? `**Raison** · ${cut(reason, 200)}` : '',
-        ]
-          .filter(Boolean)
-          .join('\n\n'),
+        description: reason ? `Raison · ${cut(reason, 200)}` : 'Merci d’avoir contacté le support.',
         files: transcript ? [comp.file(`attachment://${transcript.fileName}`)] : [],
         footer: 'Tickets',
       });
@@ -651,11 +613,11 @@ async function closeTicket({ channel, ticket, config, closedBy, reason }) {
       'tickets',
       {
         title: 'Ticket fermé',
-        description: `Le ticket **#${ticket.id}** a été fermé.`,
         fields: [
+          { name: 'Ticket', value: comp.code(`#${ticket.id}`) },
           { name: 'Membre', value: `<@${ticket.userId}>` },
           { name: 'Fermé par', value: closedBy ? `<@${closedBy.id}>` : 'Automatique' },
-          { name: 'Raison', value: reason || 'Aucune raison fournie' },
+          { name: 'Raison', value: reason || 'Aucune' },
         ],
       },
       { channelId: config.tickets.logChannelId },

@@ -568,7 +568,7 @@ async function advance(client, guildId, { manual = false } = {}) {
       // Lecteur déjà arrêté.
     }
     scheduleIdleLeave(client, guildId);
-    await notify(client, guildId, 'File terminée', 'Plus rien à jouer. Je reste dans le vocal 5 minutes.');
+    await notify(client, guildId, 'File terminée', 'Rien à jouer. Je reste 5 minutes en vocal.');
     return null;
   } finally {
     queue.advancing = false;

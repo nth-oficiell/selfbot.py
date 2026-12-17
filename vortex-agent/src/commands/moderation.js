@@ -32,12 +32,16 @@ function logSanction(guild, config, title, fields) {
   logs.emit(guild, config, 'moderation', { title, fields }).catch(() => null);
 }
 
+function refused(error) {
+  return `Discord a refusé : ${comp.code(String(error?.message ?? error).slice(0, 160))}`;
+}
+
 async function requireMember(ctx, customUsage) {
   const { member, consumed, reason } = await resolveMember(ctx.guild, ctx.message, ctx.args);
   if (!member) {
     await ctx.fail(
       'Membre introuvable',
-      `Mentionne un membre ou donne son identifiant.\n\`${customUsage ?? `${ctx.prefix}${ctx.command.name} <membre>`}\``,
+      `Mentionne un membre.\n${comp.code(customUsage ?? `${ctx.prefix}${ctx.command.name} <membre>`)}`,
     );
     return null;
   }
@@ -46,25 +50,25 @@ async function requireMember(ctx, customUsage) {
 
 async function checkTarget(ctx, target) {
   if (target.id === ctx.member.id) {
-    await ctx.fail('Action impossible', 'Tu ne peux pas t’appliquer cette action à toi-même.');
+    await ctx.fail('Action impossible', 'Impossible sur toi-même.');
     return false;
   }
   if (target.id === ctx.guild.ownerId) {
-    await ctx.fail('Action impossible', 'Impossible d’agir sur le propriétaire du serveur.');
+    await ctx.fail('Action impossible', 'Impossible sur le propriétaire.');
     return false;
   }
 
   const me = ctx.guild.members.me;
   const targetTop = target.roles?.highest?.position ?? 0;
   if (me && targetTop >= me.roles.highest.position) {
-    await ctx.fail('Hiérarchie insuffisante', 'Mon rôle le plus haut est en dessous ou au même niveau que le rôle de ce membre.');
+    await ctx.fail('Hiérarchie insuffisante', 'Mon rôle est trop bas face à ce membre.');
     return false;
   }
 
   if (!isOwner(ctx.member) && ctx.guild.ownerId !== ctx.member.id) {
     const authorTop = ctx.member.roles.highest.position;
     if (targetTop >= authorTop) {
-      await ctx.fail('Hiérarchie insuffisante', 'Ce membre possède un rôle égal ou supérieur au tien.');
+      await ctx.fail('Hiérarchie insuffisante', 'Ce membre a un rôle égal ou supérieur au tien.');
       return false;
     }
   }
@@ -84,13 +88,13 @@ const commands = [
       const found = await requireMember(ctx, '+ban <membre> [raison]');
       if (!found) return null;
       const { member, reason } = found;
-      const why = reason || 'Aucune raison fournie';
+      const why = reason || 'Aucune raison';
       if (!(await checkTarget(ctx, member))) return null;
 
       try {
         await member.ban({ reason: `${ctx.author.tag} : ${why}` });
       } catch (error) {
-        return ctx.fail('Bannissement impossible', `Discord a refusé l’action.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+        return ctx.fail('Bannissement impossible', refused(error));
       }
 
       const id = recordCase(ctx.cfg, {
@@ -102,14 +106,14 @@ const commands = [
         reason: why,
       });
       logSanction(ctx.guild, ctx.cfg, 'Membre banni', [
-        { name: 'Membre', value: `<@${member.id}> (${member.user.tag})` },
+        { name: 'Membre', value: `<@${member.id}>` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
-      return ctx.ok('Membre banni', `<@${member.id}> a été banni du serveur.`, [
+      return ctx.ok('Membre banni', `<@${member.id}>`, [
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
     },
   },
@@ -123,17 +127,17 @@ const commands = [
     async execute(ctx) {
       const id = stripId(ctx.args[0]);
       if (!/^\d{17,20}$/.test(id)) {
-        return ctx.fail('Identifiant invalide', `Donne l’identifiant du membre à débannir.\n\`${ctx.prefix}unban 123456789012345678 raison\``);
+        return ctx.fail('Identifiant invalide', comp.code(`${ctx.prefix}unban <identifiant> [raison]`));
       }
 
       const ban = await ctx.guild.bans.fetch(id).catch(() => null);
-      if (!ban) return ctx.fail('Membre non banni', 'Aucun bannissement trouvé pour cet identifiant.');
+      if (!ban) return ctx.fail('Membre non banni', 'Aucun bannissement pour cet identifiant.');
 
-      const why = ctx.args.slice(1).join(' ').trim() || 'Aucune raison fournie';
+      const why = ctx.args.slice(1).join(' ').trim() || 'Aucune raison';
       try {
         await ctx.guild.members.unban(id, `${ctx.author.tag} : ${why}`);
       } catch (error) {
-        return ctx.fail('Débannissement impossible', `Discord a refusé l’action.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+        return ctx.fail('Débannissement impossible', refused(error));
       }
 
       const caseId = recordCase(ctx.cfg, {
@@ -145,14 +149,14 @@ const commands = [
         reason: why,
       });
       logSanction(ctx.guild, ctx.cfg, 'Membre débanni', [
-        { name: 'Membre', value: `${ban.user.tag} (<@${id}>)` },
+        { name: 'Membre', value: `<@${id}>` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${caseId}` },
+        { name: 'Dossier', value: comp.code(`#${caseId}`) },
       ]);
-      return ctx.ok('Membre débanni', `**${ban.user.tag}** a été débanni.`, [
+      return ctx.ok('Membre débanni', `<@${id}>`, [
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${caseId}` },
+        { name: 'Dossier', value: comp.code(`#${caseId}`) },
       ]);
     },
   },
@@ -167,13 +171,13 @@ const commands = [
       const found = await requireMember(ctx, '+kick <membre> [raison]');
       if (!found) return null;
       const { member, reason } = found;
-      const why = reason || 'Aucune raison fournie';
+      const why = reason || 'Aucune raison';
       if (!(await checkTarget(ctx, member))) return null;
 
       try {
         await member.kick(`${ctx.author.tag} : ${why}`);
       } catch (error) {
-        return ctx.fail('Expulsion impossible', `Discord a refusé l’action.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+        return ctx.fail('Expulsion impossible', refused(error));
       }
 
       const id = recordCase(ctx.cfg, {
@@ -185,14 +189,14 @@ const commands = [
         reason: why,
       });
       logSanction(ctx.guild, ctx.cfg, 'Membre expulsé', [
-        { name: 'Membre', value: `<@${member.id}> (${member.user.tag})` },
+        { name: 'Membre', value: `<@${member.id}>` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
-      return ctx.ok('Membre expulsé', `<@${member.id}> a été expulsé du serveur.`, [
+      return ctx.ok('Membre expulsé', `<@${member.id}>`, [
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
     },
   },
@@ -211,18 +215,18 @@ const commands = [
       const duration = parseDuration(durationText);
 
       if (!durationText || !duration) {
-        return ctx.fail('Durée invalide', `Donne une durée : \`10s\`, \`5m\`, \`2h\`, \`1j\`.\n\`${ctx.prefix}timeout @membre 10m raison\``);
+        return ctx.fail('Durée invalide', `${comp.code(`${ctx.prefix}timeout @membre 10m raison`)} · \`10s\` \`5m\` \`2h\` \`1j\``);
       }
-      if (duration < 5000) return ctx.fail('Durée trop courte', 'La durée minimale est de 5 secondes.');
-      if (duration > 28 * 86400000) return ctx.fail('Durée trop longue', 'L’exclusion temporaire est limitée à 28 jours.');
+      if (duration < 5000) return ctx.fail('Durée trop courte', '5 secondes minimum.');
+      if (duration > 28 * 86400000) return ctx.fail('Durée trop longue', '28 jours maximum.');
 
-      const why = ctx.args.slice(consumed + 1).join(' ').trim() || 'Aucune raison fournie';
+      const why = ctx.args.slice(consumed + 1).join(' ').trim() || 'Aucune raison';
       if (!(await checkTarget(ctx, member))) return null;
 
       try {
         await member.timeout(duration, `${ctx.author.tag} : ${why}`);
       } catch (error) {
-        return ctx.fail('Exclusion impossible', `Discord a refusé l’action.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+        return ctx.fail('Exclusion impossible', refused(error));
       }
 
       const id = recordCase(ctx.cfg, {
@@ -234,18 +238,19 @@ const commands = [
         reason: why,
         durationMs: duration,
       });
-      logSanction(ctx.guild, ctx.cfg, 'Membre exclu temporairement', [
-        { name: 'Membre', value: `<@${member.id}> (${member.user.tag})` },
-        { name: 'Durée', value: formatDuration(duration) },
-        { name: 'Fin', value: timestamp(Date.now() + duration, 'f') },
+      const end = Date.now() + duration;
+      logSanction(ctx.guild, ctx.cfg, 'Exclusion temporaire', [
+        { name: 'Membre', value: `<@${member.id}>` },
+        { name: 'Durée', value: comp.code(formatDuration(duration)) },
+        { name: 'Fin', value: timestamp(end, 'f') },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
-      return ctx.ok('Membre exclu temporairement', `<@${member.id}> ne peut plus écrire pendant **${formatDuration(duration)}**.`, [
-        { name: 'Fin', value: timestamp(Date.now() + duration, 'R') },
+      return ctx.ok('Membre exclu', `<@${member.id}> · ${comp.code(formatDuration(duration))}`, [
+        { name: 'Fin', value: timestamp(end, 'R') },
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
     },
   },
@@ -260,17 +265,17 @@ const commands = [
       const found = await requireMember(ctx, '+untimeout <membre> [raison]');
       if (!found) return null;
       const { member, reason } = found;
-      const why = reason || 'Aucune raison fournie';
+      const why = reason || 'Aucune raison';
 
       if (!member.isCommunicationDisabled?.()) {
-        return ctx.info('Aucune exclusion active', `<@${member.id}> n’est pas exclu temporairement.`);
+        return ctx.info('Aucune exclusion', `<@${member.id}> n’est pas exclu.`);
       }
       if (!(await checkTarget(ctx, member))) return null;
 
       try {
         await member.timeout(null, `${ctx.author.tag} : ${why}`);
       } catch (error) {
-        return ctx.fail('Action impossible', `Discord a refusé l’action.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+        return ctx.fail('Action impossible', refused(error));
       }
 
       const id = recordCase(ctx.cfg, {
@@ -281,13 +286,13 @@ const commands = [
         moderatorTag: ctx.author.tag,
         reason: why,
       });
-      logSanction(ctx.guild, ctx.cfg, 'Fin d’exclusion temporaire', [
-        { name: 'Membre', value: `<@${member.id}> (${member.user.tag})` },
+      logSanction(ctx.guild, ctx.cfg, 'Fin d’exclusion', [
+        { name: 'Membre', value: `<@${member.id}>` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: why },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
-      return ctx.ok('Exclusion retirée', `<@${member.id}> peut de nouveau écrire.`, [{ name: 'Raison', value: why }]);
+      return ctx.ok('Exclusion retirée', `<@${member.id}>`);
     },
   },
   {
@@ -300,7 +305,7 @@ const commands = [
       const found = await requireMember(ctx, '+warn <membre> <raison>');
       if (!found) return null;
       const { member, reason } = found;
-      if (!reason) return ctx.fail('Raison manquante', `\`${ctx.prefix}warn @membre <raison>\``);
+      if (!reason) return ctx.fail('Raison manquante', comp.code(`${ctx.prefix}warn @membre <raison>`));
       if (!(await checkTarget(ctx, member))) return null;
 
       const id = recordCase(ctx.cfg, {
@@ -315,28 +320,23 @@ const commands = [
       await member
         .send(
           comp.payload(
-            comp.warning(
-              'Avertissement',
-              `Tu as reçu un avertissement sur **${ctx.guild.name}**.`,
-              [
-                { name: 'Raison', value: reason },
-                { name: 'Modérateur', value: ctx.author.tag },
-              ],
-              'Merci de respecter les règles du serveur.',
-            ),
+            comp.warning('Avertissement', `Serveur **${ctx.guild.name}**`, [
+              { name: 'Raison', value: reason },
+              { name: 'Modérateur', value: ctx.author.tag },
+            ]),
           ),
         )
         .catch(() => null);
 
       logSanction(ctx.guild, ctx.cfg, 'Avertissement', [
-        { name: 'Membre', value: `<@${member.id}> (${member.user.tag})` },
+        { name: 'Membre', value: `<@${member.id}>` },
         { name: 'Modérateur', value: `<@${ctx.author.id}>` },
         { name: 'Raison', value: reason },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
-      return ctx.ok('Avertissement envoyé', `<@${member.id}> a reçu un avertissement.`, [
+      return ctx.ok('Avertissement envoyé', `<@${member.id}>`, [
         { name: 'Raison', value: reason },
-        { name: 'Dossier', value: `#${id}` },
+        { name: 'Dossier', value: comp.code(`#${id}`) },
       ]);
     },
   },
@@ -347,26 +347,29 @@ const commands = [
     usage: '+warnings [membre]',
     async execute(ctx) {
       const { member } = await resolveMember(ctx.guild, ctx.message, ctx.args);
-      if (ctx.args.length && !member) return ctx.fail('Membre introuvable', `\`${ctx.prefix}warnings @membre\``);
+      if (ctx.args.length && !member) return ctx.fail('Membre introuvable', comp.code(`${ctx.prefix}warnings @membre`));
       const target = member ?? ctx.member;
       const entries = (ctx.cfg.cases.entries ?? [])
         .filter((entry) => entry.type === 'warn' && entry.userId === target.id)
         .slice(0, 10);
 
       if (!entries.length) {
-        return ctx.info('Avertissements', `Aucun avertissement enregistré pour <@${target.id}>.`);
+        return ctx.info('Avertissements', `Aucun pour <@${target.id}>.`);
       }
 
       const lines = entries
-        .map((entry) => `**#${entry.id}** ${comp.note(`· ${timestamp(entry.createdAt)} · <@${entry.moderatorId}>`)}\n${cut(entry.reason, 200)}`)
+        .map((entry) => `**#${entry.id}** ${comp.note(`· ${timestamp(entry.createdAt)} · <@${entry.moderatorId}>`)} · ${cut(entry.reason, 200)}`)
         .join('\n');
 
       return ctx.reply(
         comp.panel({
           eyebrow: 'Modération',
           title: 'Avertissements',
-          description: lines,
-          fields: [{ name: 'Membre', value: `<@${target.id}>` }, { name: 'Total', value: `${entries.length}` }],
+          fields: [
+            { name: 'Membre', value: `<@${target.id}>` },
+            { name: 'Total', value: comp.code(entries.length) },
+            { name: 'Liste', value: lines },
+          ],
           footer: 'Modération',
         }),
       );
@@ -393,23 +396,23 @@ const commands = [
       }
 
       if (!amount || amount < 1) {
-        return ctx.fail('Nombre manquant', `\`${ctx.prefix}clear 50\` ou \`${ctx.prefix}clear 50 @membre\``);
+        return ctx.fail('Nombre manquant', `${comp.code(`${ctx.prefix}clear 50`)} ou ${comp.code(`${ctx.prefix}clear 50 @membre`)}`);
       }
 
       const fetched = await ctx.channel.messages.fetch({ limit: Math.min(100, amount) }).catch(() => null);
-      if (!fetched) return ctx.fail('Lecture impossible', 'Je ne peux pas lire les messages de ce salon.');
+      if (!fetched) return ctx.fail('Lecture impossible', 'Accès au salon refusé.');
 
       const recent = Date.now() - 14 * 86400000;
       const messages = fetched.filter(
         (message) => !message.pinned && message.createdTimestamp > recent && (!target || message.author.id === target.id),
       );
 
-      if (!messages.size) return ctx.info('Aucun message', 'Aucun message récent à supprimer.');
+      if (!messages.size) return ctx.info('Aucun message', 'Rien à supprimer.');
 
       const deleted = await ctx.channel.bulkDelete(messages, true).catch(() => null);
-      if (!deleted) return ctx.fail('Suppression impossible', 'Discord a refusé la suppression.');
+      if (!deleted) return ctx.fail('Suppression impossible', 'Discord a refusé.');
 
-      return ctx.ok('Messages supprimés', `**${deleted.size}** message(s) supprimé(s).`, [
+      return ctx.ok('Messages supprimés', comp.code(deleted.size), [
         { name: 'Salon', value: `<#${ctx.channel.id}>` },
         ...(target ? [{ name: 'Membre', value: `<@${target.id}>` }] : []),
       ]);
@@ -427,9 +430,9 @@ const commands = [
       try {
         await channel.permissionOverwrites.edit(ctx.guild.roles.everyone.id, { SendMessages: false }, { reason: `Salon verrouillé par ${ctx.author.tag}` });
       } catch (error) {
-        return ctx.fail('Verrouillage impossible', `Discord a refusé l’action.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+        return ctx.fail('Verrouillage impossible', refused(error));
       }
-      return ctx.ok('Salon verrouillé', `<#${channel.id}> est maintenant fermé aux messages.`);
+      return ctx.ok('Salon verrouillé', `<#${channel.id}>`);
     },
   },
   {
@@ -444,9 +447,9 @@ const commands = [
       try {
         await channel.permissionOverwrites.edit(ctx.guild.roles.everyone.id, { SendMessages: null }, { reason: `Salon déverrouillé par ${ctx.author.tag}` });
       } catch (error) {
-        return ctx.fail('Déverrouillage impossible', `Discord a refusé l’action.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+        return ctx.fail('Déverrouillage impossible', refused(error));
       }
-      return ctx.ok('Salon déverrouillé', `<#${channel.id}> accepte de nouveau les messages.`);
+      return ctx.ok('Salon déverrouillé', `<#${channel.id}>`);
     },
   },
   {
@@ -461,28 +464,28 @@ const commands = [
       if (!arg) {
         return ctx.info(
           'Mode lent',
-          `Mode lent actuel : **${ctx.channel.rateLimitPerUser ? formatDuration(ctx.channel.rateLimitPerUser * 1000) : 'désactivé'}**.`,
-          [{ name: 'Changer', value: `\`${ctx.prefix}slowmode 10s\` ou \`${ctx.prefix}slowmode off\`` }],
+          ctx.channel.rateLimitPerUser ? `Actuel : ${comp.code(formatDuration(ctx.channel.rateLimitPerUser * 1000))}` : 'Désactivé.',
+          [{ name: 'Changer', value: `${comp.code(`${ctx.prefix}slowmode 10s`)} ou ${comp.code(`${ctx.prefix}slowmode off`)}` }],
         );
       }
 
       let seconds = 0;
       if (!['off', '0', 'non'].includes(arg)) {
         const duration = parseDuration(arg);
-        if (!duration) return ctx.fail('Durée invalide', 'Exemple : `+slowmode 10s`, `+slowmode 1m`, `+slowmode 2h`.');
+        if (!duration) return ctx.fail('Durée invalide', `Exemple : ${comp.code(`${ctx.prefix}slowmode 10s`)}`);
         seconds = Math.max(1, Math.round(duration / 1000));
-        if (seconds > 21600) return ctx.fail('Durée trop longue', 'Le mode lent est limité à 6 heures.');
+        if (seconds > 21600) return ctx.fail('Durée trop longue', '6 heures maximum.');
       }
 
       try {
         await ctx.channel.setRateLimitPerUser(seconds, `Mode lent par ${ctx.author.tag}`);
       } catch (error) {
-        return ctx.fail('Réglage impossible', `Discord a refusé l’action.\n\`\`\`${String(error.message).slice(0, 300)}\`\`\``);
+        return ctx.fail('Réglage impossible', refused(error));
       }
 
       return ctx.ok(
-        'Mode lent mis à jour',
-        seconds ? `Un message toutes les **${formatDuration(seconds * 1000)}**.` : 'Le mode lent est désactivé.',
+        'Mode lent',
+        seconds ? `Un message toutes les ${comp.code(formatDuration(seconds * 1000))}.` : 'Désactivé.',
       );
     },
   },
@@ -493,17 +496,14 @@ const commands = [
     usage: '+sanctions [membre]',
     async execute(ctx) {
       const { member } = await resolveMember(ctx.guild, ctx.message, ctx.args);
-      if (ctx.args.length && !member) return ctx.fail('Membre introuvable', `\`${ctx.prefix}sanctions @membre\``);
+      if (ctx.args.length && !member) return ctx.fail('Membre introuvable', comp.code(`${ctx.prefix}sanctions @membre`));
 
       const entries = (ctx.cfg.cases.entries ?? [])
         .filter((entry) => !member || entry.userId === member.id)
         .slice(0, 10);
 
       if (!entries.length) {
-        return ctx.info(
-          'Sanctions',
-          member ? `Aucune sanction enregistrée pour <@${member.id}>.` : 'Aucune sanction enregistrée sur ce serveur.',
-        );
+        return ctx.info('Sanctions', member ? `Aucune pour <@${member.id}>.` : 'Aucune sur ce serveur.');
       }
 
       const lines = entries
@@ -511,14 +511,16 @@ const commands = [
           (entry) =>
             `**#${entry.id} · ${SANCTION_LABELS[entry.type] ?? entry.type}** ${comp.note(`· ${timestamp(entry.createdAt)}`)}\n<@${entry.userId}> · <@${entry.moderatorId}> · ${cut(entry.reason, 120)}`,
         )
-        .join('\n\n');
+        .join('\n');
 
       return ctx.reply(
         comp.panel({
           eyebrow: 'Modération',
-          title: 'Historique des sanctions',
-          description: lines,
-          fields: member ? [{ name: 'Membre', value: `<@${member.id}>` }] : [],
+          title: 'Sanctions',
+          fields: [
+            ...(member ? [{ name: 'Membre', value: `<@${member.id}>` }] : []),
+            { name: 'Historique', value: lines },
+          ],
           footer: 'Modération',
         }),
       );

@@ -66,12 +66,12 @@ async function emit(guild, config, type, { title, description, body, fields = []
 
   const meta = LOG_TYPES[type] ?? { label: 'Journal' };
   const container = comp.panel({
-    eyebrow: `Journal ${meta.label}`,
+    eyebrow: `Journal · ${meta.label}`,
     title: title ?? 'Événement',
     description: description ?? body,
     fields,
     rows,
-    footer: footer ?? `Journal ${meta.label}`,
+    footer: footer ?? meta.label,
   });
 
   return channel.send(comp.payload(container)).then(() => true).catch(() => false);
@@ -81,8 +81,8 @@ function statusOf(guild, config, typeId) {
   const dedicatedId = storedDedicatedId(config, typeId);
   if (dedicatedId && guild.channels.cache.has(dedicatedId)) return `<#${dedicatedId}>`;
   const general = config.logs?.channelId;
-  if (general && guild.channels.cache.has(general)) return `<#${general}> · général`;
-  return 'Non configuré';
+  if (general && guild.channels.cache.has(general)) return `<#${general}>`;
+  return 'Aucun';
 }
 
 function buildOverview(guild, config, flash) {
@@ -94,19 +94,18 @@ function buildOverview(guild, config, flash) {
   return comp.panel({
     eyebrow: 'Configuration',
     title: 'Journaux',
-    description: 'Un salon général reçoit tous les événements. Tu peux aussi donner un salon dédié à chaque type.',
     fields: [
-      { name: 'Salon général', value: generalId ? `<#${generalId}>` : 'Non configuré' },
-      { name: 'Types actifs', value: `${active} / ${LOG_TYPE_LIST.length}` },
+      { name: 'Général', value: generalId ? `<#${generalId}>` : 'Aucun' },
+      { name: 'Actifs', value: comp.code(`${active} / ${LOG_TYPE_LIST.length}`) },
       { name: 'Par type', value: lines },
     ],
     rows: [
-      comp.channelSelect('logs:general', 'Choisir le salon général des journaux', [ChannelType.GuildText], {
+      comp.channelSelect('logs:general', 'Salon général des journaux', [ChannelType.GuildText], {
         defaults: generalId ? [generalId] : [],
       }),
       comp.select(
         'logs:pick',
-        'Configurer un type de journal',
+        'Type de journal',
         LOG_TYPE_LIST.map((type) => ({
           label: type.label,
           value: type.id,
@@ -114,11 +113,11 @@ function buildOverview(guild, config, flash) {
         })),
       ),
       comp.row(
-        comp.button('logs:general-off', 'Retirer le salon général', 2, { disabled: !config.logs.channelId }),
-        comp.button('cfg:root', 'Retour à la configuration', 2),
+        comp.button('logs:general-off', 'Retirer le général', 2, { disabled: !config.logs.channelId }),
+        comp.button('cfg:root', 'Retour', 2),
       ),
     ],
-    hint: flash || 'Choisis un salon général, ou un type dans le menu pour lui donner son propre salon.',
+    hint: flash || 'Général pour tout, ou un salon dédié par type.',
     footer: 'Journaux',
   });
 }
@@ -135,35 +134,35 @@ function buildTypePanel(guild, config, typeId, flash) {
   const dedicatedValue = dedicatedAlive
     ? `<#${dedicatedAlive}>`
     : dedicatedId
-      ? 'Introuvable (salon supprimé ou sans accès)'
+      ? 'Introuvable'
       : 'Aucun';
 
   const hint =
     flash ||
     (dedicatedId && !dedicatedAlive
-      ? 'Le salon dédié est introuvable : les journaux retombent sur le salon général. Tu peux retirer le salon dédié.'
-      : 'Le salon choisi reçoit uniquement ce type d’événement.');
+      ? 'Salon introuvable : retour au salon général.'
+      : 'Ce salon reçoit uniquement ce type.');
 
   return comp.panel({
-    eyebrow: 'Journaux',
+    eyebrow: 'Journal',
     title: type.label,
     description: type.description,
     fields: [
       {
         name: 'Salon actuel',
-        value: currentId ? `<#${currentId}>${usesGeneral ? ' · salon général' : ''}` : 'Non configuré',
+        value: currentId ? `<#${currentId}>${usesGeneral ? ' · général' : ''}` : 'Aucun',
       },
       { name: 'Salon dédié', value: dedicatedValue },
     ],
     rows: [
       comp.channelSelect(
         `logs:set:${typeId}`,
-        `Choisir le salon du journal ${type.label.toLowerCase()}`,
+        `Salon du journal ${type.label.toLowerCase()}`,
         [ChannelType.GuildText],
         { defaults: dedicatedAlive ? [dedicatedAlive] : [] },
       ),
       comp.row(
-        comp.button(`logs:off:${typeId}`, 'Retirer le salon dédié', 2, { disabled: !dedicatedId }),
+        comp.button(`logs:off:${typeId}`, 'Retirer le salon', 2, { disabled: !dedicatedId }),
         comp.button('logs:back', 'Retour', 2),
       ),
     ],

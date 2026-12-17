@@ -47,12 +47,12 @@ function botCanManage(guild) {
 // Explique pourquoi un rôle ne peut pas être attribué, ou renvoie null s'il est utilisable.
 function roleProblem(guild, role) {
   if (!role) return 'rôle introuvable';
-  if (role.id === guild.id) return '@everyone ne peut pas être attribué';
-  if (role.managed) return 'rôle géré par une intégration';
+  if (role.id === guild.id) return '@everyone';
+  if (role.managed) return 'rôle géré';
   const me = guild.members?.me ?? null;
-  if (!me?.permissions?.has?.('ManageRoles')) return 'permission Gérer les rôles manquante';
+  if (!me?.permissions?.has?.('ManageRoles')) return 'Gérer les rôles manquant';
   const top = me.roles?.highest?.position ?? 0;
-  if (role.position >= top) return 'rôle au-dessus de mon rôle le plus haut';
+  if (role.position >= top) return 'au-dessus de mon rôle';
   return null;
 }
 
@@ -202,10 +202,9 @@ function describeEntries(guild, config) {
   const lines = entries.slice(0, 10).map((entry) => {
     const role = guild.roles.cache.get(entry.roleId);
     const problem = roleProblem(guild, role);
-    const text = comp.note(`si le statut contient « ${cut(entry.text, 40)} »`);
-    return `**#${entry.id}** ${role ? `<@&${role.id}>` : '`rôle introuvable`'} · ${text}${problem ? ` ${comp.note(`· ${problem}`)}` : ''}`;
+    return `**#${entry.id}** ${role ? `<@&${role.id}>` : comp.code('rôle introuvable')} · ${comp.code(cut(entry.text, 40))}${problem ? ` ${comp.note(`· ${problem}`)}` : ''}`;
   });
-  if (entries.length > 10) lines.push(comp.note(`… et ${entries.length - 10} autre(s).`));
+  if (entries.length > 10) lines.push(comp.note(`… et ${entries.length - 10} autres.`));
   return lines.join('\n');
 }
 
@@ -219,9 +218,9 @@ function buildPanel(guild, config, flash) {
       name: 'État',
       value: store.enabled
         ? entries.length
-          ? `Activé · ${entries.length} association(s)`
-          : 'Activé · aucune association'
-        : `Désactivé${entries.length ? ` · ${entries.length} association(s)` : ''}`,
+          ? `${comp.code('Activé')} · ${comp.code(entries.length)} associations`
+          : `${comp.code('Activé')} · aucune association`
+        : `${comp.code('Désactivé')}${entries.length ? ` · ${comp.code(entries.length)} associations` : ''}`,
     },
     { name: 'Associations', value: describeEntries(guild, config) ?? 'Aucune' },
   ];
@@ -235,10 +234,10 @@ function buildPanel(guild, config, flash) {
     });
   }
   if (guild.members?.me && !botCanManage(guild)) {
-    fields.push({ name: 'Permission manquante', value: 'Je n’ai pas la permission **Gérer les rôles**.' });
+    fields.push({ name: 'Permission', value: '**Gérer les rôles** manquante' });
   }
 
-  const rows = [comp.roleSelect('cfg:statusrole:role', 'Choisir un rôle à associer à un texte du statut')];
+  const rows = [comp.roleSelect('cfg:statusrole:role', 'Choisir un rôle à associer')];
 
   if (entries.length) {
     rows.push(
@@ -269,11 +268,9 @@ function buildPanel(guild, config, flash) {
   return comp.panel({
     eyebrow: 'Configuration',
     title: 'Rôles de statut',
-    description:
-      'Un rôle est donné automatiquement quand le statut personnalisé d’un membre contient le texte choisi. Il est retiré quand le texte disparaît.',
     fields,
     rows,
-    hint: flash || 'Choisis un rôle, puis écris le texte à détecter dans le statut.',
+    hint: flash || 'Choisis un rôle, puis le texte à détecter dans le statut.',
     footer: 'Configuration',
   });
 }
@@ -292,18 +289,18 @@ function buildCheckPanel(guild, member, config, activities = member?.presence?.a
           const problem = roleProblem(guild, role);
           const matched = status !== null && status.toLowerCase().includes(String(entry.text).toLowerCase());
           const verdict = problem ? `impossible (${problem})` : matched ? '**détecté**' : 'non détecté';
-          return `**#${entry.id}** ${role ? `<@&${role.id}>` : '`rôle introuvable`'} · « ${cut(entry.text, 40)} » · ${verdict}`;
+          return `**#${entry.id}** ${role ? `<@&${role.id}>` : comp.code('rôle introuvable')} · ${comp.code(cut(entry.text, 40))} · ${verdict}`;
         })
-        .join('\n') + (entries.length > 10 ? `\n… et ${entries.length - 10} autre(s).` : '')
+        .join('\n') + (entries.length > 10 ? `\n… et ${entries.length - 10} autres.` : '')
     : 'Aucune association';
 
   return comp.panel({
     eyebrow: 'Rôles de statut',
-    title: 'Contrôle de la configuration',
+    title: 'Contrôle',
     fields: [
-      { name: 'État', value: `${stateLabel(store.enabled)} · ${entries.length} association(s)` },
+      { name: 'État', value: `${comp.code(stateLabel(store.enabled))} · ${comp.code(entries.length)} associations` },
       {
-        name: 'Mon rôle le plus haut',
+        name: 'Rôle le plus haut',
         value: highest ? `<@&${highest.id}> · position ${highest.position}` : 'Inconnu',
       },
       {
@@ -314,14 +311,14 @@ function buildCheckPanel(guild, member, config, activities = member?.presence?.a
         name: 'Ton statut',
         value:
           status === null
-            ? 'Indisponible (Discord n’envoie pas ton statut)'
+            ? 'Indisponible (Presence Intent à activer)'
             : status
-              ? `\`${cut(status, 100)}\``
+              ? comp.code(cut(status, 100))
               : 'Aucun statut personnalisé',
       },
       { name: 'Associations', value: lines },
     ],
-    hint: 'Le statut est relu à chaque changement et au plus une fois par minute sur tes messages.',
+    hint: 'Relu à chaque changement de statut.',
     footer: 'Rôles de statut',
   });
 }

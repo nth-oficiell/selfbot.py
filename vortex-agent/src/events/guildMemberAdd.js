@@ -39,7 +39,7 @@ module.exports = {
                 eyebrow: 'Bienvenue',
                 title: member.user.username,
                 description: text,
-                footer: 'Bienvenue',
+                footer: false,
               }),
               { mentions: { users: [member.id] } },
             ),
@@ -50,11 +50,10 @@ module.exports = {
 
     logs
       .emit(member.guild, config, 'members', {
-        title: 'Arrivée d’un membre',
-        description: `<@${member.id}> a rejoint le serveur.`,
+        title: 'Arrivée',
         fields: [
-          { name: 'Membre', value: `${member.user.tag} (<@${member.id}>)` },
-          { name: 'Compte créé', value: `${timestamp(member.user.createdTimestamp, 'f')} (${timestamp(member.user.createdTimestamp)})` },
+          { name: 'Membre', value: `<@${member.id}> · ${member.user.tag}` },
+          { name: 'Compte créé', value: timestamp(member.user.createdTimestamp, 'f') },
         ],
       })
       .catch(() => null);

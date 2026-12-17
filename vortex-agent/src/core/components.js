@@ -38,8 +38,28 @@ function note(text) {
   return `-# ${text}`;
 }
 
-// Panneau standard, blanc et sobre : accent blanc, titre, texte, champs
-// alignés, ligne d'aide, boutons puis pied de page de marque.
+// Valeur en style code : `texte`.
+function code(value) {
+  const text = String(value ?? '')
+    .replace(/`/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text ? `\`${text}\`` : '`—`';
+}
+
+function fieldBlock(fields) {
+  const lines = [];
+  for (const field of fields) {
+    const rawValue = Array.isArray(field.value) ? field.value.join('\n') : field.value;
+    const value = rawValue === undefined || rawValue === null || rawValue === '' ? '—' : String(rawValue);
+    const inline = field.inline ?? (!value.includes('\n') && value.length <= 44);
+    lines.push(inline ? `**${field.name}** · ${value}` : `**${field.name}**\n${value}`);
+  }
+  return lines.join('\n');
+}
+
+// Panneau standard : conteneur gris Discord, en-tête discret, champs alignés
+// dans un seul bloc compact, actions puis pied de page de marque.
 function panel({
   eyebrow,
   title,
@@ -52,7 +72,6 @@ function panel({
   files = [],
   color,
 } = {}) {
-  // Une seule couleur pour tous les panneaux : le blanc.
   void color;
   const container = new ContainerBuilder().setAccentColor(COLORS.base);
 
@@ -67,13 +86,7 @@ function panel({
 
   if (visibleFields.length) {
     container.addSeparatorComponents(separator());
-    for (const field of visibleFields) {
-      const rawValue = Array.isArray(field.value) ? field.value.join('\n') : field.value;
-      const value = rawValue === undefined || rawValue === null || rawValue === '' ? '—' : rawValue;
-      const raw = String(value);
-      const inline = field.inline ?? (!raw.includes('\n') && raw.length <= 64);
-      container.addTextDisplayComponents(display(inline ? `**${field.name}** ${'·'} ${raw}` : `**${field.name}**\n${raw}`));
-    }
+    container.addTextDisplayComponents(display(fieldBlock(visibleFields)));
   }
 
   if (hint) container.addTextDisplayComponents(display(note(String(hint).slice(0, 200))));
@@ -98,10 +111,10 @@ function panel({
   return container;
 }
 
-// Réponse courte : un titre en gras puis une phrase.
+// Réponse courte : un titre en gras puis un texte bref, sans pied de page.
 function notice(title, body, fields, hint) {
   const line = title && body ? `**${title}**\n${body}` : title ? `**${title}**` : String(body ?? '');
-  return panel({ body: line, fields, hint });
+  return panel({ body: line, fields, hint, footer: false });
 }
 
 function success(title, body, fields, hint) {
@@ -129,6 +142,7 @@ function payload(container, { ephemeral = false, mentions = { parse: [] }, files
   };
 }
 
+// Embed classique gris Discord, sobre et sans horodatage.
 function embed({ title, description, fields = [], footer, image, thumbnail } = {}) {
   const builder = new EmbedBuilder().setColor(COLORS.base);
   if (title) builder.setTitle(String(title).slice(0, 256));
@@ -137,7 +151,6 @@ function embed({ title, description, fields = [], footer, image, thumbnail } = {
   if (image) builder.setImage(image);
   if (thumbnail) builder.setThumbnail(thumbnail);
   builder.setFooter({ text: footer ? `${BRAND} · ${footer}` : BRAND });
-  builder.setTimestamp();
   return builder;
 }
 
@@ -250,6 +263,7 @@ module.exports = {
   display,
   separator,
   note,
+  code,
   panel,
   success,
   failure,

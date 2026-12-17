@@ -63,7 +63,7 @@ module.exports = {
 
     if (command.ownerOnly && !isOwner(member)) {
       await message
-        .reply(comp.payload(comp.failure('Permission refusée', 'Cette commande est réservée aux propriétaires du bot.')))
+        .reply(comp.payload(comp.failure('Permission refusée', 'Commande réservée aux propriétaires.')))
         .catch(() => null);
       return;
     }
@@ -79,7 +79,7 @@ module.exports = {
     const botMissing = missingPermissions(message.guild.members.me, command.botPerms ?? []);
     if (botMissing.length) {
       await message
-        .reply(comp.payload(comp.failure('Permissions du bot insuffisantes', `Il me manque : ${botMissing.join(', ')}.`)))
+        .reply(comp.payload(comp.failure('Permissions du bot', `Il me manque : ${botMissing.join(', ')}.`)))
         .catch(() => null);
       return;
     }
@@ -95,7 +95,7 @@ module.exports = {
           comp.payload(
             comp.failure(
               'Erreur interne',
-              `La commande a échoué.\n\`\`\`${String(error.message ?? error).slice(0, 300)}\`\`\``,
+              comp.code(String(error.message ?? error).slice(0, 200)),
             ),
           ),
         )

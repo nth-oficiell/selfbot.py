@@ -63,15 +63,15 @@ const commands = [
           comp.panel({
             eyebrow: 'Configuration',
             title: 'Section inconnue',
-            description: `\`${query}\` n’est pas une section de configuration.`,
+            description: `${comp.code(query)} est inconnue.`,
             fields: [
               {
                 name: 'Sections',
-                value: '`general` · `welcome` · `autorole` · `statusrole` · `logs` · `automod` · `tickets`',
+                value: '`general` `welcome` `autorole` `statusrole` `logs` `automod` `tickets`',
               },
-              { name: 'Exemple', value: `\`${ctx.prefix}config logs\`` },
+              { name: 'Exemple', value: comp.code(`${ctx.prefix}config logs`) },
             ],
-            rows: [comp.row(comp.button('cfg:root', 'Ouvrir la configuration', 1))],
+            rows: [comp.row(comp.button('cfg:root', 'Configuration', 1))],
             footer: 'Configuration',
           }),
         );
@@ -97,18 +97,15 @@ const commands = [
         const text = statusRoles.normalizeText(ctx.args.slice(1 + consumed).join(' '));
 
         if (!role) {
-          return ctx.fail(
-            'Rôle introuvable',
-            `Mentionne le rôle à attribuer.\n\`${ctx.prefix}statusrole add @YouTube youtube\``,
-          );
+          return ctx.fail('Rôle introuvable', `Mentionne le rôle.\n${comp.code(`${ctx.prefix}statusrole add @YouTube youtube`)}`);
         }
         const problem = statusRoles.roleProblem(ctx.guild, role);
         if (problem) return ctx.fail('Association impossible', `${problem}.`);
         if (!text) {
-          return ctx.fail('Texte manquant', 'Indique le texte à détecter dans le statut personnalisé.');
+          return ctx.fail('Texte manquant', 'Indique le texte à détecter.');
         }
         if (text.length > statusRoles.MAX_TEXT) {
-          return ctx.fail('Texte trop long', `La limite est de ${statusRoles.MAX_TEXT} caractères.`);
+          return ctx.fail('Texte trop long', `${statusRoles.MAX_TEXT} caractères maximum.`);
         }
 
         const result = statusRoles.addEntry(ctx.cfg, role.id, text);
@@ -117,47 +114,43 @@ const commands = [
 
         return ctx.ok('Rôle de statut ajouté', null, [
           { name: 'Rôle', value: `<@&${role.id}>` },
-          { name: 'Texte détecté', value: result.entry.text },
-          { name: 'Identifiant', value: `#${result.entry.id}` },
-          { name: 'État', value: statusRoles.stateLabel(store.enabled) },
+          { name: 'Texte', value: comp.code(result.entry.text) },
+          { name: 'ID', value: comp.code(`#${result.entry.id}`) },
+          { name: 'État', value: comp.code(statusRoles.stateLabel(store.enabled)) },
         ]);
       }
 
       if (sub === 'remove') {
         const id = Number.parseInt(ctx.args[1], 10);
         if (!Number.isFinite(id)) {
-          return ctx.fail('Identifiant invalide', `Utilise \`${ctx.prefix}statusrole remove <id>\`.`);
+          return ctx.fail('Identifiant invalide', `Utilise ${comp.code(`${ctx.prefix}statusrole remove <id>`)}.`);
         }
         if (!statusRoles.removeEntry(ctx.cfg, id)) {
-          return ctx.fail('Association introuvable', `Vérifie l’identifiant avec \`${ctx.prefix}statusrole list\`.`);
+          return ctx.fail('Association introuvable', `Vérifie avec ${comp.code(`${ctx.prefix}statusrole list`)}.`);
         }
         db.save();
-        return ctx.ok('Rôle de statut retiré', `#${id}`);
+        return ctx.ok('Rôle de statut retiré', comp.code(`#${id}`));
       }
 
       if (sub === 'clear') {
         const total = statusRoles.clearEntries(ctx.cfg);
         db.save();
-        return ctx.ok('Associations supprimées', `${total} entrée(s) retirée(s).`);
+        return ctx.ok('Associations supprimées', `${comp.code(total)} retirées.`);
       }
 
       if (sub === 'sync') {
         if (!store.enabled) {
-          return ctx.fail('Rôles de statut désactivés', `Active-les avec \`${ctx.prefix}statusrole on\`.`);
+          return ctx.fail('Rôles de statut désactivés', `Active-les avec ${comp.code(`${ctx.prefix}statusrole on`)}.`);
         }
         if (!statusRoles.entriesOf(ctx.cfg).length) {
-          return ctx.fail('Aucune association', `Ajoute-en avec \`${ctx.prefix}statusrole add @role texte\`.`);
+          return ctx.fail('Aucune association', `Ajoute-en avec ${comp.code(`${ctx.prefix}statusrole add @role texte`)}.`);
         }
 
         const result = await statusRoles.syncGuild(ctx.guild, ctx.cfg);
         if (!result.ok) return ctx.fail('Synchronisation impossible', result.message);
         return ctx.ok(
-          'Synchronisation terminée',
-          `${result.changed} rôle(s) mis à jour sur ${result.scanned} membre(s) en ligne.`,
-          [
-            { name: 'Associations', value: `${statusRoles.entriesOf(ctx.cfg).length}` },
-            { name: 'Conseil', value: 'La synchronisation est aussi automatique à chaque changement de statut.' },
-          ],
+          'Synchronisation',
+          `${comp.code(result.changed)} rôles mis à jour · ${comp.code(result.scanned)} membres`,
         );
       }
 
@@ -174,10 +167,10 @@ const commands = [
 
       if (sub === 'test') {
         if (!store.enabled) {
-          return ctx.fail('Rôles de statut désactivés', `Active-les avec \`${ctx.prefix}statusrole on\`.`);
+          return ctx.fail('Rôles de statut désactivés', `Active-les avec ${comp.code(`${ctx.prefix}statusrole on`)}.`);
         }
         if (!statusRoles.entriesOf(ctx.cfg).length) {
-          return ctx.fail('Aucune association', `Ajoute-en avec \`${ctx.prefix}statusrole add @role texte\`.`);
+          return ctx.fail('Aucune association', `Ajoute-en avec ${comp.code(`${ctx.prefix}statusrole add @role texte`)}.`);
         }
 
         let activities = ctx.member.presence?.activities;
@@ -190,15 +183,14 @@ const commands = [
         if (!Array.isArray(activities)) {
           return ctx.fail(
             'Statut indisponible',
-            'Discord ne m’envoie pas ton statut. Vérifie que Presence Intent et Server Members Intent sont activés dans le portail développeur Discord.',
+            'Active **Presence Intent** et **Server Members Intent** dans le portail Discord.',
           );
         }
 
         const status = statusRoles.customStatus(activities);
         const changed = await statusRoles.syncMember(ctx.guild, ctx.member, ctx.cfg, activities).catch(() => 0);
-        return ctx.ok('Test du rôle de statut', changed ? `${changed} rôle(s) mis à jour.` : 'Aucun changement.', [
-          { name: 'Ton statut', value: status ? `\`${cut(status, 100)}\`` : 'Aucun statut personnalisé' },
-          { name: 'Conseil', value: `Utilise \`${ctx.prefix}statusrole check\` pour voir la hiérarchie.` },
+        return ctx.ok('Test', changed ? `${comp.code(changed)} rôle(s) mis à jour.` : 'Aucun changement.', [
+          { name: 'Ton statut', value: status ? comp.code(cut(status, 100)) : 'Aucun' },
         ]);
       }
 
@@ -212,9 +204,7 @@ const commands = [
         db.save();
         return ctx.ok(
           `Rôles de statut ${value ? 'activés' : 'désactivés'}`,
-          value
-            ? 'Les rôles seront attribués selon le statut personnalisé.'
-            : 'La synchronisation des statuts est arrêtée.',
+          value ? 'Attribution selon le statut activée.' : 'Attribution arrêtée.',
         );
       }
 
@@ -222,14 +212,13 @@ const commands = [
         comp.panel({
           eyebrow: 'Rôles de statut',
           title: 'Rôles selon le statut',
-          description: `État : **${statusRoles.stateLabel(store.enabled)}**`,
+          description: `État : ${comp.code(statusRoles.stateLabel(store.enabled))} · ${comp.code(statusRoles.entriesOf(ctx.cfg).length)} associations`,
           fields: [
-            { name: 'Associations', value: `${statusRoles.entriesOf(ctx.cfg).length}` },
             {
               name: 'Actions',
-              value: '`add` · `remove` · `list` · `sync` · `check` · `test` · `clear` · `on` · `off`',
+              value: '`add` `remove` `list` `sync` `check` `test` `clear` `on` `off`',
             },
-            { name: 'Exemple', value: `\`${ctx.prefix}statusrole add @YouTube youtube\`` },
+            { name: 'Exemple', value: comp.code(`${ctx.prefix}statusrole add @YouTube youtube`) },
           ],
           footer: 'Rôles de statut',
         }),
@@ -259,17 +248,17 @@ const commands = [
   {
     name: 'embed',
     category: 'config',
-    description: 'Créer un embed blanc dans le salon',
+    description: 'Créer un embed gris dans le salon',
     usage: '+embed',
     userPerms: ['ManageMessages'],
     async execute(ctx) {
       return ctx.reply(
         comp.panel({
-          eyebrow: 'Général',
+          eyebrow: 'Embed',
           title: 'Créer un embed',
-          description: 'Ouvre le formulaire pour créer un embed blanc et l’envoyer dans ce salon.',
-          rows: [comp.row(comp.button('embed:create', 'Créer un embed', 1))],
-          footer: 'Général',
+          description: 'Embed gris Discord, envoyé dans ce salon.',
+          rows: [comp.row(comp.button('embed:create', 'Créer l’embed', 1))],
+          footer: 'Embed',
         }),
       );
     },

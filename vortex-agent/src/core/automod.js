@@ -93,7 +93,7 @@ async function handleMessage(message, member, config) {
   const notice = await message.channel
     .send(
       comp.payload(
-        comp.warning('Message supprimé', `${reason}.`, [{ name: 'Membre', value: `<@${member.id}>` }], 'Automatisation'),
+        comp.warning('Message supprimé', `${reason} · <@${member.id}>`),
       ),
     )
     .catch(() => null);
@@ -129,20 +129,18 @@ function buildPanel(config, flash) {
   return comp.panel({
     eyebrow: 'Configuration',
     title: 'Automatisations',
-    description:
-      'Les filtres suppriment les messages interdits. Les membres du staff et les propriétaires ne sont jamais concernés.',
     fields: [
-      { name: 'Filtres actifs', value: `${active} / ${Object.keys(FILTER_LABELS).length}` },
-      { name: 'Liens', value: stateLabel(automod.links?.enabled) },
-      { name: 'Invitations', value: stateLabel(automod.invites?.enabled) },
-      { name: 'Spam', value: `${stateLabel(automod.spam?.enabled)} · exclusion de 5 min` },
+      { name: 'Actifs', value: comp.code(`${active} / ${Object.keys(FILTER_LABELS).length}`) },
+      { name: 'Liens', value: comp.code(stateLabel(automod.links?.enabled)) },
+      { name: 'Invitations', value: comp.code(stateLabel(automod.invites?.enabled)) },
+      { name: 'Spam', value: `${comp.code(stateLabel(automod.spam?.enabled))} · exclusion 5 min` },
       {
         name: 'Mots interdits',
-        value: `${stateLabel(automod.words?.enabled)} · ${words.length} mot(s)`,
+        value: `${comp.code(stateLabel(automod.words?.enabled))} · ${comp.code(words.length)} mots`,
       },
       {
         name: 'Liste',
-        value: words.length ? words.slice(0, 30).join(', ') + (words.length > 30 ? '…' : '') : 'Aucun mot enregistré',
+        value: words.length ? `\`${words.slice(0, 30).join(', ')}\`${words.length > 30 ? ' …' : ''}` : 'Aucun',
       },
     ],
     rows: [
@@ -150,15 +148,15 @@ function buildPanel(config, flash) {
         comp.button('automod:toggle:links', 'Liens', automod.links?.enabled ? 1 : 2),
         comp.button('automod:toggle:invites', 'Invitations', automod.invites?.enabled ? 1 : 2),
         comp.button('automod:toggle:spam', 'Spam', automod.spam?.enabled ? 1 : 2),
-        comp.button('automod:toggle:words', 'Mots interdits', automod.words?.enabled ? 1 : 2),
+        comp.button('automod:toggle:words', 'Mots', automod.words?.enabled ? 1 : 2),
       ),
       comp.row(
-        comp.button('automod:words', 'Modifier les mots interdits', 2),
-        comp.button('automod:clear', 'Vider la liste', 2, { disabled: !words.length }),
+        comp.button('automod:words', 'Modifier la liste', 2),
+        comp.button('automod:clear', 'Vider', 2, { disabled: !words.length }),
         comp.button('cfg:root', 'Retour', 2),
       ),
     ],
-    hint: flash || 'Clique sur un bouton pour activer ou désactiver un filtre.',
+    hint: flash || 'Clique pour activer ou désactiver un filtre.',
     footer: 'Automatisations',
   });
 }

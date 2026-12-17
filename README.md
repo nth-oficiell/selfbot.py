@@ -64,7 +64,7 @@ Hébergement gratuit : GitHub Actions construit la même image Docker et enchaî
 2. Télécharge les [fichiers](https://github.com/nth-oficiell/selfbot.py/archive/refs/heads/main.zip) ou clone le dépôt.
 3. Lance `node index.js` et colle le token du bot (ou mets `DISCORD_TOKEN` dans un fichier `.env` à la racine).
 
-Tout se configure dans Discord, avec des panneaux blancs et des menus :
+Tout se configure dans Discord, avec des panneaux gris Discord et des menus :
 
 - **`+config`** : panneau principal (préfixe, journaux, bienvenue et départs, autorôle, rôles de statut, tickets, automatisations). Chaque section s’ouvre aussi directement : `+config general`, `+config welcome`, `+config autorole`, `+config statusrole`, `+config logs`, `+config automod`, `+config tickets`.
 - **Préfixe** : change-le dans `+config general` ou avec `+prefix <nouveau>` (1 à 3 caractères, sans espace ni backtick).
@@ -74,7 +74,7 @@ Tout se configure dans Discord, avec des panneaux blancs et des menus :
 - **`+ticket`** (staff) : **Studio des tickets**. Crée un panneau, choisis son salon de publication, sa catégorie de tickets et son rôle de support, puis publie-le en un clic. Chaque panneau a son propre titre, sa description et son texte de bouton.
 - **`+logs`** : salon général des journaux, ou un salon dédié par type (messages, membres, modération, vocal, serveur, tickets, sécurité). Le salon général se retire en un clic.
 - **`+automod`** : filtres liens, invitations, spam (exclusion de 5 minutes) et mots interdits, avec liste de mots modifiable ou à vider.
-- **`+embed`** : formulaire pour créer un embed blanc dans le salon.
+- **`+embed`** : formulaire pour créer un embed gris dans le salon.
 
 Les menus gardent en mémoire le salon ou les rôles déjà choisis, et chaque réglage s’enregistre automatiquement.
 
@@ -84,12 +84,12 @@ Les menus gardent en mémoire le salon ou les rôles déjà choisis, et chaque r
 
 - **Général (6)** : `+help`, `+ping`, `+prefix`, `+serverinfo`, `+userinfo`, `+avatar`.
 - **Modération (12)** : `+ban`, `+unban`, `+kick`, `+timeout`, `+untimeout`, `+warn`, `+warnings`, `+clear`, `+lock`, `+unlock`, `+slowmode`, `+sanctions`.
-- **Tickets (1)** : `+ticket` ouvre un ticket pour un membre, ou le Studio des tickets pour le staff. Dans un ticket : `Prendre en charge`, `Transcription`, `Fermer`, `Ajouter un membre` et `Renommer` fonctionnent avec des boutons.
+- **Tickets (1)** : `+ticket` ouvre un ticket pour un membre, ou le Studio des tickets pour le staff. Dans un ticket : `Prendre`, `Transcription`, `Fermer`, `Ajouter` et `Renommer` fonctionnent avec des boutons.
 - **Configuration (5)** : `+config`, `+statusrole`, `+logs`, `+automod`, `+embed`.
 - **Musique (9)** : `+play`, `+skip`, `+stop`, `+pause`, `+resume`, `+queue`, `+volume`, `+loop`, `+shuffle`.
 - **Propriétaire (3)** : `+say`, `+restart`, `+serveurs`.
 
-Tous les panneaux et embeds utilisent le **blanc** (`#FFFFFF`). Le bot ne contient plus d’IA.
+Tous les panneaux et embeds utilisent le **gris Discord** (`#313338`), la couleur du fond des salons, avec des conteneurs compacts et du texte court. Le bot ne contient plus d’IA.
 
 ### Tickets
 

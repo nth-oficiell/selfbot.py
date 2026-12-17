@@ -4,12 +4,8 @@ const comp = require('../core/components');
 const music = require('../core/music');
 const { cut } = require('../core/helpers');
 
-function footer() {
-  return 'Musique';
-}
-
 function trackLine(track, index) {
-  return `**${index}.** ${cut(track.title, 70)} ${comp.note(`· ${track.duration}${track.requesterId ? ` · <@${track.requesterId}>` : ''}`)}`;
+  return `**${index}.** ${cut(track.title, 60)} ${comp.note(`· ${track.duration}${track.requesterId ? ` · <@${track.requesterId}>` : ''}`)}`;
 }
 
 const commands = [
@@ -21,24 +17,24 @@ const commands = [
     botPerms: ['Connect', 'Speak'],
     async execute(ctx) {
       const query = ctx.args.join(' ').trim();
-      if (!query) return ctx.fail('Recherche manquante', `\`${ctx.prefix}play <titre ou lien>\``);
+      if (!query) return ctx.fail('Recherche manquante', comp.code(`${ctx.prefix}play <titre ou lien>`));
 
       const voiceChannel = ctx.member.voice?.channel;
       if (!voiceChannel) {
-        return ctx.fail('Salon vocal requis', 'Rejoins un salon vocal avant de lancer la musique.');
+        return ctx.fail('Salon vocal requis', 'Rejoins un salon vocal.');
       }
 
       const queue = music.getQueue(ctx.guild.id);
       if (queue.connection && queue.voiceChannelId && queue.voiceChannelId !== voiceChannel.id) {
-        return ctx.fail('Déjà en vocal', `Je joue déjà dans <#${queue.voiceChannelId}>. Rejoins ce salon ou utilise \`${ctx.prefix}stop\`.`);
+        return ctx.fail('Déjà en vocal', `Je joue déjà dans <#${queue.voiceChannelId}>.`);
       }
 
       const loading = await ctx.reply(
         comp.panel({
           eyebrow: 'Musique',
           title: 'Recherche',
-          description: `Recherche de **${cut(query, 80)}**…`,
-          footer: footer(),
+          description: comp.code(cut(query, 60)),
+          footer: 'Musique',
         }),
       );
 
@@ -46,11 +42,7 @@ const commands = [
       if (!track) {
         if (loading?.edit) {
           await loading
-            .edit(
-              comp.payload(
-                comp.failure('Aucun résultat', `Aucune piste trouvée pour **${cut(query, 80)}**.`),
-              ),
-            )
+            .edit(comp.payload(comp.failure('Aucun résultat', comp.code(cut(query, 80)))))
             .catch(() => null);
         }
         return null;
@@ -60,7 +52,9 @@ const commands = [
         await music.connect(ctx);
       } catch (error) {
         if (loading?.edit) {
-          await loading.edit(comp.payload(comp.failure('Connexion vocale impossible', String(error.message).slice(0, 300)))).catch(() => null);
+          await loading
+            .edit(comp.payload(comp.failure('Connexion vocale impossible', comp.code(String(error.message).slice(0, 200)))))
+            .catch(() => null);
         }
         return null;
       }
@@ -71,25 +65,25 @@ const commands = [
       const panel = started && started.url === track.url
         ? comp.panel({
             eyebrow: 'Musique',
-            title: 'Lecture lancée',
+            title: 'Lecture',
             description: `**${cut(track.title, 100)}**`,
             fields: [
-              { name: 'Durée', value: track.duration },
-              { name: 'Source', value: track.source || 'Audio' },
+              { name: 'Durée', value: comp.code(track.duration) },
+              { name: 'Source', value: comp.code(track.source || 'Audio') },
               { name: 'Demandé par', value: `<@${ctx.author.id}>` },
             ],
-            footer: footer(),
+            footer: 'Musique',
           })
         : comp.panel({
             eyebrow: 'Musique',
-            title: 'Ajoutée à la file',
+            title: 'File',
             description: `**${cut(track.title, 100)}**`,
             fields: [
-              { name: 'Durée', value: track.duration },
-              { name: 'Position', value: `${queue.tracks.length}` },
+              { name: 'Durée', value: comp.code(track.duration) },
+              { name: 'Position', value: comp.code(queue.tracks.length) },
               { name: 'Demandé par', value: `<@${ctx.author.id}>` },
             ],
-            footer: footer(),
+            footer: 'Musique',
           });
 
       if (loading?.edit) await loading.edit(comp.payload(panel)).catch(() => null);
@@ -103,10 +97,10 @@ const commands = [
     usage: '+skip',
     async execute(ctx) {
       const queue = music.getQueue(ctx.guild.id);
-      if (!queue.current) return ctx.info('Aucune musique', 'Aucune musique ne joue actuellement.');
+      if (!queue.current) return ctx.info('Aucune musique', 'Rien ne joue.');
       const skipped = await music.skip(ctx.client, ctx.guild.id).catch(() => false);
-      if (skipped) return ctx.ok('Piste passée', 'La piste suivante démarre.');
-      return ctx.info('File vide', 'Aucune piste suivante : la lecture est arrêtée.');
+      if (skipped) return ctx.ok('Piste passée');
+      return ctx.info('File vide', 'Lecture arrêtée.');
     },
   },
   {
@@ -117,7 +111,7 @@ const commands = [
     async execute(ctx) {
       const stopped = music.stop(ctx.guild.id);
       if (!stopped) return ctx.info('Aucune musique', 'Je ne suis pas en vocal.');
-      return ctx.ok('Lecture arrêtée', 'La file est vidée et je quitte le salon vocal.');
+      return ctx.ok('Lecture arrêtée', 'File vidée, salon quitté.');
     },
   },
   {
@@ -127,8 +121,8 @@ const commands = [
     usage: '+pause',
     async execute(ctx) {
       const paused = music.pause(ctx.guild.id);
-      if (!paused) return ctx.info('Aucune musique', 'Aucune musique ne joue actuellement.');
-      return ctx.ok('En pause', 'Utilise `+resume` pour reprendre la lecture.');
+      if (!paused) return ctx.info('Aucune musique', 'Rien ne joue.');
+      return ctx.ok('En pause', `Reprends avec ${comp.code(`${ctx.prefix}resume`)}.`);
     },
   },
   {
@@ -138,8 +132,8 @@ const commands = [
     usage: '+resume',
     async execute(ctx) {
       const resumed = music.resume(ctx.guild.id);
-      if (!resumed) return ctx.info('Aucune musique', 'La musique n’est pas en pause.');
-      return ctx.ok('Lecture reprise', 'La musique reprend.');
+      if (!resumed) return ctx.info('Aucune musique', 'Pas en pause.');
+      return ctx.ok('Lecture reprise');
     },
   },
   {
@@ -150,16 +144,16 @@ const commands = [
     async execute(ctx) {
       const queue = music.getQueue(ctx.guild.id);
       if (!queue.current && !queue.tracks.length) {
-        return ctx.info('File vide', 'Aucune musique en cours ni en attente.');
+        return ctx.info('File vide', 'Aucune musique.');
       }
 
       const upcoming = queue.tracks.slice(0, 10).map((track, index) => trackLine(track, index + 1)).join('\n');
-      const loopLabels = { off: 'Désactivée', song: 'Piste en boucle', queue: 'File en boucle' };
+      const loopLabels = { off: 'désactivée', song: 'piste', queue: 'file' };
 
       return ctx.reply(
         comp.panel({
           eyebrow: 'Musique',
-          title: 'File d’attente',
+          title: 'File',
           fields: [
             {
               name: 'En lecture',
@@ -167,13 +161,13 @@ const commands = [
                 ? `**${cut(queue.current.title, 80)}** ${comp.note(`· ${queue.current.duration}${queue.current.requesterId ? ` · <@${queue.current.requesterId}>` : ''}`)}`
                 : 'Aucune',
             },
-            { name: 'À suivre', value: upcoming || 'Aucune piste en attente' },
+            { name: 'À suivre', value: upcoming || 'Aucune' },
             {
               name: 'Réglages',
-              value: `Volume **${queue.volume} %** · Boucle **${loopLabels[queue.loop] ?? queue.loop}** · **${queue.tracks.length}** piste(s) en attente`,
+              value: `volume ${comp.code(`${queue.volume} %`)} · boucle ${comp.code(loopLabels[queue.loop] ?? queue.loop)} · ${comp.code(queue.tracks.length)} en attente`,
             },
           ],
-          footer: footer(),
+          footer: 'Musique',
         }),
       );
     },
@@ -186,14 +180,16 @@ const commands = [
     async execute(ctx) {
       const queue = music.getQueue(ctx.guild.id);
       if (!ctx.args[0]) {
-        return ctx.info('Volume', `Volume actuel : **${queue.volume} %**.`, [{ name: 'Changer', value: `\`${ctx.prefix}volume 80\`` }]);
+        return ctx.info('Volume', `Actuel : ${comp.code(`${queue.volume} %`)}`, [
+          { name: 'Changer', value: comp.code(`${ctx.prefix}volume 80`) },
+        ]);
       }
       const value = Number(ctx.args[0]);
       if (!Number.isFinite(value) || value < 0 || value > 200) {
-        return ctx.fail('Volume invalide', 'Choisis un nombre entre 0 et 200.');
+        return ctx.fail('Volume invalide', 'Entre 0 et 200.');
       }
       const volume = music.setVolume(ctx.guild.id, value);
-      return ctx.ok('Volume mis à jour', `Volume réglé sur **${volume} %**.`);
+      return ctx.ok('Volume', comp.code(`${volume} %`));
     },
   },
   {
@@ -204,18 +200,18 @@ const commands = [
     aliases: ['boucle'],
     async execute(ctx) {
       const queue = music.getQueue(ctx.guild.id);
-      const labels = { off: 'désactivée', song: 'piste en boucle', queue: 'file en boucle' };
+      const labels = { off: 'désactivée', song: 'piste', queue: 'file' };
       const arg = (ctx.args[0] || '').toLowerCase();
       if (!arg) {
-        return ctx.info('Répétition', `Mode actuel : **${labels[queue.loop] ?? queue.loop}**.`, [
-          { name: 'Changer', value: '`+loop off` · `+loop song` · `+loop queue`' },
+        return ctx.info('Répétition', `Mode : ${comp.code(labels[queue.loop] ?? queue.loop)}`, [
+          { name: 'Changer', value: '`off` `song` `queue`' },
         ]);
       }
       const map = { off: 'off', non: 'off', song: 'song', piste: 'song', queue: 'queue', file: 'queue' };
       const mode = map[arg];
-      if (!mode) return ctx.fail('Mode invalide', 'Utilise `off`, `song` ou `queue`.');
+      if (!mode) return ctx.fail('Mode invalide', '`off`, `song` ou `queue`.');
       music.setLoop(ctx.guild.id, mode);
-      return ctx.ok('Répétition mise à jour', `Mode : **${labels[mode]}**.`);
+      return ctx.ok('Répétition', comp.code(labels[mode]));
     },
   },
   {
@@ -225,8 +221,8 @@ const commands = [
     usage: '+shuffle',
     async execute(ctx) {
       const count = music.shuffle(ctx.guild.id);
-      if (!count) return ctx.info('File vide', 'Aucune piste en attente à mélanger.');
-      return ctx.ok('File mélangée', `**${count}** piste(s) mélangée(s).`);
+      if (!count) return ctx.info('File vide', 'Rien à mélanger.');
+      return ctx.ok('File mélangée', `${comp.code(count)} pistes`);
     },
   },
 ];

@@ -16,9 +16,9 @@ function existingChannel(guild, channelId) {
 // Nettoie et vérifie un préfixe : 1 à 3 caractères, sans espace ni backtick.
 function normalizePrefix(value) {
   const prefix = String(value ?? '').trim();
-  if (!prefix) return { ok: false, message: 'Préfixe vide : choisis 1 à 3 caractères.' };
+  if (!prefix) return { ok: false, message: 'Préfixe vide : 1 à 3 caractères.' };
   if (/\s/.test(prefix)) return { ok: false, message: 'Le préfixe ne peut pas contenir d’espace.' };
-  if (prefix.length > 3) return { ok: false, message: 'Le préfixe est limité à 3 caractères.' };
+  if (prefix.length > 3) return { ok: false, message: '3 caractères maximum.' };
   if (prefix.includes('`')) return { ok: false, message: 'Le préfixe ne peut pas contenir de backtick.' };
   return { ok: true, prefix };
 }
@@ -45,8 +45,8 @@ function previewMessage(template, guild, { incoming = true } = {}) {
 
 function autoroleSummary(guild, config) {
   const roles = (config.autorole.roles ?? []).filter((id) => guild.roles.cache.has(id));
-  if (!roles.length) return 'Désactivé';
-  if (!config.autorole.enabled) return `Désactivé · ${roles.length} rôle(s) enregistré(s)`;
+  if (!roles.length) return 'Aucun rôle';
+  if (!config.autorole.enabled) return `Désactivé · ${comp.code(roles.length)} rôles`;
   const shown = roles.slice(0, 5).map((id) => `<@&${id}>`).join(' ');
   return roles.length > 5 ? `${shown} +${roles.length - 5}` : shown;
 }
@@ -62,10 +62,10 @@ function buildConfigRoot(guild, config) {
   ).length;
   const logsValue =
     generalLog || dedicatedLogs
-      ? [generalLog ? `général ${generalLog}` : null, dedicatedLogs ? `${dedicatedLogs} dédié(s)` : null]
+      ? [generalLog ? generalLog : null, dedicatedLogs ? `${comp.code(dedicatedLogs)} dédiés` : null]
           .filter(Boolean)
           .join(' · ')
-      : 'Non configurés';
+      : 'Aucun';
 
   const welcomeChannel = existingChannel(guild, config.welcome.channelId);
   const goodbyeChannel = existingChannel(guild, config.goodbye.channelId);
@@ -73,18 +73,16 @@ function buildConfigRoot(guild, config) {
 
   return comp.panel({
     eyebrow: 'Configuration',
-    title: 'Configuration du serveur',
-    description:
-      'Un seul endroit pour régler le préfixe, les journaux, l’accueil, les rôles, les tickets et les automatisations.',
+    title: 'Serveur',
     fields: [
-      { name: 'Préfixe', value: `\`${config.prefix || '+'}\`` },
+      { name: 'Préfixe', value: comp.code(config.prefix || '+') },
       { name: 'Journaux', value: logsValue },
       {
         name: 'Bienvenue',
         value: config.welcome.enabled
           ? welcomeChannel
             ? `Activée · ${welcomeChannel}`
-            : 'Activée · salon introuvable'
+            : 'Salon introuvable'
           : 'Désactivée',
       },
       {
@@ -92,18 +90,18 @@ function buildConfigRoot(guild, config) {
         value: config.goodbye.enabled
           ? goodbyeChannel
             ? `Activés · ${goodbyeChannel}`
-            : 'Activés · salon introuvable'
+            : 'Salon introuvable'
           : 'Désactivés',
       },
       { name: 'Autorôle', value: autoroleSummary(guild, config) },
       { name: 'Rôles de statut', value: statusRoles.summary(guild, config) },
       {
         name: 'Tickets',
-        value: `${(t.panels ?? []).length} panneau(x) · ${openTickets} ouvert(s)`,
+        value: `${comp.code((t.panels ?? []).length)} panneaux · ${comp.code(openTickets)} ouverts`,
       },
       {
         name: 'Automatisations',
-        value: activeFilters.length ? `${activeFilters.length} filtre(s) actif(s)` : 'Désactivées',
+        value: activeFilters.length ? `${comp.code(activeFilters.length)} filtres actifs` : 'Désactivées',
       },
     ],
     rows: [
@@ -115,11 +113,11 @@ function buildConfigRoot(guild, config) {
       ),
       comp.row(
         comp.button('ts:root', 'Tickets', 2),
-        comp.button('cfg:statusrole', 'Rôles de statut', 2),
-        comp.button('automod:panel', 'Automatisations', 2),
+        comp.button('cfg:statusrole', 'Statuts', 2),
+        comp.button('automod:panel', 'Filtres', 2),
       ),
     ],
-    hint: 'Chaque section s’enregistre automatiquement.',
+    hint: 'Enregistrement automatique.',
     footer: 'Configuration',
   });
 }
@@ -130,21 +128,23 @@ function buildGeneralPanel(guild, config, flash) {
   return comp.panel({
     eyebrow: 'Configuration',
     title: 'Général',
-    description: 'Le préfixe lance toutes les commandes du bot sur ce serveur.',
     fields: [
-      { name: 'Préfixe actuel', value: `\`${prefix}\`` },
-      { name: 'Exemples', value: `\`${prefix}help\` · \`${prefix}config\` · \`${prefix}ticket\`` },
-      { name: 'Raccourci', value: `\`${prefix}prefix <nouveau>\`` },
-      { name: 'Règles', value: '1 à 3 caractères, sans espace ni backtick.' },
+      { name: 'Préfixe', value: comp.code(prefix) },
+      {
+        name: 'Exemples',
+        value: `${comp.code(`${prefix}help`)} ${comp.code(`${prefix}config`)} ${comp.code(`${prefix}ticket`)}`,
+      },
+      { name: 'Raccourci', value: comp.code(`${prefix}prefix <nouveau>`) },
+      { name: 'Règles', value: '1 à 3 caractères, sans espace.' },
     ],
     rows: [
       comp.row(
-        comp.button('cfg:prefix', 'Changer le préfixe', 1),
+        comp.button('cfg:prefix', 'Modifier', 1),
         comp.button('cfg:prefix-reset', 'Remettre +', 2, { disabled: prefix === '+' }),
         comp.button('cfg:root', 'Retour', 2),
       ),
     ],
-    hint: flash || 'Le nouveau préfixe s’applique tout de suite à tout le serveur.',
+    hint: flash || 'Appliqué immédiatement.',
     footer: 'Configuration',
   });
 }
@@ -161,54 +161,45 @@ function buildWelcomePanel(guild, config, flash) {
       : `Désactivée · ${welcomeChannel}`
     : welcome.enabled
       ? 'Activée · salon introuvable'
-      : 'Désactivée · aucun salon';
+      : 'Désactivée';
 
   const goodbyeState = goodbyeChannel
     ? goodbye.enabled
-      ? `Activé · ${goodbyeChannel}`
-      : `Désactivé · ${goodbyeChannel}`
+      ? `Activés · ${goodbyeChannel}`
+      : `Désactivés · ${goodbyeChannel}`
     : goodbye.enabled
-      ? 'Activé · salon introuvable'
-      : 'Désactivé · aucun salon';
+      ? 'Activés · salon introuvable'
+      : 'Désactivés';
 
   return comp.panel({
     eyebrow: 'Configuration',
     title: 'Bienvenue et départs',
-    description:
-      'Messages automatiques à l’arrivée et au départ d’un membre.\nVariables : `{user}`, `{username}`, `{server}`, `{membercount}`.',
+    description: `Variables ${comp.code('{user}')} ${comp.code('{username}')} ${comp.code('{server}')} ${comp.code('{membercount}')}`,
     fields: [
-      { name: 'Bienvenue', value: welcomeState },
-      { name: 'Aperçu arrivée', value: previewMessage(welcome.message, guild, { incoming: true }) },
+      { name: 'Arrivée', value: welcomeState },
       { name: 'Départ', value: goodbyeState },
+      { name: 'Aperçu arrivée', value: previewMessage(welcome.message, guild, { incoming: true }) },
       { name: 'Aperçu départ', value: previewMessage(goodbye.message, guild, { incoming: false }) },
     ],
     rows: [
-      comp.channelSelect('cfg:welcome:ch', 'Salon des messages d’arrivée', TEXT_CHANNELS, {
+      comp.channelSelect('cfg:welcome:ch', 'Salon d’arrivée', TEXT_CHANNELS, {
         defaults: welcome.channelId && guild.channels.cache.has(welcome.channelId) ? [welcome.channelId] : [],
       }),
-      comp.channelSelect('cfg:welcome:bye', 'Salon des messages de départ', TEXT_CHANNELS, {
+      comp.channelSelect('cfg:welcome:bye', 'Salon de départ', TEXT_CHANNELS, {
         defaults: goodbye.channelId && guild.channels.cache.has(goodbye.channelId) ? [goodbye.channelId] : [],
       }),
       comp.row(
-        comp.button(
-          'cfg:welcome:toggle:welcome',
-          welcome.enabled ? 'Bienvenue : activée' : 'Bienvenue : désactivée',
-          2,
-        ),
-        comp.button(
-          'cfg:welcome:toggle:goodbye',
-          goodbye.enabled ? 'Départ : activé' : 'Départ : désactivé',
-          2,
-        ),
-        comp.button('cfg:welcome:msg', 'Message d’arrivée', 2),
-        comp.button('cfg:welcome:byemsg', 'Message de départ', 2),
+        comp.button('cfg:welcome:toggle:welcome', welcome.enabled ? 'Arrivée activée' : 'Arrivée désactivée', 2),
+        comp.button('cfg:welcome:toggle:goodbye', goodbye.enabled ? 'Départ activé' : 'Départ désactivé', 2),
+        comp.button('cfg:welcome:msg', 'Texte d’arrivée', 2),
+        comp.button('cfg:welcome:byemsg', 'Texte de départ', 2),
       ),
       comp.row(
-        comp.button('cfg:welcome:reset', 'Réinitialiser les messages', 2),
+        comp.button('cfg:welcome:reset', 'Réinitialiser', 2),
         comp.button('cfg:root', 'Retour', 2),
       ),
     ],
-    hint: flash || 'Choisir un salon active le message correspondant. Les variables sont remplacées à l’envoi.',
+    hint: flash || 'Choisir un salon active le message.',
     footer: 'Configuration',
   });
 }
@@ -232,35 +223,33 @@ function buildAutorolePanel(guild, config, flash) {
     {
       name: 'État',
       value: enabled
-        ? 'Activé'
+        ? comp.code('Activé')
         : isOn
           ? roles.length
-            ? 'Activé · rôles à corriger'
-            : 'Activé · aucun rôle'
-          : 'Désactivé',
+            ? comp.code('Activé') + ' · rôles à corriger'
+            : comp.code('Activé') + ' · aucun rôle'
+          : comp.code('Désactivé'),
     },
     { name: 'Rôles', value: roles.length ? roles.map((id) => `<@&${id}>`).join(' ') : 'Aucun' },
   ];
 
   if (blocked.length) {
     fields.push({
-      name: 'À corriger',
-      value: `Rôles impossibles à donner (rôle géré, au-dessus de mon rôle ou @everyone) : ${blocked
-        .map((id) => `<@&${id}>`)
-        .join(' ')}`,
+      name: 'Inutilisables',
+      value: blocked.map((id) => `<@&${id}>`).join(' ') + ' · géré, au-dessus de mon rôle ou @everyone',
     });
   }
   if (!canManageRoles) {
-    fields.push({ name: 'Permission manquante', value: 'Je n’ai pas la permission **Gérer les rôles**.' });
+    fields.push({ name: 'Permission', value: '**Gérer les rôles** manquante' });
   }
 
   return comp.panel({
     eyebrow: 'Configuration',
     title: 'Rôles automatiques',
-    description: 'Les rôles choisis sont attribués automatiquement à chaque nouveau membre.',
+    description: 'Attribués à chaque nouveau membre.',
     fields,
     rows: [
-      comp.roleSelect('cfg:autorole:set', 'Choisir les rôles à attribuer (max 10)', {
+      comp.roleSelect('cfg:autorole:set', 'Choisir les rôles (max 10)', {
         maxValues: 10,
         defaults: roles,
       }),
@@ -275,8 +264,8 @@ function buildAutorolePanel(guild, config, flash) {
     hint:
       flash ||
       (blocked.length
-        ? 'Place mon rôle au-dessus des rôles cochés, puis vérifie la permission Gérer les rôles.'
-        : 'Mon rôle le plus haut doit rester au-dessus des rôles choisis.'),
+        ? 'Place mon rôle au-dessus des rôles cochés.'
+        : 'Mon rôle doit rester au-dessus des rôles choisis.'),
     footer: 'Configuration',
   });
 }

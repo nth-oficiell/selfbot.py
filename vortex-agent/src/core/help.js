@@ -26,13 +26,13 @@ function selectRow(client, prefix, owner) {
 function buildOverview(client, prefix, owner = false) {
   const total = [...client.commands.values()].filter((command) => owner || !command.ownerOnly).length;
   const lines = visibleCategories(owner)
-    .map((category) => `**${category.label}** ${comp.note(`· ${category.description}`)}`)
+    .map((category) => `**${category.label}** · ${comp.code(commandsOf(client, category.id, owner).size)}`)
     .join('\n');
 
   return comp.panel({
     eyebrow: 'Aide',
     title: 'VORTEX AGENT',
-    description: `**${total} commandes** ${comp.note(`· préfixe \`${prefix}\``)}\nChoisis une catégorie dans le menu ci-dessous.`,
+    description: `Préfixe ${comp.code(prefix)} · ${comp.code(total)} commandes`,
     fields: [{ name: 'Catégories', value: lines }],
     rows: [selectRow(client, prefix, owner)],
     footer: `${prefix}help`,
@@ -45,13 +45,14 @@ function buildCategory(client, categoryId, prefix, owner = false) {
 
   const commands = [...commandsOf(client, categoryId, owner).values()];
   const list = commands.length
-    ? commands.map((command) => `**\`${prefix}${command.name}\`** ${comp.note(`· ${command.description}`)}`).join('\n')
+    ? commands.map((command) => `**${comp.code(`${prefix}${command.name}`)}** · ${command.description}`).join('\n')
     : 'Aucune commande.';
 
   return comp.panel({
     eyebrow: 'Aide',
     title: category.label,
-    description: `**${commands.length} commandes** ${comp.note(`· ${category.description}`)}\n\n${list}`,
+    description: `${comp.code(commands.length)} commandes`,
+    fields: [{ name: 'Commandes', value: list }],
     rows: [selectRow(client, prefix, owner)],
     footer: `${prefix}help`,
   });
