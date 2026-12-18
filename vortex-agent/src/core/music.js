@@ -21,6 +21,7 @@ const YOUTUBE_BLOCK_MS = 10 * 60 * 1000;
 const queues = new Map();
 const pendingSearches = new Map();
 const PENDING_TTL_MS = 10 * 60 * 1000;
+const SEARCH_PRINT_ARGS = ['--flat-playlist', '--no-playlist', '--print', '%(title)s|||%(duration)s|||%(webpage_url)s|||%(url)s'];
 
 let ytdlpChecked = null;
 let youtubeBlockedUntil = 0;
@@ -148,9 +149,9 @@ async function resolveWithYtDlp(target, limit = 1) {
   // SoundCloud renvoie parfois des extraits de 30 s : on prend la première
   // piste complète quand il y en a une.
   const chosen = limit > 1 ? entries.find((entry) => entry.durationSeconds >= 90) ?? entries[0] : entries[0];
-  const source = /youtube\.com|youtu\.be/i.test(chosen.url) || /^ytsearch/i.test(target)
+  const source = isYoutubeUrl(chosen.url) || /^ytsearch/i.test(target)
     ? 'YouTube'
-    : /soundcloud\.com/i.test(chosen.url) || /^scsearch/i.test(target)
+    : isSoundCloudUrl(chosen.url) || /^scsearch/i.test(target)
       ? 'SoundCloud'
       : 'Audio';
   return { ...chosen, source };
@@ -158,6 +159,14 @@ async function resolveWithYtDlp(target, limit = 1) {
 
 function looksLikeUrl(value) {
   return /^https?:\/\//i.test(String(value ?? '').trim());
+}
+
+function isYoutubeUrl(url) {
+  return /youtube\.com|youtu\.be/i.test(String(url ?? ''));
+}
+
+function isSoundCloudUrl(url) {
+  return /soundcloud\.com/i.test(String(url ?? ''));
 }
 
 async function youtubeTitle(url) {
@@ -177,7 +186,7 @@ async function youtubeTitle(url) {
 // Un lien YouTube illisible (blocage serveur) : on cherche le même titre sur
 // SoundCloud, qui fournit des pistes complètes lisibles depuis le serveur.
 async function soundCloudMatch(url, requesterId) {
-  if (!/youtube\.com|youtu\.be/i.test(url)) return null;
+  if (!isYoutubeUrl(url)) return null;
   const title = await youtubeTitle(url);
   if (!title) return null;
   const results = await search(title, requesterId, 5).catch(() => []);
@@ -277,6 +286,12 @@ function parseSearchOutput(output, source) {
     .filter(Boolean);
 }
 
+async function searchSoundCloud(query, limit = 8) {
+  const max = Math.max(1, Math.min(10, Number(limit) || 8));
+  const output = await runYtDlp([...SEARCH_PRINT_ARGS, `scsearch${max}:${query}`]);
+  return parseSearchOutput(output, 'SoundCloud');
+}
+
 // Recherche plusieurs pistes pour proposer un choix dans un sélecteur.
 async function search(query, requesterId = null, limit = 8) {
   const raw = String(query ?? '').trim();
@@ -292,24 +307,16 @@ async function search(query, requesterId = null, limit = 8) {
       found.push({ ...entry, requesterId });
     }
   };
-  const printArgs = [
-    '--flat-playlist',
-    '--no-playlist',
-    '--print',
-    '%(title)s|||%(duration)s|||%(webpage_url)s|||%(url)s',
-  ];
-
   // SoundCloud d'abord : il fonctionne depuis les serveurs (GitHub Actions).
   try {
-    const output = await runYtDlp([...printArgs, `scsearch${max}:${raw}`]);
-    add(parseSearchOutput(output, 'SoundCloud'));
+    add(await searchSoundCloud(raw, max));
   } catch {
     // SoundCloud indisponible : on tente YouTube.
   }
 
   if (found.length < max && Date.now() > youtubeBlockedUntil) {
     try {
-      const output = await runYtDlp([...printArgs, `ytsearch${max}:${raw}`]);
+      const output = await runYtDlp([...SEARCH_PRINT_ARGS, `ytsearch${max}:${raw}`]);
       add(parseSearchOutput(output, 'YouTube'));
     } catch {
       // YouTube indisponible : dernier essai avec play-dl.
@@ -619,6 +626,61 @@ async function startPlayDlAudio(url) {
   return { stream: stream.stream, type: types[stream.type] ?? StreamType.Arbitrary };
 }
 
+// Message lisible pour les erreurs connues de yt-dlp.
+function readableError(error) {
+  if (error instanceof Error && /drm protected/i.test(error.message)) {
+    return new Error('Piste protégée, non lisible');
+  }
+  return error instanceof Error ? error : new Error('Flux audio introuvable');
+}
+
+// Ouvre un flux SoundCloud. Si la piste est bloquée (DRM, Go+, supprimée),
+// on essaie un autre envoi public du même titre (piste complète d'abord, durée
+// la plus proche) et on met la piste à jour. Renvoie null si la file a changé.
+async function openSoundCloudAudio(queue, track, initialError = null) {
+  let lastError = initialError;
+  if (!lastError) {
+    try {
+      return await startYtDlpAudio(track.url);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  // Un délai dépassé vient du réseau : un autre envoi ne fera pas mieux.
+  if (!ytdlpBin() || /délai dépassé/i.test(String(lastError?.message ?? ''))) throw lastError;
+
+  const cancelled = () => Boolean(queue?.stopping || queue?.current !== track);
+  const tried = new Set([track.url]);
+  const target = Number(track.durationSeconds) || 0;
+  const candidates = (await searchSoundCloud(track.title, 10).catch(() => []))
+    .filter((candidate) => candidate.url && !tried.has(candidate.url) && isSoundCloudUrl(candidate.url))
+    .sort((a, b) => {
+      const fullA = a.durationSeconds > 30 ? 0 : 1;
+      const fullB = b.durationSeconds > 30 ? 0 : 1;
+      if (fullA !== fullB) return fullA - fullB;
+      if (!target) return b.durationSeconds - a.durationSeconds;
+      return Math.abs(a.durationSeconds - target) - Math.abs(b.durationSeconds - target);
+    });
+
+  for (const candidate of candidates) {
+    if (tried.size >= 5 || cancelled()) break;
+    tried.add(candidate.url);
+    try {
+      const source = await startYtDlpAudio(candidate.url);
+      track.url = candidate.url;
+      track.title = candidate.title || track.title;
+      track.source = 'SoundCloud';
+      track.duration = candidate.duration || track.duration;
+      track.durationSeconds = candidate.durationSeconds || track.durationSeconds;
+      return source;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (cancelled()) return null;
+  throw lastError ?? new Error('Flux audio introuvable');
+}
+
 async function playTrack(client, guildId) {
   const queue = queues.get(guildId);
   const track = queue?.current;
@@ -634,29 +696,41 @@ async function playTrack(client, guildId) {
   } catch (error) {
     lastError = error;
   }
-  if (!source) {
+
+  if (!source && isYoutubeUrl(track.url)) {
+    // play-dl ne lit pas SoundCloud sans identifiants : il sert seulement pour YouTube.
     try {
       source = await startPlayDlAudio(track.url);
+    } catch (error) {
+      if (!lastError) lastError = error;
+    }
+    // YouTube bloque souvent les serveurs : on joue la même piste via SoundCloud.
+    if (!source) {
+      const match = await soundCloudMatch(track.url, track.requesterId).catch(() => null);
+      if (match) {
+        track.url = match.url;
+        track.title = match.title || track.title;
+        track.source = match.source;
+        track.duration = match.duration;
+        track.durationSeconds = match.durationSeconds;
+        try {
+          source = await openSoundCloudAudio(queue, track);
+        } catch (error) {
+          lastError = error;
+        }
+      }
+    }
+  } else if (!source && isSoundCloudUrl(track.url)) {
+    try {
+      source = await openSoundCloudAudio(queue, track, lastError);
     } catch (error) {
       lastError = error;
     }
   }
-  // YouTube bloque souvent les serveurs : on joue la même piste via SoundCloud.
-  if (!source && /youtube\.com|youtu\.be/i.test(track.url)) {
-    const match = await soundCloudMatch(track.url, track.requesterId).catch(() => null);
-    if (match) {
-      try {
-        source = await startYtDlpAudio(match.url);
-        track.url = match.url;
-        track.source = match.source;
-        track.duration = match.duration;
-        track.durationSeconds = match.durationSeconds;
-      } catch (error) {
-        lastError = error;
-      }
-    }
+  if (!source) {
+    if (queue.stopping || queue.current !== track) return null;
+    throw readableError(lastError);
   }
-  if (!source) throw lastError ?? new Error('Flux audio introuvable');
 
   // La piste a changé pendant l'ouverture du flux : on abandonne celle-ci.
   if (queue.stopping || queue.current !== track) {

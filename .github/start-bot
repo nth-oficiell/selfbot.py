@@ -72,3 +72,5 @@ Relance 2026-12-17 - +play : liste des résultats dans un panneau et choix dans 
 
 Relance 2026-12-18 - musique : voix DAVE corrigee (voice 1.0.0-dev), choix differe et repli SoundCloud pour les liens YouTube
 Relance 2026-12-18 - musique : flux yt-dlp vide detecte (plus de silence), repli SoundCloud dans playTrack
+
+Relance 2026-12-18 - musique : pistes SoundCloud DRM remplacees par un autre envoi, play-dl retire pour SoundCloud
