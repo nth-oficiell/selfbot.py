@@ -573,12 +573,15 @@ function startYtDlpAudio(url) {
       stderr = `${stderr}${chunk.toString()}`.slice(-2000);
     });
 
-    // « readable » attend le premier octet sans consommer le flux : le
-    // pipeline audio peut ensuite lire stdout normalement.
-    child.stdout.once('readable', () => {
+    // Le premier octet confirme que yt-dlp diffuse bien du son ; « readable »
+    // se déclenche aussi à la fin du flux, quand yt-dlp échoue sans rien
+    // écrire. On remet le morceau lu dans le flux pour le pipeline audio.
+    child.stdout.once('data', (chunk) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      child.stdout.pause();
+      child.stdout.unshift(chunk);
       resolve({ stream: child.stdout, process: child });
     });
 
@@ -636,6 +639,21 @@ async function playTrack(client, guildId) {
       source = await startPlayDlAudio(track.url);
     } catch (error) {
       lastError = error;
+    }
+  }
+  // YouTube bloque souvent les serveurs : on joue la même piste via SoundCloud.
+  if (!source && /youtube\.com|youtu\.be/i.test(track.url)) {
+    const match = await soundCloudMatch(track.url, track.requesterId).catch(() => null);
+    if (match) {
+      try {
+        source = await startYtDlpAudio(match.url);
+        track.url = match.url;
+        track.source = match.source;
+        track.duration = match.duration;
+        track.durationSeconds = match.durationSeconds;
+      } catch (error) {
+        lastError = error;
+      }
     }
   }
   if (!source) throw lastError ?? new Error('Flux audio introuvable');

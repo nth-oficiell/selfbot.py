@@ -495,22 +495,26 @@ async function handleMusicPick(interaction, rest) {
     return interaction.reply(eph(comp.failure('Musique introuvable', 'Relance la recherche.')));
   }
 
+  // Le fetch du membre, la connexion vocale et l'ouverture du flux peuvent
+  // dépasser les 3 s accordées par Discord : on accuse réception tout de suite.
+  await interaction.deferUpdate();
+
   const member = interaction.member?.voice
     ? interaction.member
     : await interaction.guild.members.fetch(interaction.user.id).catch(() => interaction.member);
   const voiceChannel = member?.voice?.channel;
   if (!voiceChannel) {
-    return interaction.reply(eph(comp.failure('Salon vocal requis', 'Rejoins un salon vocal.')));
+    return interaction
+      .followUp(eph(comp.failure('Salon vocal requis', 'Rejoins un salon vocal.')))
+      .catch(() => null);
   }
 
   const queue = music.getQueue(interaction.guildId);
   if (queue.connection && queue.voiceChannelId && queue.voiceChannelId !== voiceChannel.id) {
-    return interaction.reply(eph(comp.failure('Déjà en vocal', `Je joue déjà dans <#${queue.voiceChannelId}>.`)));
+    return interaction
+      .followUp(eph(comp.failure('Déjà en vocal', `Je joue déjà dans <#${queue.voiceChannelId}>.`)))
+      .catch(() => null);
   }
-
-  // La connexion vocale et l'ouverture du flux prennent plusieurs secondes :
-  // on accuse réception tout de suite (Discord annule l'interaction après 3 s).
-  await interaction.deferUpdate();
 
   try {
     await music.connect({
