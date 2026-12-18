@@ -508,6 +508,10 @@ async function handleMusicPick(interaction, rest) {
     return interaction.reply(eph(comp.failure('Déjà en vocal', `Je joue déjà dans <#${queue.voiceChannelId}>.`)));
   }
 
+  // La connexion vocale et l'ouverture du flux prennent plusieurs secondes :
+  // on accuse réception tout de suite (Discord annule l'interaction après 3 s).
+  await interaction.deferUpdate();
+
   try {
     await music.connect({
       client: interaction.client,
@@ -516,16 +520,18 @@ async function handleMusicPick(interaction, rest) {
       channel: interaction.channel,
     });
   } catch (error) {
-    return interaction.reply(
-      eph(comp.failure('Connexion vocale impossible', comp.code(String(error.message).slice(0, 200)))),
-    );
+    return interaction
+      .followUp(eph(comp.failure('Connexion vocale impossible', comp.code(String(error.message).slice(0, 200)))))
+      .catch(() => null);
   }
 
   music.clearPendingSearch(token);
   const chosen = { ...track, requesterId: interaction.user.id };
   queue.tracks.push(chosen);
   const started = await music.start(interaction.client, interaction.guildId).catch(() => null);
-  return interaction.update(updateView(music.playbackPanel(chosen, queue, started, interaction.user.id)));
+  return interaction
+    .editReply(updateView(music.playbackPanel(chosen, queue, started, interaction.user.id)))
+    .catch(() => null);
 }
 
 // ---------- Configuration ----------

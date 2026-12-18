@@ -160,6 +160,31 @@ function looksLikeUrl(value) {
   return /^https?:\/\//i.test(String(value ?? '').trim());
 }
 
+async function youtubeTitle(url) {
+  try {
+    const response = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`,
+      { signal: AbortSignal.timeout(8000) },
+    );
+    if (!response.ok) return null;
+    const data = await response.json();
+    return typeof data?.title === 'string' ? data.title.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+// Un lien YouTube illisible (blocage serveur) : on cherche le même titre sur
+// SoundCloud, qui fournit des pistes complètes lisibles depuis le serveur.
+async function soundCloudMatch(url, requesterId) {
+  if (!/youtube\.com|youtu\.be/i.test(url)) return null;
+  const title = await youtubeTitle(url);
+  if (!title) return null;
+  const results = await search(title, requesterId, 5).catch(() => []);
+  const match = results.find((entry) => entry.source === 'SoundCloud');
+  return match ? { ...match, requesterId } : null;
+}
+
 // Retrouve une piste depuis une recherche ou un lien. YouTube passe en
 // premier, SoundCloud prend le relais quand YouTube bloque le serveur.
 async function resolve(query, requesterId = null) {
@@ -191,6 +216,9 @@ async function resolve(query, requesterId = null) {
     } catch {
       // Lien direct : on essaie quand même de le lire.
     }
+
+    const fallback = await soundCloudMatch(raw, requesterId);
+    if (fallback) return fallback;
 
     return { title: raw, url: raw, duration: '?', durationSeconds: 0, requesterId, source: 'Lien' };
   }

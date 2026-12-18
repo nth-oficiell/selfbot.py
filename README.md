@@ -108,7 +108,8 @@ Un salon général reçoit tous les événements, ou chaque type a son salon dé
 
 - Le son passe par **yt-dlp** (dernière version) et **ffmpeg**. `play-dl` sert de secours.
 - YouTube bloque souvent les serveurs (« Sign in to confirm you’re not a bot ») : la recherche passe alors par **SoundCloud**, qui fournit des pistes complètes.
-- La voix utilise **`@discordjs/voice` 0.19** avec le chiffrement **DAVE**, obligatoire depuis mars 2026, et **Node.js 24** dans le workflow.
+- La voix utilise **`@discordjs/voice` 1.0.0-dev** (corrige l'envoi DAVE silencieux de la 0.19.2) avec le chiffrement **DAVE**, obligatoire depuis mars 2026, et **Node.js 24** dans le workflow.
+- Un lien YouTube bloqué par le serveur est cherché par son titre sur SoundCloud.
 - Le bot reste dans le vocal quand la file se termine (5 minutes avant de quitter tout seul), se reconnecte après une déconnexion inattendue et ne part qu’avec `+stop`.
 
 ## <a id="terms"></a>Conditions
