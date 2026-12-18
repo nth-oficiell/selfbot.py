@@ -5,6 +5,7 @@
 // play-dl en secours. La connexion vocale reste ouverte entre les pistes :
 // le bot ne quitte le salon qu'avec +stop ou après 5 minutes sans musique.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync, execFile } = require('node:child_process');
@@ -543,24 +544,43 @@ function stopSource(queue) {
 }
 
 // Ouvre le flux audio avec yt-dlp : on attend le premier octet pour savoir
-// tout de suite si la piste est lisible.
+// tout de suite si la piste est lisible. yt-dlp écrit ses fragments HLS dans
+// le dossier de travail : on lui donne un dossier temporaire accessible en
+// écriture (sinon « The downloaded file is empty »).
 function startYtDlpAudio(url) {
   const bin = ytdlpBin();
   if (!bin) return Promise.reject(new Error('yt-dlp absent'));
 
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      bin,
-      [
-        '-f', 'bestaudio/best',
-        '--no-playlist',
-        '--no-warnings',
-        '--js-runtimes', 'node',
-        '-o', '-',
-        url,
-      ],
-      { stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vortex-music-'));
+    const cleanup = () => {
+      try {
+        fs.rmSync(workDir, { recursive: true, force: true });
+      } catch {
+        // Dossier déjà supprimé.
+      }
+    };
+    let child;
+    try {
+      child = spawn(
+        bin,
+        [
+          '-f', 'bestaudio/best',
+          '--no-playlist',
+          '--no-warnings',
+          '--js-runtimes', 'node',
+          '-o', '-',
+          url,
+        ],
+        { stdio: ['ignore', 'pipe', 'pipe'], cwd: workDir },
+      );
+    } catch (error) {
+      cleanup();
+      reject(error);
+      return;
+    }
+    child.on('exit', cleanup);
+    child.on('close', cleanup);
 
     let settled = false;
     let stderr = '';
@@ -572,6 +592,7 @@ function startYtDlpAudio(url) {
       } catch {
         // Déjà terminé.
       }
+      cleanup();
       reject(new Error('Délai dépassé pour la piste'));
     }, STREAM_START_TIMEOUT_MS);
     timer.unref?.();
@@ -593,6 +614,7 @@ function startYtDlpAudio(url) {
     });
 
     child.on('error', (error) => {
+      cleanup();
       if (settled) return;
       settled = true;
       clearTimeout(timer);
