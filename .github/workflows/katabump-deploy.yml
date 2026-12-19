@@ -1,6 +1,7 @@
 name: KATABUMP Deploy
 
-# Envoie le bot sur le serveur KataBump (SFTP) a chaque modification du code.
+# Envoie le dossier katabump/ sur le serveur KataBump (SFTP) a chaque
+# modification, puis redemarre le bot automatiquement.
 # Secrets a creer dans Settings > Secrets and variables > Actions :
 #   SFTP_HOST, SFTP_PORT, SFTP_USER, SFTP_PASSWORD
 
@@ -9,7 +10,6 @@ on:
     branches: [main]
     paths:
       - "katabump/**"
-      - "vortex-agent/src/**"
   workflow_dispatch:
 
 permissions:
@@ -47,18 +47,14 @@ jobs:
           set -euo pipefail
           rm -rf /tmp/katabump-deploy
           mkdir -p /tmp/katabump-deploy
-
-          # Dossier katabump/ : lanceur, package.json, .env.example
           cp -a katabump/. /tmp/katabump-deploy/
-
-          # Code du bot
-          rm -rf /tmp/katabump-deploy/src
-          cp -a vortex-agent/src /tmp/katabump-deploy/src
-          cp -a vortex-agent/package-lock.json /tmp/katabump-deploy/package-lock.json
 
           # Ne jamais envoyer .env, data, node_modules ni .runtime
           rm -rf /tmp/katabump-deploy/data /tmp/katabump-deploy/node_modules /tmp/katabump-deploy/.runtime
           find /tmp/katabump-deploy -name '.env*' -not -name '.env.example' -delete
+
+          # Marqueur envoye apres les fichiers : le bot redemarre quand il change.
+          date -u +%Y%m%dT%H%M%S-%N > /tmp/katabump-deploy.stamp
 
           echo "Fichiers a envoyer :"
           find /tmp/katabump-deploy -maxdepth 2 | sort
@@ -78,4 +74,5 @@ jobs:
           set -euo pipefail
           port="${SFTP_PORT:-2022}"
           # Le mot de passe vient de LFTP_PASSWORD (secret SFTP_PASSWORD).
-          lftp -c "set sftp:auto-confirm yes; set net:max-retries 3; set net:timeout 20; open --env-password -u \"$SFTP_USER\" -p $port \"sftp://$SFTP_HOST\"; mirror -R -v /tmp/katabump-deploy /home/container; exit"
+          # Le marqueur .deploy-stamp est envoye apres : le bot redemarre seul.
+          lftp -c "set sftp:auto-confirm yes; set net:max-retries 3; set net:timeout 20; open --env-password -u \"$SFTP_USER\" -p $port \"sftp://$SFTP_HOST\"; mirror -R -v /tmp/katabump-deploy /home/container; put /tmp/katabump-deploy.stamp -o /home/container/.deploy-stamp; exit"

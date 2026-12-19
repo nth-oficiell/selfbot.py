@@ -4,17 +4,21 @@
 // VORTEX AGENT - lanceur pour KataBump.
 // Lance src/index.js (le code du bot) et le relance quand +restart sort avec
 // le code 75. Le token vient des variables du panneau ou du fichier .env.
-// Les fichiers sont envoyes sur le serveur par le workflow GitHub
-// "KATABUMP Deploy" (.github/workflows/katabump-deploy.yml).
+// Les fichiers de katabump/ sont envoyes sur le serveur par le workflow GitHub
+// "KATABUMP Deploy" (.github/workflows/katabump-deploy.yml). Ce workflow ecrit
+// .deploy-stamp apres l'envoi : le lanceur detecte le changement et redemarre
+// le bot tout seul avec le nouveau code.
 
 const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
+const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = __dirname;
 const ENTRY = path.join(ROOT, 'src', 'index.js');
 const ENV_FILE = path.join(ROOT, '.env');
+const STAMP_FILE = path.join(ROOT, '.deploy-stamp');
 const LEGACY = path.join(ROOT, 'vortex-agent');
 const RUNTIME = path.join(ROOT, '.runtime');
 const BIN_DIR = path.join(RUNTIME, 'bin');
@@ -30,6 +34,14 @@ function say(message) {
 function fail(message) {
   process.stderr.write(`[VORTEX] ${message}\n`);
   process.exit(1);
+}
+
+function depsHash() {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'package.json'))).digest('hex');
+  } catch {
+    return '';
+  }
 }
 
 // Telecharge un fichier en suivant les redirections.
@@ -182,6 +194,8 @@ function migrateLegacy() {
 function startBot(extraEnv = {}) {
   let stopping = false;
   let child = null;
+  let reloading = false;
+  let knownDeps = depsHash();
 
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => {
@@ -189,6 +203,26 @@ function startBot(extraEnv = {}) {
       if (child && !child.killed) child.kill(signal);
     });
   }
+
+  // Apres un nouvel envoi : installe les dependances si package.json a
+  // change, puis relance le bot.
+  const applyUpdate = () => {
+    const currentDeps = depsHash();
+    if (currentDeps && currentDeps !== knownDeps) {
+      knownDeps = currentDeps;
+      say('Nouvelles dependances : installation (npm install).');
+      const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+      const result = spawnSync(npm, ['install', '--omit=dev', '--no-audit', '--no-fund'], {
+        cwd: ROOT,
+        stdio: 'inherit',
+        shell: process.platform === 'win32',
+      });
+      if (result.error || result.status !== 0) {
+        say('Installation des dependances impossible : le bot demarre avec les modules deja presents.');
+      }
+    }
+    launch();
+  };
 
   const launch = () => {
     say('Démarrage du bot.');
@@ -204,6 +238,12 @@ function startBot(extraEnv = {}) {
       child = null;
       if (stopping) {
         process.exit(0);
+        return;
+      }
+      if (reloading) {
+        reloading = false;
+        say('Redémarrage pour appliquer la nouvelle version.');
+        setTimeout(applyUpdate, 1500);
         return;
       }
       if (code === 75) {
@@ -222,6 +262,29 @@ function startBot(extraEnv = {}) {
       process.exit(code ?? 1);
     });
   };
+
+  // Le workflow "KATABUMP Deploy" ecrit .deploy-stamp apres l'envoi des
+  // fichiers : des que le contenu change, le bot redemarre avec le nouveau code.
+  const readStamp = () => {
+    try {
+      return fs.readFileSync(STAMP_FILE, 'utf8').trim();
+    } catch {
+      return '';
+    }
+  };
+  let lastStamp = readStamp();
+  setInterval(() => {
+    const current = readStamp();
+    if (!current || current === lastStamp) return;
+    lastStamp = current;
+    if (!child || reloading || stopping) return;
+    reloading = true;
+    say('Nouvelle version recue : redemarrage du bot.');
+    child.kill('SIGTERM');
+    setTimeout(() => {
+      if (child && reloading) child.kill('SIGKILL');
+    }, 10000).unref();
+  }, 3000).unref();
 
   launch();
 }
