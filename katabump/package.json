@@ -1,0 +1,22 @@
+{
+  "name": "vortex-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VORTEX AGENT - bot Discord pour KataBump",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@discordjs/voice": "1.0.0-dev.1797508895-727eb107e",
+    "discord.js": "^14.28.1",
+    "dotenv": "^18.0.10",
+    "libsodium-wrappers": "^0.8.4",
+    "opusscript": "^0.0.8",
+    "play-dl": "^1.9.7"
+  }
+}

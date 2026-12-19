@@ -1,0 +1,81 @@
+name: KATABUMP Deploy
+
+# Envoie le bot sur le serveur KataBump (SFTP) a chaque modification du code.
+# Secrets a creer dans Settings > Secrets and variables > Actions :
+#   SFTP_HOST, SFTP_PORT, SFTP_USER, SFTP_PASSWORD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "katabump/**"
+      - "vortex-agent/src/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: katabump-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Verifier les secrets
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          manquant=0
+          for name in SFTP_HOST SFTP_USER SFTP_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Secret manquant : $name (Settings > Secrets and variables > Actions)"
+              manquant=1
+            fi
+          done
+          exit "$manquant"
+
+      - name: Preparer les fichiers
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/katabump-deploy
+          mkdir -p /tmp/katabump-deploy
+
+          # Dossier katabump/ : lanceur, package.json, .env.example
+          cp -a katabump/. /tmp/katabump-deploy/
+
+          # Code du bot
+          rm -rf /tmp/katabump-deploy/src
+          cp -a vortex-agent/src /tmp/katabump-deploy/src
+          cp -a vortex-agent/package-lock.json /tmp/katabump-deploy/package-lock.json
+
+          # Ne jamais envoyer .env, data, node_modules ni .runtime
+          rm -rf /tmp/katabump-deploy/data /tmp/katabump-deploy/node_modules /tmp/katabump-deploy/.runtime
+          find /tmp/katabump-deploy -name '.env*' -not -name '.env.example' -delete
+
+          echo "Fichiers a envoyer :"
+          find /tmp/katabump-deploy -maxdepth 2 | sort
+
+      - name: Installer lftp
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+
+      - name: Envoyer sur KataBump (SFTP)
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          LFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          port="${SFTP_PORT:-2022}"
+          # Le mot de passe vient de LFTP_PASSWORD (secret SFTP_PASSWORD).
+          lftp -c "set sftp:auto-confirm yes; set net:max-retries 3; set net:timeout 20; open --env-password -u \"$SFTP_USER\" -p $port \"sftp://$SFTP_HOST\"; mirror -R -v /tmp/katabump-deploy /home/container; exit"
